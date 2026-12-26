@@ -17,6 +17,10 @@ export const networks = {
   34443: { short: "Mode Mainnet", name: "Mode Mainnet", compact: "Mode" },
   4801: { short: "World Chain Sepolia", name: "World Chain Sepolia", compact: "World Sep." },
   919: { short: "Mode Sepolia", name: "Mode Sepolia", compact: "Mode Sep." },
+  57073: { short: "Ink", name: "Ink", compact: "Ink" },
+  59144: { short: "Linea", name: "Linea", compact: "Linea" },
+  763373: { short: "Ink Sepolia", name: "Ink Sepolia", compact: "Ink Sep." },
+  59141: { short: "Linea Sepolia", name: "Linea Sepolia", compact: "Linea Sep." },
 } satisfies Record<DraftChainId, { short: string; name: string; compact: string }>;
 
 export function networkSlug(chainId: DraftChainId) {
@@ -40,6 +44,10 @@ export const rpcUrls = {
   34443: process.env.NEXT_PUBLIC_MODE_RPC_URL || rpcDefaults[34443],
   4801: process.env.NEXT_PUBLIC_WORLDCHAIN_SEPOLIA_RPC_URL || rpcDefaults[4801],
   919: process.env.NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL || rpcDefaults[919],
+  57073: process.env.NEXT_PUBLIC_INK_RPC_URL || rpcDefaults[57073],
+  59144: process.env.NEXT_PUBLIC_LINEA_RPC_URL || rpcDefaults[59144],
+  763373: process.env.NEXT_PUBLIC_INK_SEPOLIA_RPC_URL || rpcDefaults[763373],
+  59141: process.env.NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL || rpcDefaults[59141],
 } satisfies Record<DraftChainId, string>;
 
 export function shorten(value: string) {

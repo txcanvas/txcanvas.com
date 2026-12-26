@@ -36,6 +36,7 @@ import { MultisigTool } from "@/components/multisig";
 import { IssuanceTool } from "@/components/issuance";
 import { GovernanceTool } from "@/components/governance";
 import { AutomationTool } from "@/components/automation";
+import type { DirectRoute } from "@/components/cctp";
 import { Bridge } from "@/components/bridge";
 import { RoutesTool } from "@/components/routes";
 import { createSession, NetworkContext } from "@/lib/network";
@@ -66,6 +67,7 @@ export default function Home() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [data, setData] = useState<string | Transaction>("");
   const [signed, setSigned] = useState("");
+  const [direct, setDirect] = useState<DirectRoute>();
   const [claimSource, setClaimSource] = useState<DraftChainId>();
   const [session, setSession] = useState(() => createSession(sepolia.id));
   const { chainId, offline } = session;
@@ -73,7 +75,10 @@ export default function Home() {
   function switchNetwork(id: DraftChainId, online = false) {
     if (id === chainId && offline === (isProductionChain(id) && !online)) return;
     session.close();
-    if (id !== chainId) setClaimSource(undefined);
+    if (id !== chainId) {
+      setClaimSource(undefined);
+      setDirect(undefined);
+    }
     setData("");
     setSigned("");
     setSession(createSession(id, online));
@@ -170,8 +175,16 @@ export default function Home() {
             <Bridge
               openBuilder={openBuilder}
               claimSource={claimSource}
+              direct={direct}
+              onDirect={(route) => {
+                const id = route.receiving ? route.destination : route.source;
+                if (id !== chainId) switchNetwork(id);
+                setClaimSource(undefined);
+                setDirect(route);
+              }}
               onTrack={(source, parent) => {
                 if (parent !== undefined && parent !== chainId) switchNetwork(parent);
+                setDirect(undefined);
                 setClaimSource(source);
               }}
             />

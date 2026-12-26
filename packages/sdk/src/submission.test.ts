@@ -145,7 +145,7 @@ function mockRpc(reply: (req: RpcRequest) => unknown, chainId: DraftChainId = tx
 }
 
 describe("mocked raw submission and receipt checks", () => {
-  it.each([1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919] as const)(
+  it.each([1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919, 57073, 59144, 763373, 59141] as const)(
     "binds the wallet, reviewed type 2 bytes, broadcast and receipt to chain %i",
     async (chainId) => {
       const bytes = serializeTransaction({ ...tx, chainId }, { r: "0x01", s: "0x01", yParity: 0 });

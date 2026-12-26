@@ -19,7 +19,11 @@
         "NEXT_PUBLIC_WORLDCHAIN_RPC_URL",
         "NEXT_PUBLIC_MODE_RPC_URL",
         "NEXT_PUBLIC_WORLDCHAIN_SEPOLIA_RPC_URL",
-        "NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL"
+        "NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL",
+        "NEXT_PUBLIC_INK_RPC_URL",
+        "NEXT_PUBLIC_LINEA_RPC_URL",
+        "NEXT_PUBLIC_INK_SEPOLIA_RPC_URL",
+        "NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL"
       ],
       "outputs": [".next/**", "!.next/cache/**", "out/**"]
     },
@@ -42,7 +46,11 @@
         "NEXT_PUBLIC_WORLDCHAIN_RPC_URL",
         "NEXT_PUBLIC_MODE_RPC_URL",
         "NEXT_PUBLIC_WORLDCHAIN_SEPOLIA_RPC_URL",
-        "NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL"
+        "NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL",
+        "NEXT_PUBLIC_INK_RPC_URL",
+        "NEXT_PUBLIC_LINEA_RPC_URL",
+        "NEXT_PUBLIC_INK_SEPOLIA_RPC_URL",
+        "NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL"
       ]
     },
     "typecheck": { "dependsOn": ["^typecheck"] },

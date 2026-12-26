@@ -16,7 +16,7 @@ const recipient = "0x1111111111111111111111111111111111111111";
 const fields = { recipient, amount: "1.25", minGasLimit: "200000" };
 
 describe("canonical token bridges", () => {
-  for (const destination of ["optimism", "base", "unichain", "zora", "worldchain", "mode"] as const) {
+  for (const destination of ["optimism", "base", "unichain", "zora", "worldchain", "mode", "ink"] as const) {
     const route = BRIDGE_ROUTES[1][destination];
     it.each(bridgeTokenPairs(route.chainId))(route.name + " round trips $symbol in raw units", (pair) => {
       const token = pair.symbol;
@@ -124,6 +124,8 @@ describe("canonical token bridges", () => {
   });
 
   it.each([
+    [1, "ink", 57073, "0x88ff1e5b602916615391f55854588efcbb7663f0"],
+    [11155111, "ink", 763373, "0x33f60714bbd74d62b66d79213c348614de51901c"],
     [1, "worldchain", 480, "0x470458c91978d2d929704489ad730dc3e3001113"],
     [1, "mode", 34443, "0x735adbbe72226bd52e818e7181953f42e3b0ff21"],
     [11155111, "worldchain", 4801, "0xd7df54b3989855eb66497301a4aaec33dbb3f8de"],

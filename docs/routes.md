@@ -1,21 +1,25 @@
 # Swap
 
-Swap prepares exact-input swaps on one chain at a time. See [Bridge](bridge.md) for moving assets across chains. Mainnets start offline. Changing the chain or its online setting clears the form. All eight Sepolia networks disable these actions.
+Swap prepares exact-input swaps on one chain at a time. See [Bridge](bridge.md) for moving assets across chains. Mainnets start offline. Changing the chain or its online setting clears the form. All Sepolia networks disable these actions.
 
 ## Networks and assets
 
+OP Mainnet USDT and [USDT0](oft.md) have different contracts. For a direct USDT0 transfer, verify the OFT-compatible token before choosing a swap.
+
 | Network | Routers | Pay and receive assets |
 | --- | --- | --- |
-| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH, cbETH, rETH |
-| OP Mainnet · 10 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT, rETH |
-| Base · 8453 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT, cbETH |
-| Arbitrum One · 42161 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0, rETH |
-| Unichain · 130 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT |
-| Zora · 7777777 | Uniswap V2, Uniswap V3 | ETH, USDzC, LINK |
+| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH, cbETH, rETH, GHO, PYUSD, weETH, LUSD, USDS |
+| OP Mainnet · 10 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT, USDT0, rETH, USDC.e, sUSD, LUSD, SNX |
+| Base · 8453 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT, cbETH, USDbC, GHO, weETH, ezETH, AERO, ZORA |
+| Arbitrum One · 42161 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0, rETH, USDC.e, weETH, GHO, ezETH, LUSD, tBTC |
+| Unichain · 130 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT, WBTC, tBTC, SNX, LUSD |
+| Zora · 7777777 | Uniswap V2, Uniswap V3 | ETH, USDzC, LINK, ENJOY, IMAGINE |
 | World Chain · 480 | Uniswap V3 | WETH, USDC, WLD, WBTC, LINK |
 | Mode Mainnet · 34443 | Velodrome | ETH, USDC, MODE, USDT, WBTC, UNI, DAI |
+| Ink · 57073 | Uniswap V2, Uniswap V3, Velodrome | ETH, USDC, LINK, USDC.e, USDT0 |
+| Linea · 59144 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, LINEA, WBTC, USDT, wstETH, ezETH, weETH, wrsETH |
 
-A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. **V2 trade** and **Velodrome** handle native ETH using the chain's WETH address in the pool path. **V3 trade** replaces ETH in the table with WETH, a token that requires an allowance. Six networks use [Circle's native USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses). Mode uses a bridged USDC contract. Zora uses [USDzC bridged from Ethereum](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L676-L682) instead. Always check the exact contract and chain before trading. Similarly named bridged tokens can have different addresses and risks.
+A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. **V2 trade** and **Velodrome** handle native ETH using the chain's WETH address in the pool path. **V3 trade** replaces ETH in the table with WETH, a token that requires an allowance. Eight networks use [Circle's native USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses). On Ink, OP and Arbitrum the bridged version is listed separately as USDC.e. Base uses USDbC for its bridged version. Mode uses a bridged USDC contract. Zora uses [USDzC bridged from Ethereum](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L676-L682) instead. Always check the exact contract and chain before trading. Similarly named bridged tokens can have different addresses and risks.
 
 ## Wrap ETH or unwrap WETH
 
@@ -45,9 +49,11 @@ V3 supports ERC-20 pairs, including WETH. Wrap ETH separately before a WETH-inpu
 - The [SwapRouter02 call](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IV3SwapRouter.sol) is `exactInputSingle((tokenIn, tokenOut, fee, recipient, amountIn, amountOutMinimum, 0))`. A [deadline-checked multicall](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IMulticallExtended.sol) contains just that one call. The minimum limits output loss. The zero price limit selects the router's default bound. Verify the [special recipient behavior](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/V3SwapRouter.sol) when reviewing external files. TxCanvas rejects addresses 1 and 2 because the router gives them special meanings.
 - Approvals target SwapRouter02. QuoterV2 receives no approval. This flow uses neither Permit2 nor Universal Router.
 
-## Mode Velodrome
+## Velodrome on Mode and Ink
 
-The [Mode deployment](https://github.com/velodrome-finance/superchain-contracts/blob/main/deployment-addresses/mode.json) uses leaf router `0x3a63171DD9BebF4D07BC782FECC7eb0b890C2A45`. Each hop is a [three-field route](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/interfaces/IRouter.sol) with input token, output token and a stable-pool flag. The same route tuples go into `getAmountsOut` and the [swap](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/Router.sol). Choose volatile or stable for the entire path. Mixed pool types and concentrated liquidity are outside this flow. The [deployment script](https://github.com/velodrome-finance/superchain-contracts/blob/main/script/createRootPools/createRootPoolsMode.s.sol) lists volatile WETH/MODE, USDC/MODE and WETH/USDC pools. Confirm current liquidity before trading.
+The [Mode](https://github.com/velodrome-finance/superchain-contracts/blob/main/deployment-addresses/mode.json) and [Ink](https://github.com/velodrome-finance/superchain-contracts/blob/main/deployment-addresses/ink.json) deployments use leaf router `0x3a63171DD9BebF4D07BC782FECC7eb0b890C2A45`. Each hop is a [three-field route](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/interfaces/IRouter.sol) with input token, output token and a stable-pool flag. The same route tuples go into `getAmountsOut` and the [swap](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/Router.sol). Choose volatile or stable for the entire path. Mixed pool types and concentrated liquidity are outside this flow. The [Mode deployment script](https://github.com/velodrome-finance/superchain-contracts/blob/main/script/createRootPools/createRootPoolsMode.s.sol) lists volatile WETH/MODE, USDC/MODE and WETH/USDC pools. Confirm current liquidity before trading.
+
+On Ink, select **Velodrome** to use the leaf router separately from Uniswap. The [Ink deployment script](https://github.com/velodrome-finance/superchain-contracts/blob/main/script/createRootPools/createRootPoolsInk.s.sol) creates concentrated liquidity pools only. Its WETH/USDC.e pool cannot be accessed with these tuples. Use this option only after verifying a separate classic pool for every hop. An empty pool list or a failed read gives no online quote.
 
 Mode [token addresses](https://docs.mode.network/user-guides/mainnet-contract-addresses/token-addresses) include WETH at `0x4200000000000000000000000000000000000006`, bridged USDC at `0xd988097fb8612cc24eeC14542bC03424c656005f` and MODE at `0xDfc7C877a950e49D2610114102175A06C2e3167a`. The [Mode token list](https://tokens.coingecko.com/mode/all.json) also identifies MODE as an 18-decimal token.
 
@@ -89,6 +95,8 @@ The [market configuration](../packages/core/src/routes.ts) records all contract 
 | Arbitrum One | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` |
 | Unichain | `0x284f11109359a7e1306c3e447ef14d38400063ff` | `0x4200000000000000000000000000000000000006` | `0x078D782b760474a361dDA0AF3839290b0EF57AD6` |
 | Zora | `0xa00F34A632630EFd15223B1968358bA4845bEEC7` | `0x4200000000000000000000000000000000000006` | USDzC · `0xCccCCccc7021b32EBb4e8C08314bD62F7c653EC4` |
+| [Ink](https://github.com/Uniswap/contracts/blob/main/deployments/json/57073.json) | `0xb3fb126acdd5adca2f50ac644a7a2303745f18b4` | `0x4200000000000000000000000000000000000006` | `0x2D270e6886d130D724215A266106e6832161EAEd` |
+| [Linea](https://github.com/Uniswap/contracts/blob/main/deployments/json/59144.json) | `0x8702463e73f74d0b6765abceb314ef07acb92650` | `0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f` | `0x176211869cA2b568f2A7D4EE941E073a821EE1ff` |
 
 The additional [SushiSwap V2 router](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) is limited to Ethereum at `0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F`. Base and Arbitrum share a Uniswap router address. Their token deployments and RPC sessions are distinct.
 
@@ -103,15 +111,23 @@ The [V3 configuration](../packages/core/src/v3.ts) uses the following mainnet de
 | [Unichain](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-unichain-deployments) | `0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658` | `0x73855d06de49d0fe4a9c42636ba96c62da12ff9c` |
 | [Zora](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-zora-deployments) | `0x11867e1b3348F3ce4FcC170BC5af3d23E07E64Df` | `0x7De04c96BE5159c3b5CeffC82aa176dc81281557` |
 | [World Chain](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-world-chain-deployments) | `0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c` | `0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6` |
+| [Ink](https://github.com/Uniswap/contracts/blob/main/deployments/json/57073.json) | `0x96b572D2d880cf2Fa2563651BD23ADE6f5516652` | `0x177778F19E89dD1012BdBe603F144088A95C4B53` |
+| [Linea](https://github.com/Uniswap/contracts/blob/main/deployments/json/59144.json) | `0x42bE4D6527829FeFA1493e1fb9F3676d2425C3C1` | `0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a` |
+
+The Linea deployment list includes two Quoter versions. This integration uses QuoterV2's four-field response. Linea's SwapRouter02 address is also the Base QuoterV2 address. Always check the network before granting an allowance.
 
 ### Token references
 
-WBTC and cbBTC use 8 decimals. USDC, USDzC, EURC, USDT and USDT0 use 6. Other supported assets use 18. Review the individual token references before using a deployment.
+WBTC and cbBTC use 8 decimals. USDC, USDC.e, USDbC, USDzC, EURC, PYUSD, USDT and USDT0 use 6. Other supported assets, including tBTC, use 18. Review the individual token references before using a deployment.
 
 - [Chainlink LINK](https://docs.chain.link/resources/link-token-contracts), [Circle EURC](https://developers.circle.com/stablecoins/eurc-contract-addresses) and [Coinbase cbBTC](https://www.coinbase.com/blog/coinbase-wrapped-btc-cbbtc-is-now-live) document their supported deployments.
 - Optimism's token lists cover [UNI](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/UNI/data.json), [AAVE](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/AAVE/data.json), [DAI](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/DAI/data.json) and [USDT](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/USDT/data.json) on OP, Base and Unichain. Check the bridge origin and contract. The token symbol alone cannot identify the issuer.
 - [Lido deployments](https://docs.lido.fi/deployed-contracts/) list wstETH token addresses. For proxied tokens, use the user-facing proxy.
-- The Aave address books for [Ethereum](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Ethereum.sol), [OP](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Optimism.sol), [Base](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Base.sol) and [Arbitrum](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Arbitrum.sol) identify underlying assets and their precision. Arbitrum's explorer also identifies [UNI](https://arbiscan.io/token/0xFa7F8980b0f1E64A2062791cc3b0871572f1F7f0) and [USD₮0](https://arbiscan.io/token/0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9), displayed as USDT0 here.
+- The Aave address books for [Ethereum](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Ethereum.sol), [OP](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Optimism.sol), [Base](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Base.sol), [Arbitrum](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Arbitrum.sol) and [Linea](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Linea.sol) identify underlying assets and their precision. Arbitrum's explorer also identifies [UNI](https://arbiscan.io/token/0xFa7F8980b0f1E64A2062791cc3b0871572f1F7f0) and [USD₮0](https://arbiscan.io/token/0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9), displayed as USDT0 here.
+- [Ink's registry](https://docs.inkonchain.com/useful-information/ink-token-contracts) identifies bridged USDC.e and USDT0. Check the [Ink token list](https://tokens.coingecko.com/ink/all.json) for decimals. [Linea's token documentation](https://docs.linea.build/network/overview/tokenomics) identifies the LINEA contract and confirms that gas is paid in ETH. The [Linea token list](https://tokens.coingecko.com/linea/all.json) records LINEA's precision.
+- Optimism lists the deployments and units for [SNX](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/SNX/data.json), [LUSD](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/LUSD/data.json), [WBTC](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/WBTC/data.json) and [tBTC](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/tBTC/data.json) on Unichain. The two BTC tokens use different units.
+- Base has [AERO](https://github.com/aerodrome-finance/contracts/blob/main/README.md) and [ZORA](https://support.zora.co/en/articles/5654721). Confirm their precision on BaseScan for [AERO](https://basescan.org/token/0x940181a94a35a4569e4529a3cdfb74e38fd98631) and [ZORA](https://basescan.org/token/0x1111111111166b7fe7bd91427724b487980afc69).
+- On Zora, [Glide's chain-specific registry](https://docs.buildwithglide.com/resources/supported-chains-and-tokens/) lists ENJOY and IMAGINE. Review verified sources for [ENJOY](https://sourcify.dev/server/v2/contract/7777777/0xa6b280b42cb0b7c4a4f789ec6ccc3a7609a1bc39?fields=compilation,sources) and [IMAGINE](https://sourcify.dev/server/v2/contract/7777777/0x078540eecc8b6d89949c9c7d5e8e91eab64f6696?fields=compilation,sources). These community tokens can be illiquid. ENJOY's owner can pause transfers and mint tokens.
 
 ## Privacy and verification
 

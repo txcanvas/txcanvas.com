@@ -467,3 +467,67 @@ test("switching V2/V3 invalidates the manual quote and Mode preserves its tuple 
   expect(data.endsWith(word(2n) + address(opWeth) + mode + word(0n) + mode + stable + word(0n))).toBe(true);
   expect(requests).toEqual([]);
 });
+
+test("Ink separates USDC.e and native USDC and clears drafts between venues offline", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Ink");
+  await button(page, "Swap").click();
+  await expect(button(page, "V2 trade")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(page, "V3 trade")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue("USDC");
+  await page.getByLabel("Pay ETH").fill("0.1");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("External quote (USDC)").fill("2");
+  await button(page, "Preview swap").click();
+  await expect(button(page, "Open swap in builder")).toBeVisible();
+  await button(page, "Velodrome").click();
+  await expect(page.getByLabel("Pay ETH")).toHaveValue("");
+  await expect(button(page, "Open swap in builder")).toBeHidden();
+  await page.getByRole("combobox", { name: "Receive token" }).selectOption("USDC.e");
+  await expect(page.getByText(/USDC.e is bridged/)).toBeVisible();
+  await page.getByLabel("Pay ETH").fill("0.1");
+  await page.getByLabel("Recipient of USDC.e").fill(recipient);
+  await page.getByLabel("External quote (USDC.e)").fill("1");
+  await button(page, "Preview swap").click();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x3a63171dd9bebf4d07bc782fecc7eb0b890c2a45/i,
+  );
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  const bridged = address("0xf1815bd50389c46847f0bda824ec8da914045d14");
+  expect(data.endsWith(word(1n) + address(opWeth) + bridged + word(0n))).toBe(true);
+  await changeChain(page, "Ink", "Ink Sepolia");
+  await button(page, "Swap").click();
+  await expect(button(page, "Velodrome")).toBeHidden();
+  expect(requests).toEqual([]);
+});
+
+test("Linea prepares an exact V3 approval locally and disables trading on its testnet", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Linea");
+  await button(page, "Swap").click();
+  await expect(button(page, "V2 trade")).toBeVisible();
+  await expect(button(page, "Velodrome")).toBeHidden();
+  await button(page, "V3 trade").click();
+  await page.getByRole("combobox", { name: "Pay token" }).selectOption("LINEA");
+  await page.getByLabel("Pay LINEA").fill("0.000000000000000001");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("External quote (USDC)").fill("0.000001");
+  await button(page, "Preview swap").click();
+  await button(page, "Open exact approval in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x1789e0043623282d5dcc7f213d703c6d8bafbb04/i,
+  );
+  const spender = address("0x3d4e44eb1374240ce5f1b871ab261cd16335b76a");
+  await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue("0x095ea7b3" + spender + word(1n));
+  await changeChain(page, "Linea", "Linea Sepolia");
+  await button(page, "Swap").click();
+  await expect(page.getByText(/Sepolia pools are unsupported/)).toBeVisible();
+  expect(requests).toEqual([]);
+});

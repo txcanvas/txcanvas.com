@@ -220,42 +220,42 @@ function fixture(
 }
 
 describe("Standard Bridge withdrawal review", () => {
-  it.each([10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919] as const)(
-    "constructs a proof only for the paired L1 portal from chain %d",
-    async (id) => {
-      const f = fixture(id);
-      const report = await trackOptimism(f.input);
-      expect(report).toMatchObject({
-        status: "ready-to-prove",
-        recipient,
-        sender,
-        amount: f.amount,
-        symbol: "ETH",
-        decimals: 18,
-        messageHash: f.withdrawalHash,
-        action: { kind: "prove", tx: { to: f.deployment.portal, value: 0n } },
-      });
-      const tx = report.action!.tx;
-      expect(f.l2.getProof).toHaveBeenCalledWith({
-        address: passer,
-        storageKeys: [f.slot],
-        blockNumber: 60n,
-      });
-      expect(f.l1.call).toHaveBeenCalledWith({ to: tx.to, data: tx.data, blockNumber: 10n });
-      const decoded = decodeFunctionData({ abi: l1Abi, data: tx.data });
-      expect(decodeCall(tx.data).signature).toBe(
-        "proveWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes),uint256,(bytes32,bytes32,bytes32,bytes32),bytes[])",
-      );
-      expect(decoded.functionName).toBe("proveWithdrawalTransaction");
-      expect(decoded.args).toEqual([f.withdrawal, 2n, f.output, [f.leaf]]);
-    },
-  );
+  it.each([
+    10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919, 57073, 763373,
+  ] as const)("constructs a proof only for the paired L1 portal from chain %d", async (id) => {
+    const f = fixture(id);
+    const report = await trackOptimism(f.input);
+    expect(report).toMatchObject({
+      status: "ready-to-prove",
+      recipient,
+      sender,
+      amount: f.amount,
+      symbol: "ETH",
+      decimals: 18,
+      messageHash: f.withdrawalHash,
+      action: { kind: "prove", tx: { to: f.deployment.portal, value: 0n } },
+    });
+    const tx = report.action!.tx;
+    expect(f.l2.getProof).toHaveBeenCalledWith({
+      address: passer,
+      storageKeys: [f.slot],
+      blockNumber: 60n,
+    });
+    expect(f.l1.call).toHaveBeenCalledWith({ to: tx.to, data: tx.data, blockNumber: 10n });
+    const decoded = decodeFunctionData({ abi: l1Abi, data: tx.data });
+    expect(decodeCall(tx.data).signature).toBe(
+      "proveWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes),uint256,(bytes32,bytes32,bytes32,bytes32),bytes[])",
+    );
+    expect(decoded.functionName).toBe("proveWithdrawalTransaction");
+    expect(decoded.args).toEqual([f.withdrawal, 2n, f.output, [f.leaf]]);
+  });
 
   it.each([
     [8453, "USDbC", "USDC", 6],
     [7777777, "USDzC", "USDC", 6],
     [480, "WBTC", "WBTC", 8],
     [34443, "DAI", "DAI", 18],
+    [57073, "rETH", "rETH", 18],
   ] as const)(
     "uses the L1 output symbol and an external proof for a %i %s claim",
     async (id, token, symbol, decimals) => {

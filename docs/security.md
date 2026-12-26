@@ -4,7 +4,7 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 
 ## Current boundaries
 
-- Ethereum Sepolia, chain ID `11155111`, is the starting network. [All eight mainnets](architecture.md#network-sessions-and-rpc) start offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
+- Ethereum Sepolia, chain ID `11155111`, is the starting network. [All ten mainnets](architecture.md#network-sessions-and-rpc) start offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
 - To enable a mainnet connection, open the network menu again, verify the listed RPC and acknowledge the risk. Consent applies only to that chain in that session. Switching networks or returning to offline mode resets the form and cancels pending work. Reloading starts on Sepolia. TxCanvas never requests a wallet network switch.
 - The selected RPC reports its chain ID before each operation. A dishonest provider can misreport both the chain and state. The workbench checks the wallet account and chain independently before requesting a transaction signature.
 - A connected wallet retains the signing keys. Never paste a private key or recovery phrase. Reject unexpected signature, approval, transaction and network prompts. A signed file can authorize an irreversible transfer even if it never leaves your device through TxCanvas.
@@ -16,6 +16,8 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 | Prepare a draft, import an ABI, inspect a file or export a batch | Local browser only. Downloads, clipboard contents and site assets have separate privacy risks. |
 | Check balances, allowances, token metadata or contract state | The selected RPC receives addresses and encoded read arguments. |
 | Compare swap routes, verify issuance or check a Safe proposal | The RPC sees the quote amount and path, the factory and predicted addresses, or the Safe and proposed call. Checking allowance also reveals owner and spender. |
+| Direct USDC | With separate consent, Circle Iris receives the route for fee quotes or the source domain and burn hash for status. The destination RPC receives a nonce and may receive a complete message and attestation. Iris supplies the hash association. Independently compare the sender, amount and fixed recipient. |
+| Direct USDT0 | A requested source RPC quote discloses the remote endpoint, recipient and token amount. Check the source OFT, return address and ETH fee separately. |
 | Track an L2 withdrawal | After the two-chain confirmation, the L2 RPC receives the hash and message or proof requests. The Ethereum RPC sees settlement queries and may receive message data, the proof and a submitter address in read-only calls. Optional refresh repeats these checks every minute while waiting. |
 | Load fee history or start a block or gas watch | The RPC sees network status or fee requests. A local UTC watch needs no RPC. |
 | Approve a Safe proposal | The owner wallet receives the typed SafeTx. Execution bytes carry the collected signatures, including when passed to an RPC for simulation. |
@@ -81,6 +83,8 @@ Local verification checks a signature against an expected externally owned accou
 ## What a simulation proves
 
 Treat simulated event logs as contract claims. The UI limits event decoding to the first 64 logs and identifies omitted entries. A token can emit a transfer event without changing a balance. An ERC-721 approval and an ERC-20 allowance can use the same selector. Verify the collection and token ID independently.
+
+The [CCTP mint](cctp.md) is permissionless. Anyone with the attestation can submit it for the fixed recipient. Offline parsing cannot authenticate it or rule out a spent nonce. Online checks rely on the RPC and a single block snapshot. Never infer arrival from a confirmed burn. [OFT](oft.md) delivery does not require a separate mint call in this tool. Obtain fresh quotes and inspect the delivery status independently before retrying.
 
 Keep [Safe execution calldata](multisig.md) private. Do not submit it to an untrusted simulator. Compare every [swap](routes.md) and [bridge](bridge.md) destination, unit, deadline and minimum output. Refresh time-sensitive drafts before signing. A source-chain bridge receipt does not confirm delivery. Initiating a withdrawal can require follow-up proof and claim transactions. Use a direct sender without code for Arbitrum Inbox deposits to avoid address aliasing. The optional Bridge checks require consent to contact **both** listed RPCs. A pair check discloses public contract addresses. A retryable estimate also shares the sender, recipient and amount. Verify the Ethereum standard gateway spender separately from the Arbitrum router. Review the ticket's native ETH cost and the source gas budget before signing. RPC metadata checks cannot establish liquidity, recoverability or successful delivery. For V3 swaps, inspect the inner call inside the deadline-bearing multicall. Verify the [issuance proxy](issuance.md) and predicted address on the selected chain and examine the supply recipient.
 

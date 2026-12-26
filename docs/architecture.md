@@ -86,7 +86,7 @@ The file contains the bytes before hashing. It cannot be broadcast with `eth_sen
 ### Validation limits
 
 - The nonce must be a nonnegative integer no larger than `Number.MAX_SAFE_INTEGER` for exact representation in viem.
-- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all sixteen networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
+- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all twenty networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
 - Each fee accepts up to nine decimal places in Gwei. The maximum fee must be positive, and the priority fee must be between zero and that maximum. The sum of `value` and `maxGasCost = gas × maxFeePerGas` must fit in `uint256`.
 
 ## Local file inspection
@@ -107,7 +107,7 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 
 ## Network sessions and RPC
 
-`createSession` in [the web app](../apps/web/src/lib/network.ts) binds a chain ID, endpoint, mode and abort signal. The initial session is Ethereum Sepolia. Every mainnet starts offline. An offline session starts with an aborted read signal and no submission client. Online access to each mainnet needs an explicit opt-in for that session. Changing the network or mode closes the old session, invalidates pending work and replaces the form state. No session choice persists across reloads. Cancellation cannot recall a request already received by a provider.
+`createSession` in [the web app](../apps/web/src/lib/network.ts) binds a chain ID, endpoint, mode and abort signal. The initial session is Ethereum Sepolia. Every mainnet starts offline. An offline session starts with an aborted read signal and no submission client. Online access to each mainnet needs an explicit opt-in for that session. Changing the network or mode closes the old session, invalidates pending work and replaces the form state. No session choice persists across reloads. Cancellation cannot recall a request already received by a provider. The [Ink](https://docs.inkonchain.com/general/network-information) and [Linea](https://docs.linea.build/network/build/connect) sessions use public HTTPS RPC endpoints. Direct transfer tools retain only route selection when enabling online mode. A switch to receive on a different chain creates a new offline session. The production connection policy permits the fixed Circle Iris origin in addition to the configured RPC origins.
 
 | Network | Default RPC endpoint | Public build variable |
 | --- | --- | --- |
@@ -123,14 +123,18 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 | Zora (7777777) | `https://rpc.zora.energy` | `NEXT_PUBLIC_ZORA_RPC_URL` |
 | World Chain (480) | `https://worldchain-mainnet.g.alchemy.com/public` | `NEXT_PUBLIC_WORLDCHAIN_RPC_URL` |
 | Mode Mainnet (34443) | `https://mainnet.mode.network` | `NEXT_PUBLIC_MODE_RPC_URL` |
+| Ink (57073) | `https://rpc-gel.inkonchain.com` | `NEXT_PUBLIC_INK_RPC_URL` |
+| Linea (59144) | `https://rpc.linea.build` | `NEXT_PUBLIC_LINEA_RPC_URL` |
 | Unichain Sepolia (1301) | `https://sepolia.unichain.org` | `NEXT_PUBLIC_UNICHAIN_SEPOLIA_RPC_URL` |
 | Zora Sepolia (999999999) | `https://sepolia.rpc.zora.energy` | `NEXT_PUBLIC_ZORA_SEPOLIA_RPC_URL` |
 | World Chain Sepolia (4801) | `https://worldchain-sepolia.g.alchemy.com/public` | `NEXT_PUBLIC_WORLDCHAIN_SEPOLIA_RPC_URL` |
 | Mode Sepolia (919) | `https://sepolia.mode.network` | `NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL` |
+| Ink Sepolia (763373) | `https://rpc-gel-sepolia.inkonchain.com` | `NEXT_PUBLIC_INK_SEPOLIA_RPC_URL` |
+| Linea Sepolia (59141) | `https://rpc.sepolia.linea.build` | `NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL` |
 
 Check deployment details against the network guides for [OP](https://docs.optimism.io/op-mainnet/network-information/connecting-to-op), [Base](https://docs.base.org/get-started/connect-to-base) and [Arbitrum](https://docs.arbitrum.io/for-devs/dev-tools-and-resources/chain-info). Public RPCs are best effort and may rate limit requests, restrict browser access or omit advanced methods. Use a dedicated, browser-compatible endpoint for sustained use.
 
-All sixteen networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain and Mode, budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
+All twenty networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain, Mode and Ink, budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
 
 Use a browser-accessible endpoint that allows requests from the site origin. The URL appears in client code. Keep credentials out of public variables and rebuild after changes. `createReadClient` verifies `eth_chainId` against the selected chain before sending addresses or calldata. The RPC target is independent of the wallet network. The read client disables off-chain lookups, HTTP redirects and automatic retries. Errors omit raw provider messages and request details.
 
@@ -145,6 +149,9 @@ Use a browser-accessible endpoint that allows requests from the site origin. The
 | `readSafe(safe, tx)` | Block height, then four contract reads at that height | Owners, threshold, nonce and cross-checked proposal digest |
 | `verifyBridgePair(request)` | Both chain IDs, block heights, token and bridge addresses, decimals, gateway or token mapping, USDzC pause flag | Public contract metadata compared with the local pair list |
 | `suggestArbFees(request)` | Both chain IDs, gateway and token reads, sender, recipient, amount, fee data and an L2 estimate | Reviewable retryable ticket limits for a standard token deposit |
+| `quoteCctpFee(request)` | Circle Iris receives the source and destination domains | An exact decimal fee cap, rounded up in USDC base units |
+| `trackCctp(request)` | Iris receives the source domain and burn hash. The destination RPC receives the message, attestation and nonce for status reads and simulation | An unsigned mint draft when the single direct message passes validation and simulation |
+| `quoteOft(request)` | Source RPC receives the OFT peer, token, recipient and amount | USDT0 minimum and native messaging fee for direct OFT delivery |
 | `trackWithdrawal(request)` | Both chain IDs, source receipt, settlement contracts, historical blocks and proofs when needed | [Standard Bridge](op-claims.md) or [Arbitrum](arbitrum-claims.md) status, evidence and an optional zero-value L1 proof or claim draft |
 | `checkDeployment(predicted)` | Block height, factory code, destination code and destination nonce | Factory runtime match and account vacancy at one block |
 | `feeHistory()` | `eth_feeHistory` over five recent blocks | Next base fee and median per-block tip percentiles |

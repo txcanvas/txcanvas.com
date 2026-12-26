@@ -15,6 +15,10 @@ import {
   worldchainSepolia,
   mode,
   modeTestnet,
+  ink,
+  linea,
+  inkSepolia,
+  lineaSepolia,
 } from "viem/chains";
 
 export const chainRegistry = {
@@ -34,6 +38,10 @@ export const chainRegistry = {
   [mode.id]: mode,
   [worldchainSepolia.id]: worldchainSepolia,
   [modeTestnet.id]: modeTestnet,
+  [ink.id]: ink,
+  [linea.id]: linea,
+  [inkSepolia.id]: inkSepolia,
+  [lineaSepolia.id]: lineaSepolia,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -49,6 +57,8 @@ export const supportedChains = [
   zora,
   worldchain,
   mode,
+  ink,
+  linea,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -56,6 +66,8 @@ export const supportedChains = [
   zoraSepolia,
   worldchainSepolia,
   modeTestnet,
+  inkSepolia,
+  lineaSepolia,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -84,4 +96,8 @@ export const rpcDefaults = {
   [mode.id]: "https://mainnet.mode.network",
   [worldchainSepolia.id]: "https://worldchain-sepolia.g.alchemy.com/public",
   [modeTestnet.id]: "https://sepolia.mode.network",
+  [ink.id]: "https://rpc-gel.inkonchain.com",
+  [linea.id]: "https://rpc.linea.build",
+  [inkSepolia.id]: "https://rpc-gel-sepolia.inkonchain.com",
+  [lineaSepolia.id]: "https://rpc.sepolia.linea.build",
 } satisfies Record<DraftChainId, string>;

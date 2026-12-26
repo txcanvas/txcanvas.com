@@ -3,6 +3,8 @@ import { ArrowRight } from "lucide-react";
 import { formatEther, formatUnits } from "viem";
 import {
   BRIDGE_ROUTES,
+  cctpChains,
+  oftChains,
   amountInUnits,
   arbGateways,
   type ArbRetryableFees,
@@ -16,6 +18,8 @@ import {
   type Transaction,
 } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
+import { OftTransfer } from "./oft";
+import { DirectBridge, type DirectRoute } from "./cctp";
 import { WithdrawalTracker } from "./withdrawal-tracker";
 import { suggestArbFees, verifyBridgePair } from "@txcanvas/sdk";
 import { message, rpcUrls } from "@/lib/ethereum";
@@ -31,40 +35,109 @@ type OpenBuilder = (draft: Transaction) => void;
 export function Bridge({
   openBuilder,
   claimSource,
+  direct,
+  onDirect,
   onTrack,
 }: {
   openBuilder: OpenBuilder;
   claimSource?: DraftChainId;
+  direct?: DirectRoute;
+  onDirect: (route: DirectRoute) => void;
   onTrack: (source?: DraftChainId, parent?: DraftChainId) => void;
 }) {
   const { chainId } = useNetwork();
   const parent = bridgeWithdrawalRoute(chainId);
-  const tracking = claimSource !== undefined && !parent;
+  const canonical = !!parent || isBridgeDepositSource(chainId);
+  const oftSupported = oftChains.some((chain) => chain.chainId === chainId);
+  const canSend = cctpChains.some((chain) => chain.chainId === chainId);
+  const defaults: DirectRoute = {
+    source: chainId,
+    destination: chainId === 8453 ? 42161 : 8453,
+    receiving: false,
+  };
+  const selected = canSend ? (direct ?? (canonical ? undefined : defaults)) : undefined;
+  const tracking = !selected && claimSource !== undefined && !parent;
+  if (!canonical && !canSend)
+    return (
+      <div className="panel p-5 text-muted-foreground">
+        No bridge routes on {chainId === 59141 ? "Linea Sepolia" : "this network"}. Choose a supported source
+        network. Direct USDC is available on Linea mainnet.
+      </div>
+    );
   return (
     <div className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Bridge tools">
-        <Button
-          size="sm"
-          variant={tracking ? "outline" : "default"}
-          aria-pressed={!tracking}
-          onClick={() => onTrack()}
-        >
-          {parent ? "Withdraw" : "Deposit"}
-        </Button>
-        <Button
-          size="sm"
-          variant={tracking ? "default" : "outline"}
-          aria-pressed={tracking}
-          onClick={() => {
-            if (parent) onTrack(chainId, parent.chainId);
-            else if (!tracking && isBridgeDepositSource(chainId))
-              onTrack(BRIDGE_ROUTES[chainId].optimism.chainId);
-          }}
-        >
-          {parent ? "Track on " + parent.name : "Track & claim"}
-        </Button>
+        {canonical && (
+          <>
+            <Button
+              size="sm"
+              variant={tracking || selected ? "outline" : "default"}
+              aria-pressed={!tracking && !selected}
+              onClick={() => onTrack()}
+            >
+              {parent ? "Withdraw" : "Deposit"}
+            </Button>
+            <Button
+              size="sm"
+              variant={tracking ? "default" : "outline"}
+              aria-pressed={tracking}
+              onClick={() => {
+                if (parent) onTrack(chainId, parent.chainId);
+                else if (!tracking && isBridgeDepositSource(chainId))
+                  onTrack(BRIDGE_ROUTES[chainId].optimism.chainId);
+              }}
+            >
+              {parent ? "Track on " + parent.name : "Track & claim"}
+            </Button>
+          </>
+        )}
+        {canSend && (
+          <Button
+            size="sm"
+            variant={selected && !selected.oft ? "default" : "outline"}
+            aria-pressed={!!selected && !selected.oft}
+            onClick={() => onDirect(selected && !selected.oft ? selected : defaults)}
+          >
+            Direct USDC
+          </Button>
+        )}
+        {oftSupported && (
+          <Button
+            size="sm"
+            variant={selected?.oft ? "default" : "outline"}
+            aria-pressed={!!selected?.oft}
+            onClick={() =>
+              onDirect(
+                selected?.oft
+                  ? selected
+                  : {
+                      source: chainId,
+                      destination: chainId === 10 ? 42161 : 10,
+                      receiving: false,
+                      oft: true,
+                    },
+              )
+            }
+          >
+            Direct USDT0
+          </Button>
+        )}
       </div>
-      {tracking ? (
+      {selected?.oft ? (
+        <OftTransfer
+          key={selected.destination}
+          destination={selected.destination}
+          select={onDirect}
+          openBuilder={openBuilder}
+        />
+      ) : selected ? (
+        <DirectBridge
+          key={selected.source + "-" + selected.destination + "-" + selected.receiving}
+          route={selected}
+          select={onDirect}
+          openBuilder={openBuilder}
+        />
+      ) : tracking ? (
         <WithdrawalTracker
           key={claimSource}
           source={claimSource}

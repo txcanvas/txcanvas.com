@@ -1,4 +1,6 @@
 import {
+  cctpChains,
+  decodeCctpMessage,
   decodeAssetCall,
   decodeCall,
   decodeIssuance,
@@ -12,10 +14,12 @@ import {
   encodeAbiParameters,
   parseAbiParameters,
   formatEther,
+  formatUnits,
   maxUint256,
   zeroAddress,
   type Hex,
 } from "viem";
+import { networks } from "@/lib/ethereum";
 import { Row } from "./common";
 
 export function Layer2FeeNote({ chainId }: { chainId: DraftChainId }) {
@@ -25,7 +29,9 @@ export function Layer2FeeNote({ chainId }: { chainId: DraftChainId }) {
     <p className="mt-2 text-xs leading-relaxed text-amber-200">
       {chainId === 42161 || chainId === 421614
         ? "Arbitrum gas estimates include the L1 data component. Use a fresh Arbitrum estimate even for ETH transfers. The data cost can change."
-        : "Gas figures cover L2 execution only. Allow extra ETH for L1 data and any operator fee. Check the total in your wallet."}
+        : chainId === 59144 || chainId === 59141
+          ? "Use a fresh Linea fee estimate and confirm the total in your wallet. Fees can change before submission."
+          : "Gas figures cover L2 execution only. Allow extra ETH for L1 data and any operator fee. Check the total in your wallet."}
     </p>
   );
 }
@@ -78,6 +84,78 @@ const labels: Record<string, string[]> = {
 
 // Expand only one canonical SwapRouter02 inner call. Keep all original bytes visible.
 function NestedCall({ signature, args }: { signature: string; args: unknown[] }) {
+  if (
+    signature === "send((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)" &&
+    Array.isArray(args[0]) &&
+    Array.isArray(args[1])
+  ) {
+    const [eid, recipient, amount, minimum, options, compose, command] = args[0];
+    const [native, lz] = args[1];
+    if (
+      typeof recipient === "string" &&
+      /^0x0{24}[0-9a-f]{40}$/i.test(recipient) &&
+      options === "0x" &&
+      compose === "0x" &&
+      command === "0x" &&
+      lz === "0"
+    ) {
+      return (
+        <dl className="grid gap-2 border-t border-line pt-3">
+          <Row label="Destination endpoint">{String(eid)}</Row>
+          <Row label="Recipient on destination">{"0x" + recipient.slice(-40)}</Row>
+          <Row label="Amount (units)">{String(amount)}</Row>
+          <Row label="Minimum (units)">{String(minimum)}</Row>
+          <Row label="Messaging fee (wei)">{String(native)}</Row>
+        </dl>
+      );
+    }
+  }
+  if (signature === "receiveMessage(bytes,bytes)" && typeof args[0] === "string") {
+    let transfer;
+    try {
+      transfer = decodeCctpMessage(args[0]);
+    } catch {
+      return null;
+    }
+    return (
+      <dl className="grid gap-2 border-t border-line pt-3">
+        <Row label="USDC route">
+          {networks[transfer.source].short} → {networks[transfer.destination].short}
+        </Row>
+        <Row label="Burn sender">{transfer.sender}</Row>
+        <Row label="Mint recipient">{transfer.recipient}</Row>
+        <Row label="Fee">{formatUnits(transfer.fee, 6)} USDC</Row>
+        <Row label="Mint amount">{formatUnits(transfer.amount - transfer.fee, 6)} USDC</Row>
+        <Row label="Attestation">Verify with destination contract</Row>
+      </dl>
+    );
+  }
+  if (signature === "depositForBurn(uint256,uint32,bytes32,address,bytes32,uint256,uint32)") {
+    const chain = cctpChains.find((c) => c.domain === args[1]);
+    const token = cctpChains.find((c) => c.usdc === args[3]);
+    if (
+      chain &&
+      token &&
+      chain !== token &&
+      typeof args[2] === "string" &&
+      /^0x0{24}[0-9a-f]{40}$/i.test(args[2])
+    ) {
+      const units = BigInt(String(args[0]));
+      const cap = BigInt(String(args[5]));
+      if (cap >= units) return null;
+      return (
+        <dl className="grid gap-2 border-t border-line pt-3">
+          <Row label="USDC route">
+            {networks[token.chainId].short} → {networks[chain.chainId].short}
+          </Row>
+          <Row label="Burn amount">{formatUnits(units, 6)} USDC</Row>
+          <Row label="Recipient on destination">{"0x" + args[2].slice(-40)}</Row>
+          <Row label="USDC fee cap">{formatUnits(cap, 6)} USDC</Row>
+          <Row label="Minimum mint">{formatUnits(units - cap, 6)} USDC</Row>
+        </dl>
+      );
+    }
+  }
   if (
     signature === "multicall(uint256,bytes[])" &&
     Array.isArray(args[1]) &&

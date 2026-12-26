@@ -5,6 +5,7 @@ import {
   buildSwapQuote,
   buildWethCall,
   checkSwapTime,
+  hasVelodrome,
   isSwapChain,
   swapCandidates,
   swapMarket,
@@ -42,8 +43,8 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
         </div>
         <div className="panel-body grid gap-3">
           <p>
-            Choose Ethereum Mainnet, OP Mainnet, Base, Arbitrum One, Unichain, Zora, World Chain or Mode for
-            swaps.
+            Choose a mainnet for swaps. Supported networks include Ethereum, OP, Base, Arbitrum One, Unichain,
+            Zora, World Chain, Mode, Ink and Linea.
           </p>
           <p className={note}>
             Enter a manual quote offline, or enable online access to compare pool quotes. Sepolia pools are
@@ -57,8 +58,9 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
 }
 
 const actions = [
-  { id: "swap", name: "V2 trade" },
+  { id: "v2", name: "V2 trade" },
   { id: "v3", name: "V3 trade" },
+  { id: "velodrome", name: "Velodrome" },
   { id: "wrap", name: "Wrap ETH" },
   { id: "unwrap", name: "Unwrap WETH" },
 ] as const;
@@ -67,11 +69,12 @@ function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
   const { chainId } = useNetwork();
   const { protocol } = swapMarket(chainId);
   const available = actions.filter((item) => {
-    if (item.id === "swap") return protocol === "v2";
+    if (item.id === "v2") return protocol === "v2";
+    if (item.id === "velodrome") return hasVelodrome(chainId);
     if (item.id === "v3") return !!v3Deployment(chainId);
     return true;
   });
-  const [action, setAction] = useState<(typeof actions)[number]["id"]>(protocol === "v3" ? "v3" : "swap");
+  const [action, setAction] = useState<(typeof actions)[number]["id"]>(protocol);
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
       <div
@@ -79,7 +82,11 @@ function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
         aria-label="Swap action"
         className={
           "grid w-full max-w-lg gap-1 rounded-lg border border-line bg-inset p-1 " +
-          (available.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")
+          (available.length === 5
+            ? "grid-cols-3 sm:grid-cols-5"
+            : available.length === 4
+              ? "grid-cols-2 sm:grid-cols-4"
+              : "grid-cols-3")
         }
       >
         {available.map((item) => (
@@ -90,14 +97,14 @@ function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
             onClick={() => setAction(item.id)}
             className="min-h-9 rounded-md text-[13px] font-medium text-muted-foreground hover:text-white aria-pressed:bg-raised aria-pressed:text-white max-sm:text-xs"
           >
-            {item.id === "swap" && chainId === 34443 ? "Velodrome" : item.name}
+            {item.name}
           </button>
         ))}
       </div>
-      {action === "swap" || action === "v3" ? (
-        <Swap key={action} protocol={action === "v3" ? "v3" : "v2"} openBuilder={openBuilder} />
-      ) : (
+      {action === "wrap" || action === "unwrap" ? (
         <WethConversion key={action} action={action} openBuilder={openBuilder} />
+      ) : (
+        <Swap key={action} protocol={action} openBuilder={openBuilder} />
       )}
     </div>
   );
@@ -383,7 +390,7 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
               </select>
             </label>
           )}
-          {chainId === 34443 && (
+          {protocol === "velodrome" && (
             <label className="grid min-w-0 gap-2 font-medium">
               Velodrome pool type
               <select
@@ -394,7 +401,10 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
                 <option value="volatile">Volatile</option>
                 <option value="stable">Stable</option>
               </select>
-              <span className={note}>Applies to each hop. Check which pools exist for your pair.</span>
+              <span className={note}>
+                Applies to each hop. Check that a classic pool exists for each pair.
+                {chainId === 57073 && " This route excludes concentrated liquidity pools on Ink."}
+              </span>
             </label>
           )}
           <Field
@@ -490,19 +500,36 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
           {chainId === 34443 && path.includes("USDC") && (
             <p className={note}>USDC on Mode is bridged from Ethereum. Verify the token contract.</p>
           )}
+          {(path.includes("USDC.e") || path.includes("USDbC")) && (
+            <p className={note}>
+              {path.includes("USDC.e") ? "USDC.e" : "USDbC"} is bridged. Native USDC has a separate contract
+              and balance on {name}.
+            </p>
+          )}
+          {(path.includes("ENJOY") || path.includes("IMAGINE")) && (
+            <p className={note}>
+              These Zora community tokens can have very little liquidity.
+              {path.includes("ENJOY") && " The ENJOY owner can pause transfers and mint tokens."}
+            </p>
+          )}
           {path.includes("USDzC") && (
             <p className={note}>
               USDzC on Zora is USDC bridged from Ethereum. Verify the bridge and token address.
             </p>
           )}
           {path.includes("USDT0") && (
-            <p className={note}>USDT0 on Arbitrum uses the upgraded USD₮0 token contract.</p>
+            <p className={note}>USDT0 uses the USD₮0 token contract on {name}. Verify its address.</p>
           )}
           {path.includes("USDT") && chainId !== 1 && (
             <p className={note}>This USDT deployment is bridged. Verify the token and its origin.</p>
           )}
           {path.includes("wstETH") && (
             <p className={note}>wstETH represents wrapped staking shares. Its rate against ETH can change.</p>
+          )}
+          {path.some((symbol) => ["weETH", "ezETH", "wrsETH"].includes(symbol)) && (
+            <p className={note}>
+              Restaking tokens carry additional protocol risks. Their exchange rates against ETH can change.
+            </p>
           )}
           {!v3 && (input.pay === "ETH" || receive === "ETH") && (
             <p className={note}>

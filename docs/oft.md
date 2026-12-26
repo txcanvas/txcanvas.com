@@ -1,0 +1,27 @@
+# Direct USDT0 transfers
+
+TxCanvas prepares a single source-chain LayerZero OFT send between three [native TENET deployments](https://docs.tenet.network/technical-documentation/deployments). Each source has two direct destinations. The links below open TENET's route descriptions.
+
+| Source | Chain ID | LayerZero EID | Direct destinations |
+| --- | ---: | ---: | --- |
+| Arbitrum One | 42161 | 30110 | [Ink](https://tenet.network/bridges/usdt-arbitrum-to-ink), [OP Mainnet](https://tenet.network/bridges/usdt-arbitrum-to-optimism) |
+| Ink | 57073 | 30339 | [Arbitrum One](https://tenet.network/bridges/usdt-ink-to-arbitrum), [OP Mainnet](https://tenet.network/bridges/usdt-ink-to-optimism) |
+| OP Mainnet | 10 | 30111 | [Arbitrum One](https://tenet.network/bridges/usdt-optimism-to-arbitrum), [Ink](https://tenet.network/bridges/usdt-optimism-to-ink) |
+
+| Network | USDT0 token | OFT receiving the send call |
+| --- | --- | --- |
+| Arbitrum One | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | `0x14E4A1B13bf7F943c8ff7C51fb60FA964A298D92` |
+| Ink | `0x0200C29006150606B650577BBE7B6248F58470c1` | `0x1cB6De532588fCA4a21B7209DE7C456AF8434A65` |
+| OP Mainnet | `0x01bFF41798a0BcF287b996046Ca68b395DbC1071` | `0xF03b4d9AC1D5d1E7c4cEf54C2A313b9fe051A0aD` |
+
+## Review the send
+
+1. Verify the USDT0 balance on the source chain. Check the recipient on the destination chain and choose an address you control on the **source chain** for excess messaging fee refunds. Contract accounts can differ across networks.
+2. Enter a positive amount with at most six decimals. The [LayerZero OFT format](https://docs.layerzero.network/v2/concepts/technical-reference/oft-reference) carries a uint64 amount in shared units. The contracts can impose lower route limits.
+3. Keep the default minimum equal to the amount. TENET currently describes all six routes as 1:1 with no token transfer fee. Automatic quotes require a 1:1 receipt. A manual minimum explicitly permits a smaller receipt down to 99% of the amount, rounded up to the next whole micro-USDT0. A lower quote warrants independent review.
+4. Review the LayerZero messaging fee in whole wei of ETH. TxCanvas limits this field to 1 wei through 1 ETH. The fee is both the transaction value and the native fee in the call. The LayerZero token fee is zero. Budget source transaction gas separately.
+5. Review the unsigned transaction on the source chain. The [TENET developer guide](https://docs.tenet.network/technical-documentation/developer) confirms these native deployments require no separate ERC-20 approval. The source OFT burns USDT0 and sends a message to mint on the destination. The call uses the destination EID, a zero-padded recipient and empty options, compose data and command. Ethereum's adapter, Legacy Mesh, Unichain and forwarding are outside this route.
+
+Mainnets start offline. An offline draft cannot verify current peer mappings, limits or fees. With online consent, quoting sends transfer parameters including the recipient and amount to the source RPC for `quoteOFT` and `quoteSend`. A quote can become stale before signing. Recheck route availability and the required messaging fee before sending.
+
+A successful source receipt confirms initiation. Check destination delivery separately, using the source transaction hash in [LayerZero Scan](https://layerzeroscan.com/) if needed. Repeating the send creates a separate transfer.

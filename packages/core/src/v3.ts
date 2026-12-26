@@ -14,6 +14,15 @@ const deployments = {
   1: canonical,
   10: canonical,
   42161: canonical,
+  57073: deployment(
+    "0x177778f19e89dd1012bdbe603f144088a95c4b53",
+    "0x96b572d2d880cf2fa2563651bd23ade6f5516652",
+  ),
+  // The Linea registry also lists the older Quoter. Use its distinct QuoterV2 deployment.
+  59144: deployment(
+    "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a",
+    "0x42be4d6527829fefa1493e1fb9f3676d2425c3c1",
+  ),
   8453: deployment(
     "0x2626664c2603336e57b271c5c0b26f421741e481",
     "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a",

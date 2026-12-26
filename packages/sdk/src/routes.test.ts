@@ -257,3 +257,45 @@ describe("World Chain and Mode RPC reads", () => {
     }
   });
 });
+
+describe("Ink and Linea swap reads", () => {
+  it("sends V3 reads only to QuoterV2 and scopes allowances to the chain's SwapRouter02", async () => {
+    for (const [chainId, quoter, router] of [
+      [57073, "0x96b572d2d880cf2fa2563651bd23ade6f5516652", "0x177778f19e89dd1012bdbe603f144088a95c4b53"],
+      [59144, "0x42be4d6527829fefa1493e1fb9f3676d2425c3c1", "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a"],
+    ] as const) {
+      const session = { ...mockSession(), chainId };
+      const trade = { ...input, chainId, protocol: "v3", fee: 500 } as const;
+      const wrongChain = { ...session, chainId: 8453 as const };
+      await expect(compareSwapQuotes(wrongChain, trade)).rejects.toThrow(/session/);
+      expect(session.rpc.readContract).not.toHaveBeenCalled();
+      session.rpc.readContract.mockResolvedValueOnce([1234n, 1n << 96n, 0, 80000n]).mockResolvedValueOnce(0n);
+      const [quote] = await compareSwapQuotes(session, trade);
+      expect(quote.tx.to.toLowerCase()).toBe(router);
+      expect(quote.receive.symbol).toBe("WETH");
+      await expect(readSwapAllowance(wrongChain, quote, owner)).rejects.toThrow(/session/);
+      expect(await readSwapAllowance(session, quote, owner)).toBe(0n);
+      expect(session.rpc.readContract).toHaveBeenCalledTimes(2);
+      const [[target, data], [token, approval, signature]] = session.rpc.readContract.mock.calls;
+      expect(target.toLowerCase()).toBe(quoter);
+      expect(data.startsWith("0xc6a5026a")).toBe(true);
+      expect(token).toBe(quote.pay.pathToken);
+      expect(decodeCall(approval, signature).args).toEqual([owner, quote.tx.to]);
+    }
+  });
+
+  it("isolates Ink's V2 and Velodrome reads even for the same pair", async () => {
+    const session = { ...mockSession(), chainId: 57073 as const };
+    const pair = { ...input, chainId: session.chainId, receive: "USDC.e" } as const;
+    session.rpc.readContract.mockResolvedValue([10000000n, 9900000n]);
+    const [uni] = await compareSwapQuotes(session, pair);
+    const [velo] = await compareSwapQuotes(session, { ...pair, protocol: "velodrome", stable: true });
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(2);
+    const [[first, data, signature], [second, route, tuple]] = session.rpc.readContract.mock.calls;
+    expect(first).toBe(uni.tx.to);
+    expect(second).toBe(velo.tx.to);
+    expect(first).not.toBe(second);
+    expect(decodeCall(data, signature).args).toEqual(["10000000", uni.path]);
+    expect(decodeCall(route, tuple).args).toEqual(["10000000", [[...uni.path, true]]]);
+  });
+});

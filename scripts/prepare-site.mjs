@@ -40,6 +40,10 @@ const rpc = [
   process.env.NEXT_PUBLIC_MODE_RPC_URL || "https://mainnet.mode.network",
   process.env.NEXT_PUBLIC_WORLDCHAIN_SEPOLIA_RPC_URL || "https://worldchain-sepolia.g.alchemy.com/public",
   process.env.NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL || "https://sepolia.mode.network",
+  process.env.NEXT_PUBLIC_INK_RPC_URL || "https://rpc-gel.inkonchain.com",
+  process.env.NEXT_PUBLIC_LINEA_RPC_URL || "https://rpc.linea.build",
+  process.env.NEXT_PUBLIC_INK_SEPOLIA_RPC_URL || "https://rpc-gel-sepolia.inkonchain.com",
+  process.env.NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL || "https://rpc.sepolia.linea.build",
 ].map((value) => {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
@@ -58,7 +62,7 @@ const policy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self' " + [...new Set(rpc)].join(" "),
+  "connect-src 'self' https://iris-api.circle.com " + [...new Set(rpc)].join(" "),
 ].join("; ");
 if (policy.length > 1950) throw new Error("Content security policy exceeds the static header line budget.");
 

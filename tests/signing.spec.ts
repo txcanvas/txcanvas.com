@@ -89,6 +89,10 @@ for (const [name, chainId, offline] of [
   ["Mode Mainnet", 34443, true],
   ["World Chain Sepolia", 4801, false],
   ["Mode Sepolia", 919, false],
+  ["Ink", 57073, true],
+  ["Linea", 59144, true],
+  ["Ink Sepolia", 763373, false],
+  ["Linea Sepolia", 59141, false],
 ] as const) {
   test(name + " binds both unsigned downloads to the selected network", async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 360, height: 800 });
