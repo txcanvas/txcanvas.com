@@ -95,7 +95,7 @@ test("checks both networks before a withdrawal lookup and clears status on edits
   await consent.check();
   expect(calls).toEqual([]);
   await check.click();
-  await expect(page.getByRole("alert")).toContainText("Unexpected RPC network");
+  await expect(page.locator("form").getByRole("alert")).toContainText("Unexpected RPC network");
   expect(calls.sort()).toEqual(["L1 eth_chainId", "L2 eth_chainId"]);
   source = "0x515";
   await check.click();
@@ -105,7 +105,7 @@ test("checks both networks before a withdrawal lookup and clears status on edits
   await hash.fill("0x1234");
   await expect(page.getByText("Awaiting L2 receipt")).toHaveCount(0);
   await check.click();
-  await expect(page.getByRole("alert")).toContainText("32-byte");
+  await expect(page.locator("form").getByRole("alert")).toContainText("32-byte");
   await page.getByLabel("Withdrawal network").selectOption("999999999");
   await expect(consent).not.toBeChecked();
   await expect(hash).toHaveValue("");
