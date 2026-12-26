@@ -35,22 +35,22 @@ const button = (page, name) => page.getByRole("button", { name, exact: true });
 const cleanup = async () => {
   const page = await ctx.newPage();
   await page.goto(history, { waitUntil: "domcontentloaded" });
-  const hasToken = await page.evaluate((key) => !!localStorage.getItem(key), key);
+  const hasToken = await page.evaluate((key) => !!globalThis.localStorage.getItem(key), key);
   if (hasToken) {
     const cleared = await page.evaluate(async (key) => {
-      const r = await fetch("/api/bridge-watch", {
+      const r = await globalThis.fetch("/api/bridge-watch", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem(key) },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + globalThis.localStorage.getItem(key) },
         body: JSON.stringify({ action: "dismiss-test" }),
       });
       if (!r.ok || (await r.json()).test) return false;
-      localStorage.removeItem(key);
+      globalThis.localStorage.removeItem(key);
       return true;
     }, key);
     if (!cleared) throw new Error("Could not clear the temporary test.");
   }
   await page.evaluate(async () => {
-    const sw = await navigator.serviceWorker.getRegistration();
+    const sw = await globalThis.navigator.serviceWorker.getRegistration();
     const subscription = await sw?.pushManager.getSubscription();
     await subscription?.unsubscribe();
     for (const item of (await sw?.getNotifications()) ?? []) item.close();
@@ -88,7 +88,7 @@ try {
   const displayed = await panel.getByText(/Browser displayed the notification|Notification opened/).count();
   if (!displayed) throw new Error("No browser receipt. Check delivery settings or service availability.");
   const present = await check.evaluate(async () => {
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await globalThis.navigator.serviceWorker.ready;
     const notices = await registration.getNotifications();
     return notices.some((n) => n.title === "TxCanvas · Test notification");
   });

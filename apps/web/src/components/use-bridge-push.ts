@@ -16,7 +16,8 @@ import { useNetwork } from "@/lib/network";
 
 type Change =
   | { action: "start"; transfer: BridgeTransfer; scan: boolean; current: () => boolean }
-  | { action: "test" | "dismiss-test" | "clear" }
+  | { action: "test" }
+  | { action: "dismiss-test" | "clear" }
   | { action: "retry"; watch: Watch }
   | { action: "stop"; key: string };
 
