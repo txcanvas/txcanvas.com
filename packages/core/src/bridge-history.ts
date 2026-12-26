@@ -2,7 +2,7 @@ import { isHash, zeroHash, type Hex } from "viem";
 import { arbGateways, arbTokenPairs } from "./arb-bridge";
 import { BRIDGE_ROUTES, bridgeTokenPairs, bridgeWithdrawalRoute, isBridgeDepositSource } from "./bridge";
 import { decodeCall } from "./calldata";
-import { cctpChains, cctpMessenger } from "./cctp";
+import { cctpChains, cctpTestChains, cctpNetwork } from "./cctp";
 import { isSupportedChainId, type DraftChainId } from "./chains";
 import { oftChains } from "./oft";
 import { stargateChains } from "./stargate";
@@ -30,6 +30,7 @@ export const historyRoutes: readonly HistoryRoute[] = [
   ),
   ...directRoutes("ETH", stargateChains),
   ...directRoutes("USDC", cctpChains),
+  ...directRoutes("USDC", cctpTestChains),
   ...directRoutes("USDT0", oftChains),
 ];
 
@@ -101,12 +102,13 @@ export function recognizeBridgeSend(source: DraftChainId, tx: Transaction): Hist
         (r) => r.kind === kind && r.source === source && r.destination === destination,
       );
     }
+    const circle = cctpNetwork(source);
     if (
       signature.startsWith("depositForBurn(") &&
-      to === cctpMessenger.toLowerCase() &&
-      cctpChains.some((c) => c.chainId === source && c.usdc === args[3])
+      to === circle.messenger.toLowerCase() &&
+      circle.chains.some((c) => c.chainId === source && c.usdc === args[3])
     )
-      return route("USDC", cctpChains.find((c) => c.domain === args[1])?.chainId);
+      return route("USDC", circle.chains.find((c) => c.domain === args[1])?.chainId);
     if (
       signature.startsWith("sendToken(") &&
       stargateChains.some((c) => c.chainId === source && c.pool.toLowerCase() === to)

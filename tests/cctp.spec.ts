@@ -102,6 +102,43 @@ async function online(page: Page, network: string) {
   await button(page, "Go online on mainnet").click();
 }
 
+test("previews a Sepolia to Codex Testnet burn and a separate sandbox allowance", async ({
+  page,
+  baseURL,
+}) => {
+  const external: string[] = [];
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    if (req.method() === "GET" && new URL(req.url()).origin === new URL(baseURL!).origin)
+      return route.continue();
+    external.push(req.url());
+    return route.abort();
+  });
+  await page.goto("/");
+  await button(page, "Bridge").click();
+  await button(page, "Direct USDC").click();
+  const mint = page.getByLabel("Mint network");
+  expect(
+    await mint.locator("option").evaluateAll((options) => options.map((o) => o.getAttribute("value"))),
+  ).toEqual(["11155420", "84532", "421614", "4801", "1301", "763373", "2910", "59141", "812242"]);
+  await mint.selectOption("812242");
+  await page.getByLabel("Destination recipient").fill(recipient);
+  await page.getByLabel("Burn amount (USDC)").fill("12.345678");
+  await button(page, "Preview USDC burn").click();
+  await expect(button(page, "Open exact approval in builder")).toBeVisible();
+  const data = await page.getByRole("region", { name: "Direct transfer" }).locator("pre").innerText();
+  const token = "1c7d4b196cb0c7b01d743fbc6116a902379c7238";
+  expect(data.slice(10).toLowerCase()).toBe(
+    [num(12345678), num(12), word(recipient.slice(2)), word(token), num(0), num(0), num(2000)].join(""),
+  );
+  await button(page, "Open exact approval in builder").click();
+  expect((await page.getByLabel("Destination address").inputValue()).toLowerCase()).toBe("0x" + token);
+  expect((await page.getByLabel("Calldata", { exact: true }).inputValue()).toLowerCase()).toBe(
+    "0x095ea7b3" + word("8fe6b999dc680ccfdd5bf7eb0974218be2542daa") + num(12345678),
+  );
+  expect(external).toEqual([]);
+});
+
 test("builds a direct Base to OP burn and destination mint offline without leaking addresses", async ({
   page,
   baseURL,
@@ -119,7 +156,7 @@ test("builds a direct Base to OP burn and destination mint offline without leaki
   await switchTo(page, "Sepolia", "Base");
   await button(page, "Bridge").click();
   await button(page, "Direct USDC").click();
-  await expect(page.getByLabel("Mint network").locator("option")).toHaveCount(8);
+  await expect(page.getByLabel("Mint network").locator("option")).toHaveCount(9);
   await page.getByLabel("Mint network").selectOption("10");
   await page.getByLabel("Destination recipient").fill(recipient);
   await page.getByLabel("Burn amount (USDC)").fill("12.345678");

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { identity, notify, pushEndpoint } from "../src/push";
+import { identity, notify, pushEndpoint, checkPublicKey, subscriptionKeys } from "../src/push";
 
 const token = "D".repeat(80);
 const google = "https://fcm.googleapis.com/fcm/send/a_b-c:" + token;
@@ -75,3 +75,55 @@ it("sends a bodyless, audience-bound, short-lived VAPID request with no redirect
   expect(await notify(google, secret, "random", new AbortController().signal)).toBe(true);
   expect(request).toHaveBeenCalledOnce();
 });
+
+it("encrypts a private device receipt and keeps identifiers out of push headers", async () => {
+  const { secret } = await fixtureKey();
+  const keyPair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
+    "deriveBits",
+  ]);
+  const base64 = (b: Uint8Array) =>
+    btoa(String.fromCharCode(...b))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+  const keys = subscriptionKeys({
+    auth: base64(crypto.getRandomValues(new Uint8Array(16))),
+    p256dh: base64(new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey))),
+  });
+  await checkPublicKey(keys);
+  await expect(checkPublicKey({ ...keys, p256dh: "BA" + "A".repeat(85) })).rejects.toThrow();
+  const message = { type: "delivery" as const, receipt: "d".repeat(32), device: "a".repeat(64), keys };
+  const request = vi.fn(async (_url: string, init: RequestInit) => {
+    expect(init.body).toHaveLength(4096);
+    const headers = new Headers(init.headers);
+    expect(headers.get("content-encoding")).toBe("aes128gcm");
+    expect(headers.get("ttl")).toBe("600");
+    for (const value of [message.receipt, message.device, keys.auth, keys.p256dh]) {
+      expect(JSON.stringify(init.headers)).not.toContain(value);
+      expect(new TextDecoder().decode(init.body as Uint8Array)).not.toContain(value);
+    }
+    return new Response(null, { status: 201 });
+  });
+  vi.stubGlobal("fetch", request);
+  await expect(notify(google, secret, "topic", new AbortController().signal, message, 600)).resolves.toBe(
+    true,
+  );
+});
+it.each([408, 429, 500, 502, 503, 404, 410])(
+  "classifies push response %i without leaking provider details",
+  async (status) => {
+    const { secret } = await fixtureKey();
+    const earliest = Date.now() + 120000;
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response("private", { status, headers: { "Retry-After": "120" } }),
+    );
+    const result = notify(google, secret, "topic", new AbortController().signal);
+    if (status === 404 || status === 410)
+      await expect(result).rejects.toMatchObject({ reason: "subscription" });
+    else {
+      await expect(result).rejects.toMatchObject({ reason: "transient" });
+      await result.catch((e) => expect(e.retryAt).toBeGreaterThanOrEqual(earliest));
+    }
+  },
+);

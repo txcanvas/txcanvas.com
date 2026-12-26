@@ -10,7 +10,7 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { cctpChains, cctpMessenger, cctpTransmitter, decodeCctpMessage } from "./cctp";
+import { cctpNetwork, decodeCctpMessage } from "./cctp";
 
 export type CctpEvidence = { address: Address; topics: (Hex | null)[]; data: Hex };
 
@@ -21,8 +21,9 @@ function event(address: Address, signature: string, indexed: (Hex | null)[], dat
 /** Rebuild the exact log encodings. Circle fills four initially empty fields after the burn. */
 export function cctpEvidence(message: Hex) {
   const claim = decodeCctpMessage(message);
-  const source = cctpChains.find((c) => c.chainId === claim.source)!;
-  const token = cctpChains.find((c) => c.chainId === claim.destination)!.usdc;
+  const { chains, messenger: cctpMessenger, transmitter: cctpTransmitter } = cctpNetwork(claim.source);
+  const source = chains.find((c) => c.chainId === claim.source)!;
+  const token = chains.find((c) => c.chainId === claim.destination)!.usdc;
   const recipient = padHex(claim.recipient);
   const net = claim.amount - claim.fee;
   const sent = concatHex([

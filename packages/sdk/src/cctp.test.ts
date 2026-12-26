@@ -1,7 +1,8 @@
 import {
   buildCctpClaim,
   cctpEvidence,
-  cctpChains,
+  cctpNetwork,
+  type DraftChainId,
   cctpMessenger,
   cctpTransmitter,
   chainRegistry,
@@ -21,16 +22,17 @@ const track = { ...route, hash, destinationUrl, signal: new AbortController().si
 const word = (value: bigint) => toHex(value, { size: 32 });
 const uint32 = (value: number) => toHex(value, { size: 4 });
 
-function complete(destination = 8453, expiry = 100n) {
-  const source = cctpChains.find((c) => c.chainId === 1)!;
-  const target = cctpChains.find((c) => c.chainId === destination)!;
+function complete(destination: DraftChainId = 8453, expiry = 100n) {
+  const { chains, messenger } = cctpNetwork(destination);
+  const source = chains.find((c) => c.domain === 0)!;
+  const target = chains.find((c) => c.chainId === destination)!;
   const message = concatHex([
     uint32(1),
     uint32(source.domain),
     uint32(target.domain),
     nonce,
-    padHex(cctpMessenger),
-    padHex(cctpMessenger),
+    padHex(messenger),
+    padHex(messenger),
     word(0n),
     uint32(1000),
     uint32(1000),
@@ -46,6 +48,39 @@ function complete(destination = 8453, expiry = 100n) {
   return { cctpVersion: 2, status: "complete", message, attestation, eventNonce: nonce };
 }
 
+it("quotes, renews and simulates only against Circle sandbox and test deployments", async () => {
+  const network = cctpNetwork(11155111),
+    sandbox = "https://iris-api-sandbox.circle.com/v2";
+  const pair = { source: 11155111, destination: 84532 } as const;
+  const payload = complete(pair.destination);
+  const send = mock(
+    Response.json([{ finalityThreshold: 1000, minimumFee: 1 }]),
+    toHex(84532),
+    irisMessage(payload),
+    "0x12",
+    word(0n),
+    word(1n),
+  );
+  await quoteCctpFee({ ...fee, ...pair });
+  const report = await trackCctp({ ...track, ...pair });
+  expect(report).toMatchObject({ status: "ready", claim: { tx: { to: network.transmitter } } });
+  expect(send.mock.calls[0][0]).toBe(sandbox + "/burn/USDC/fees/0/6");
+  expect(send.mock.calls[2][0]).toBe(sandbox + "/messages/0?transactionHash=" + hash);
+  expect(
+    send.mock.calls
+      .slice(-2)
+      .every(
+        ([, init]) =>
+          JSON.parse(String(init.body)).params[0].to.toLowerCase() === network.transmitter.toLowerCase(),
+      ),
+  ).toBe(true);
+  const mismatch = mock(toHex(84532), irisMessage(complete()));
+  await expect(trackCctp({ ...track, ...pair })).rejects.toThrow(/selected/);
+  expect(mismatch).toHaveBeenCalledTimes(2);
+  const renewal = mock(Response.json({ nonce }));
+  await requestCctpReattestation({ ...track, ...pair, nonce });
+  expect(renewal.mock.calls[0][0]).toBe(sandbox + "/reattest/" + nonce);
+});
 // All cases stub fetch. A missing fixture fails the test instead of reaching a network.
 function mock(...responses: (Response | string)[]) {
   const send = vi.fn(async (_url: string, init: RequestInit) => {
@@ -466,11 +501,24 @@ describe("one-shot CCTP tracking", () => {
     ]);
   });
 
-  it("uses Nitro's EVM block.number for expiry instead of comparing L1 and L2 heights", async () => {
-    const send = mock(toHex(42161), irisMessage(complete(42161)), "0xffff", word(0n), word(99n), word(1n));
-    expect((await trackCctp({ ...track, destination: 42161 })).status).toBe("ready");
+  it.each([
+    [1, 42161],
+    [11155111, 421614],
+  ] as const)("uses Nitro's L1 height from %i to %i for expiry", async (source, destination) => {
+    const send = mock(
+      toHex(destination),
+      irisMessage(complete(destination)),
+      "0xffff",
+      word(0n),
+      word(99n),
+      word(1n),
+    );
+    expect((await trackCctp({ ...track, source, destination })).status).toBe("ready");
     expect(JSON.parse(String(send.mock.calls[4][1].body)).params).toEqual([
-      { to: chainRegistry[42161].contracts.multicall3.address, data: toFunctionSelector("getBlockNumber()") },
+      {
+        to: chainRegistry[destination].contracts.multicall3.address,
+        data: toFunctionSelector("getBlockNumber()"),
+      },
       "0xffff",
     ]);
   });

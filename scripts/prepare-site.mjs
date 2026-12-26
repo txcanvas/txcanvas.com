@@ -59,6 +59,10 @@ const rpc = [
   process.env.NEXT_PUBLIC_TAIKO_HOODI_RPC_URL || "https://rpc.hoodi.taiko.xyz",
   process.env.NEXT_PUBLIC_ZKSYNC_TESTNET_RPC_URL || "https://rpc.zksync-era-testnet.zksync.dev",
   process.env.NEXT_PUBLIC_SETTLUS_SEPOLIA_RPC_URL || "https://settlus-septestnet.g.alchemy.com/public",
+  process.env.NEXT_PUBLIC_LIGHTLINK_RPC_URL || "https://replicator.phoenix.lightlink.io/rpc/v1",
+  process.env.NEXT_PUBLIC_LIGHTLINK_PEGASUS_RPC_URL || "https://replicator.pegasus.lightlink.io/rpc/v1",
+  process.env.NEXT_PUBLIC_CODEX_RPC_URL || "https://rpc.codex.xyz",
+  process.env.NEXT_PUBLIC_CODEX_TESTNET_RPC_URL || "https://rpc.codex-stg.xyz",
   process.env.NEXT_PUBLIC_HEMI_RPC_URL || "https://rpc.hemi.network/rpc",
   process.env.NEXT_PUBLIC_HEMI_SEPOLIA_RPC_URL || "https://testnet.rpc.hemi.network/rpc",
   process.env.NEXT_PUBLIC_SHAPE_RPC_URL || "https://mainnet.shape.network",
@@ -85,9 +89,9 @@ const policy = [
   "script-src 'self' " + [...sources].sort().join(" "),
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  "font-src 'self'",
-  "connect-src 'self' https://iris-api.circle.com https://scan.layerzero-api.com " + [...new Set(rpc)].join(" "),
-].join("; ");
+  // Font requests inherit default-src. Each header line must fit under 2,000 characters.
+  "connect-src 'self' iris-api.circle.com iris-api-sandbox.circle.com scan.layerzero-api.com " + [...new Set(rpc)].join(" "),
+].join(";");
 if (policy.length > 1950) throw new Error("Content security policy exceeds the static header line budget.");
 
 await writeFile(

@@ -5,8 +5,8 @@ import type {
   RateLimit,
   Request as WorkerRequest,
 } from "@cloudflare/workers-types";
-import { advance, apply, parseCommand, view, type Job, type Command } from "./jobs";
-import { identity } from "./push";
+import { advance, apply, parseCommand, overview, type Task, type Command } from "./jobs";
+import { checkPublicKey, identity } from "./push";
 
 type Env = {
   ASSETS: Fetcher;
@@ -30,7 +30,7 @@ function json(value: unknown, status = 200) {
 }
 
 async function readBody(request: WorkerRequest) {
-  const max = 4096;
+  const max = 5120;
   if (!request.body || Number(request.headers.get("content-length")) > max) throw new Error();
   const reader = request.body.getReader();
   const bytes = new Uint8Array(max);
@@ -73,14 +73,17 @@ export default {
       if (!body) return json({ error: "Invalid request." }, 400);
       if (body.action === "key") return json({ publicKey: (await identity(env.WEB_PUSH_KEY)).publicKey });
       const token = request.headers.get("Authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
-      if (!token) return json({ error: "Missing device authorization." }, 401);
+      if (!token && body.action !== "ack") return json({ error: "Missing device authorization." }, 401);
       let cmd: Command;
       try {
         cmd = parseCommand(body);
+        if ("keys" in cmd && cmd.keys) await checkPublicKey(cmd.keys);
       } catch {
         return json({ error: "Invalid transfer or push service." }, 400);
       }
-      if (cmd.action === "start") {
+      const device = cmd.action === "ack" ? cmd.device : await digest(token!);
+      if (cmd.action === "start" || cmd.action === "test" || cmd.action === "retry") {
+        if (cmd.keys) cmd.device = device;
         if (
           !(await env.STARTS.limit({ key: "ip/" + ip })).success ||
           !(await env.STARTS.limit({ key: "push/" + (await digest(cmd.endpoint)) })).success
@@ -90,7 +93,7 @@ export default {
       }
       // Only forward a reconstructed command. Never persist the bearer
       // credential or include it in a URL, log, response or object name.
-      const stub = env.WATCHES.get(env.WATCHES.idFromName(await digest(token)));
+      const stub = env.WATCHES.get(env.WATCHES.idFromName(device));
       return await stub.fetch("https://internal/watch", { method: "POST", body: JSON.stringify(cmd) });
     } catch {
       return json({ error: "Background checks are temporarily unavailable." }, 503);
@@ -107,10 +110,10 @@ export class BridgeWatcher {
 
   // Store the schedule and the next wake-up atomically. Never hold the
   // transaction open over a provider call. Cancellation stays responsive.
-  private update<T>(change: (jobs: Job[], now: number) => T) {
+  private update<T>(change: (jobs: Task[], now: number) => T) {
     return this.ctx.storage.transaction(async (tx) => {
       const now = Date.now();
-      const jobs = ((await tx.get<Job[]>("jobs")) ?? []).filter((j) => j.expires > now);
+      const jobs = ((await tx.get<Task[]>("jobs")) ?? []).filter((j) => j.expires > now);
       const result = change(jobs, now);
       if (!jobs.length) {
         await tx.delete("jobs");
@@ -126,14 +129,15 @@ export class BridgeWatcher {
   async fetch(request: Request) {
     const cmd = (await request.json()) as Command;
     if (cmd.action === "list") {
-      const jobs = await this.ctx.storage.get<Job[]>("jobs");
-      return json({ watches: (jobs ?? []).filter((j) => j.expires > Date.now()).map(view) });
+      const jobs = await this.ctx.storage.get<Task[]>("jobs");
+      return json(overview((jobs ?? []).filter((j) => j.expires > Date.now())));
     }
     const { ok, jobs } = await this.update((jobs, now) => ({ ok: apply(jobs, cmd, now), jobs }));
+    if (cmd.action === "ack") return json({ ok: true });
     if (!ok) return json({ error: "Stop an existing watch first." }, 409);
     const active = this.running;
     if (active && !jobs.some((j) => j.id === active.id)) active.controller.abort();
-    return json({ watches: jobs.map(view) });
+    return json(overview(jobs));
   }
 
   async alarm() {
@@ -152,7 +156,8 @@ export class BridgeWatcher {
       if (controller.signal.aborted) return;
       await this.update((jobs) => {
         const index = jobs.findIndex((j) => j.id === job.id);
-        if (index !== -1) jobs[index] = job;
+        // A fast device may acknowledge before the push service returns.
+        if (index !== -1 && !jobs[index].shownAt) jobs[index] = job;
       });
     } finally {
       this.running = undefined;

@@ -11,11 +11,11 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import type { DraftChainId } from "./chains";
+import { isProductionChain, isSupportedChainId, type DraftChainId } from "./chains";
 import { parseHex } from "./hex";
 import { amountInUnits, parseAddress, type Transaction } from "./transaction";
 
-// Native USDC and Circle's V2 mainnet contracts. Domains are not EVM chain IDs.
+// Native USDC and Circle's V2 contracts. Domains are not EVM chain IDs.
 // Sources and the supported transfer profile are documented in docs/cctp.md.
 export const cctpMessenger = getAddress("0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d");
 export const cctpTransmitter = getAddress("0x81D40F21F12A8F0E3252Bccb954D722d4c464B64");
@@ -34,9 +34,51 @@ export const cctpChains = Object.freeze([
   deployment(57073, 21, "0x2D270e6886d130D724215A266106e6832161EAEd"),
   deployment(2818, 30, "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b"),
   deployment(59144, 11, "0x176211869cA2b568f2A7D4EE941E073a821EE1ff"),
+  deployment(81224, 12, "0xd996633a415985DBd7D6D12f4A4343E31f5037cf"),
 ]);
 
+// Circle reuses the same domain IDs in the sandbox. Never resolve a domain
+// outside its source environment or infer the environment from a domain ID.
+export const cctpTestChains = Object.freeze([
+  deployment(11155111, 0, "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"),
+  deployment(11155420, 2, "0x5fd84259d66Cd46123540766Be93DFE6D43130D7"),
+  deployment(84532, 6, "0x036CbD53842c5426634e7929541eC2318f3dCF7e"),
+  deployment(421614, 3, "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d"),
+  deployment(4801, 14, "0x66145f38cBAC35Ca6F1Dfb4914dF98F1614aeA88"),
+  deployment(1301, 10, "0x31d0220469e10c4E71834a79b1f276d740d3768F"),
+  deployment(763373, 21, "0xFabab97dCE620294D2B0b0e46C68964e326300Ac"),
+  deployment(2910, 30, "0x7433b41C6c5e1d58D4Da99483609520255ab661B"),
+  deployment(59141, 11, "0xFEce4462D57bD51A6A552365A011b95f0E16d9B7"),
+  deployment(812242, 12, "0x6d7f141b6819C2c9CC2f818e6ad549E7Ca090F8f"),
+]);
+
+const mainnet = Object.freeze({
+  chains: cctpChains,
+  messenger: cctpMessenger,
+  transmitter: cctpTransmitter,
+  iris: "https://iris-api.circle.com",
+  testnet: false,
+});
+const sandbox = Object.freeze({
+  chains: cctpTestChains,
+  messenger: getAddress("0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA"),
+  transmitter: getAddress("0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275"),
+  iris: "https://iris-api-sandbox.circle.com",
+  testnet: true,
+});
+
+export function cctpNetwork(id: DraftChainId) {
+  if (!isSupportedChainId(id)) throw new Error("Unsupported CCTP network.");
+  return isProductionChain(id) ? mainnet : sandbox;
+}
+
 const reserved = new Set([
+  sandbox.messenger,
+  sandbox.transmitter,
+  getAddress("0xb43db544E2c27092c107639Ad201b3dEfAbcF192"), // TokenMinterV2
+  getAddress("0x8745D906D67C346E5eb1aEEED38Eb87F34DF0C0A"), // TokenMessengerWithFees
+  getAddress("0xbaC0179bB358A8936169a63408C8481D582390C4"), // MessageV2
+  ...cctpTestChains.map((chain) => chain.usdc),
   cctpMessenger,
   cctpTransmitter,
   getAddress("0xfd78EE919681417d192449715b2594ab58f5D002"), // TokenMinterV2
@@ -73,10 +115,11 @@ function mintRecipient(input: string) {
 
 /** An exact allowance and a separate direct burn. No hook, forwarding or restricted relayer. */
 export function buildCctpBurn(input: Burn) {
-  const source = cctpChains.find((chain) => chain.chainId === input.source);
-  const destination = cctpChains.find((chain) => chain.chainId === input.destination);
+  const { chains, messenger } = cctpNetwork(input.source);
+  const source = chains.find((chain) => chain.chainId === input.source);
+  const destination = chains.find((chain) => chain.chainId === input.destination);
   if (!source || !destination || source === destination)
-    throw new Error("Choose two different supported CCTP mainnets.");
+    throw new Error("Choose two different supported CCTP networks in the same environment.");
   if (typeof input.fast !== "boolean") throw new Error("Choose Standard or Fast Transfer.");
   const amount = amountInUnits(input.amount, 6, "USDC amount");
   const maxFee = amountInUnits(input.maxFee, 6, "Maximum USDC fee");
@@ -87,10 +130,10 @@ export function buildCctpBurn(input: Burn) {
   const approval: Transaction = {
     to: source.usdc,
     value: 0n,
-    data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [cctpMessenger, amount] }),
+    data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [messenger, amount] }),
   };
   const tx: Transaction = {
-    to: cctpMessenger,
+    to: messenger,
     value: 0n,
     data: encodeFunctionData({
       abi: cctpAbi,
@@ -129,12 +172,13 @@ function parseMessage(message: Hex) {
   if (uint32(0) !== 1 || uint32(148) !== 1) throw new Error("Expected CCTP V2 message and burn versions.");
   const sourceDomain = uint32(4);
   const destinationDomain = uint32(8);
-  const source = cctpChains.find((chain) => chain.domain === sourceDomain);
-  const destination = cctpChains.find((chain) => chain.domain === destinationDomain);
+  const { chains, messenger } = address(44) === sandbox.messenger ? sandbox : mainnet;
+  const source = chains.find((chain) => chain.domain === sourceDomain);
+  const destination = chains.find((chain) => chain.domain === destinationDomain);
   if (!source || !destination || source === destination) throw new Error("Unsupported CCTP domain pair.");
   const nonce = word(12);
   if (nonce === zeroHash) throw new Error("Use the attested message with its assigned CCTP nonce.");
-  if (address(44) !== cctpMessenger || address(76) !== cctpMessenger || word(108) !== zeroHash)
+  if (address(44) !== messenger || address(76) !== messenger || word(108) !== zeroHash)
     throw new Error(
       "Only direct TokenMessengerV2 transfers with an unrestricted destination caller are supported.",
     );
@@ -214,7 +258,7 @@ export function buildCctpClaim(input: Route & { message: string; attestation: st
     throw new Error("The CCTP message does not match the selected source and destination.");
   const attestation = checkedAttestation(input.attestation);
   const tx: Transaction = {
-    to: cctpTransmitter,
+    to: cctpNetwork(decoded.destination).transmitter,
     value: 0n,
     data: encodeFunctionData({
       abi: cctpAbi,

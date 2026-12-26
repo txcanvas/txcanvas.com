@@ -5,18 +5,28 @@ const receipt = "0x" + "b2".repeat(32);
 const token = "txcanvas.bridge-push.v1";
 const history = "txcanvas.bridge-history.v1";
 const endpoint = "https://fcm.googleapis.com/fcm/send/" + "x".repeat(120);
+const keys = {
+  p256dh: Buffer.from([4, ...Array(64).fill(3)]).toString("base64url"),
+  auth: Buffer.alloc(16, 6).toString("base64url"),
+};
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const consent = (page: Page) => page.getByLabel(/Allow receipt checks/);
 const server = (page: Page) => page.getByLabel(/Allow TxCanvas to store/);
 const start = (page: Page) => button(page, "Start background push");
 
-async function setup(page: Page, baseURL: string, grant = true, failStart = false) {
+async function mockDevice(page: Page, baseURL: string, grant = true, failStart = false) {
   const calls: { body: Record<string, unknown>; auth?: string }[] = [];
   const unexpected: string[] = [];
-  const state = { paid: false, failStop: false };
+  const state = {
+    paid: false,
+    failStop: false,
+    notice: { push: "accepted" } as Record<string, unknown>,
+    test: { push: "accepted", attempts: 1 } as Record<string, unknown>,
+  };
+  let testExpires: number | undefined;
   let watch: Record<string, unknown> | undefined;
   await page.context().addInitScript(
-    ({ endpoint, grant }) => {
+    ({ endpoint, grant, keys }) => {
       class Notice {
         static permission = "default";
         static async requestPermission() {
@@ -26,6 +36,7 @@ async function setup(page: Page, baseURL: string, grant = true, failStart = fals
       }
       const subscription = {
         endpoint,
+        toJSON: () => ({ keys }),
         options: { applicationServerKey: new Uint8Array([4, ...Array(64).fill(0)]).buffer },
         unsubscribe: async () => sessionStorage.setItem("unsubscribed", "yes"),
       };
@@ -43,7 +54,9 @@ async function setup(page: Page, baseURL: string, grant = true, failStart = fals
             throw new Error("Expected a user-visible push subscription with the configured key.");
           subscribed = true;
           sessionStorage.setItem("subscribed", "yes");
-          return subscription;
+          return sessionStorage.getItem("unsubscribed")
+            ? { ...subscription, endpoint: endpoint + "new" }
+            : subscription;
         },
       };
       const serviceWorker = Object.assign(new EventTarget(), {
@@ -54,7 +67,7 @@ async function setup(page: Page, baseURL: string, grant = true, failStart = fals
       Object.defineProperty(window, "Notification", { value: Notice });
       Object.defineProperty(navigator, "serviceWorker", { value: serviceWorker });
     },
-    { endpoint, grant },
+    { endpoint, grant, keys },
   );
   await page.context().route("**/*", (route) => {
     const req = route.request(),
@@ -74,6 +87,9 @@ async function setup(page: Page, baseURL: string, grant = true, failStart = fals
       return route.fulfill({
         json: { publicKey: Buffer.from([4, ...Array(64).fill(0)]).toString("base64url") },
       });
+    if (body.action === "test") testExpires = Date.now() + 900000;
+    if (body.action === "dismiss-test" || body.action === "clear") testExpires = undefined;
+    if (body.action === "retry") state.notice = { push: "accepted", attempts: 1 };
     if (body.action === "start") {
       watch = { transfer: body.transfer, state: "watching", scan: body.scan, expires: Date.now() + 3600000 };
       if (failStart) return route.abort();
@@ -84,16 +100,27 @@ async function setup(page: Page, baseURL: string, grant = true, failStart = fals
     }
     if (watch && state.paid) {
       watch = {
-        ...watch,
+        scan: watch.scan,
+        expires: watch.expires,
         state: "delivered",
-        push: "accepted",
+        ...state.notice,
         checked: Date.now(),
         transfer: { ...(watch.transfer as object), destinationHash: receipt },
       };
     }
-    return route.fulfill({ json: { watches: watch ? [watch] : [] } });
+    return route.fulfill({
+      json: {
+        watches: watch ? [watch] : [],
+        test: testExpires ? { ...state.test, expires: testExpires } : undefined,
+      },
+    });
   });
   await page.goto("/#bridge-history");
+  return { calls, state, unexpected };
+}
+
+async function setup(page: Page, baseURL: string, grant = true, failStart = false) {
+  const { calls, state, unexpected } = await mockDevice(page, baseURL, grant, failStart);
   await page.getByLabel("Bridge protocol").selectOption("ETH");
   await page.getByLabel("Source network").selectOption("10");
   await page.getByLabel("Destination network").selectOption("8453");
@@ -133,6 +160,7 @@ test("closed-page push needs separate consent and restores a receipt hint withou
         action: "start",
         transfer: { kind: "ETH", source: 10, destination: 8453, addedAt: expect.any(Number), hash },
         endpoint,
+        keys,
         confirmed: true,
         scan: false,
       },
@@ -210,7 +238,141 @@ test("turning off device storage cancels background watches and keeps this tab u
   expect(unexpected).toEqual([]);
 });
 
-test("the push worker shows only a generic notice and opens a clean history page", async ({ page }) => {
+test("test push works without a transfer, distinguishes display and opening, and cleans up", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 840 });
+  const { calls, state, unexpected } = await mockDevice(page, baseURL!);
+  const send = button(page, "Send test push");
+  await expect(send).toBeDisabled();
+  await expect(page.getByLabel("Remember on this device")).not.toBeChecked();
+  await page.getByLabel(/Share this browser’s push subscription/).check();
+  expect(calls).toEqual([]);
+  await send.click();
+  await expect(page.getByText(/Push service accepted/)).toBeVisible();
+  await expect(page.getByText(/Browser displayed/)).toHaveCount(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), history)).toBeNull();
+  expect(calls.map((c) => c.body)).toEqual([
+    { action: "key" },
+    { action: "test", confirmed: true, endpoint, keys },
+  ]);
+  expect(calls[1].auth).toMatch(/^Bearer [a-f0-9]{64}$/);
+  state.test = { push: "shown", shownAt: Date.now(), attempts: 1 };
+  await expect(page.getByText(/Browser displayed/)).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText(/Notification opened/)).toHaveCount(0);
+  state.test = { ...state.test, push: "opened", openedAt: Date.now() };
+  await page.goto("/#bridge-history");
+  await page.reload();
+  await expect(page.getByText(/Notification opened/)).toBeVisible();
+  await expect(page.getByText("No transfers yet")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await button(page, "Clear push test").click();
+  await expect(send).toBeDisabled();
+  await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), token)).toBeNull();
+  expect(calls.at(-1)?.body).toEqual({ action: "dismiss-test" });
+  expect(unexpected).toEqual([]);
+});
+
+test("notification retry renews a revoked subscription and never initiates a new transfer", async ({
+  page,
+  baseURL,
+}) => {
+  const { calls, state, unexpected } = await setup(page, baseURL!);
+  await expect(button(page, "Stop push")).toBeVisible();
+  state.paid = true;
+  state.notice = { push: "pending", attempts: 2, pushError: "transient", nextPush: Date.now() + 60000 };
+  await button(page, "Refresh push status").click();
+  await expect(page.getByText(/Retry scheduled/)).toBeVisible();
+  await expect(page.getByText(/2 attempts.*Next attempt/)).toBeVisible();
+  const retry = button(page, "Retry notification");
+  await expect(retry).toHaveCount(0);
+  state.notice = { push: "unavailable", pushError: "subscription", canRetry: true, attempts: 3 };
+  await button(page, "Refresh push status").click();
+  await expect(retry).toBeDisabled();
+  await expect(page.getByText(/subscription is no longer valid/)).toBeVisible();
+  await page.getByLabel(/retry only this alert/).check();
+  const before = calls.length;
+  await retry.click();
+  await expect(page.getByText(/Push service accepted/)).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("unsubscribed"))).toBe("yes");
+  expect(calls.slice(before).map((c) => c.body)).toEqual([
+    { action: "key" },
+    {
+      action: "retry",
+      key: "10-" + hash,
+      confirmed: true,
+      keys,
+      previousEndpoint: endpoint,
+      endpoint: endpoint + "new",
+    },
+  ]);
+  await expect(button(page, "Use receipt hint")).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+test("a device test and a watch can be managed independently", async ({ page, baseURL }) => {
+  const { calls, unexpected } = await setup(page, baseURL!);
+  await expect(button(page, "Stop push")).toBeVisible();
+  const secret = await page.evaluate((k) => localStorage.getItem(k), token);
+  await page.getByLabel(/Share this browser’s push subscription/).check();
+  await button(page, "Send test push").click();
+  await expect(button(page, "Clear push test")).toBeVisible();
+  await button(page, "Stop push").click();
+  await expect(button(page, "Stop push")).toHaveCount(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), token)).toBe(secret);
+  await expect(button(page, "Clear push test")).toBeVisible();
+  await button(page, "Clear push test").click();
+  await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), token)).toBeNull();
+  expect(calls.at(-1)?.body).toEqual({ action: "dismiss-test" });
+  expect(unexpected).toEqual([]);
+});
+
+test("an unconfirmed alert requires an explicit retry, and clearing a test keeps the saved watch", async ({
+  page,
+  baseURL,
+}) => {
+  const { calls, state, unexpected } = await setup(page, baseURL!);
+  await expect(button(page, "Stop push")).toBeVisible();
+  state.paid = true;
+  state.notice = { push: "unconfirmed", attempts: 1, pushError: "timeout", canRetry: false };
+  await page.getByLabel(/Share this browser’s push subscription/).check();
+  await button(page, "Send test push").click();
+  await expect(page.getByText(/Device delivery unconfirmed/)).toBeVisible();
+  const retry = button(page, "Retry notification");
+  await expect(retry).toHaveCount(0);
+  state.notice.canRetry = true;
+  await button(page, "Clear push test").click();
+  await expect(retry).toBeDisabled();
+  await page.getByLabel(/retry only this alert/).check();
+  await retry.click();
+  await expect(page.getByText(/Push service accepted/)).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("unsubscribed"))).toBeNull();
+  expect(calls.at(-1)?.body).toEqual({ action: "retry", key: "10-" + hash, endpoint, keys, confirmed: true });
+  expect(unexpected).toEqual([]);
+});
+
+test("removing an unrelated transfer during a device test keeps its hash local", async ({
+  page,
+  baseURL,
+}) => {
+  const { calls, unexpected } = await mockDevice(page, baseURL!);
+  await page.getByLabel(/Share this browser’s push subscription/).check();
+  await button(page, "Send test push").click();
+  await expect(button(page, "Clear push test")).toBeVisible();
+  await page.getByLabel("Source transaction hash").fill(hash);
+  await button(page, "Add transfer").click();
+  await button(page, "Remove transfer").click();
+  await expect(page.getByText("No transfers yet")).toBeVisible();
+  await expect(button(page, "Clear push test")).toBeVisible();
+  expect(JSON.stringify(calls)).not.toContain(hash);
+  expect(unexpected).toEqual([]);
+});
+
+test("the push worker privately reports display and opening and supports old subscriptions", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.evaluate(async () => {
     await navigator.serviceWorker.register("/bridge-push.js");
@@ -220,37 +382,67 @@ test("the push worker shows only a generic notice and opens a clean history page
     .context()
     .serviceWorkers()
     .find((w) => new URL(w.url()).pathname === "/bridge-push.js")!;
-  const { shown, opened } = await worker.evaluate(async (hash) => {
-    const shown: unknown[] = [];
+  const device = "a".repeat(64);
+  const { notices, opened, acks } = await worker.evaluate(async (device) => {
+    const notices: { title: string; body?: string }[] = [];
     const opened: string[] = [];
+    const acks: unknown[] = [];
     const scope = self as unknown as {
       registration: ServiceWorkerRegistration;
       clients: { openWindow: (url: string) => Promise<void> };
     };
-    scope.registration.showNotification = async (...args) => {
-      shown.push(args);
+    let data: unknown;
+    scope.registration.showNotification = async (title, options) => {
+      notices.push({ title, body: options?.body });
+      data = options?.data;
     };
     scope.clients.openWindow = async (url) => {
       opened.push(url);
     };
-    async function dispatch(name: string) {
-      let done = Promise.resolve();
+    self.fetch = async (input, init) => {
+      const req = new Request(input, init);
+      if (
+        req.url !== self.location.origin + "/api/bridge-watch" ||
+        req.method !== "POST" ||
+        req.headers.has("authorization") ||
+        req.credentials !== "omit"
+      )
+        throw new Error("Unexpected callback");
+      acks.push(await req.json());
+      if (acks.length === 1) return new Response(null, { status: 503 });
+      return Response.json({ ok: true });
+    };
+    async function dispatch(name: string, payload?: unknown) {
+      const pending: Promise<void>[] = [];
       self.dispatchEvent(
         Object.assign(new Event(name), {
-          waitUntil: (promise: Promise<void>) => {
-            done = promise;
-          },
-          data: { text: () => hash },
-          notification: { close: () => {}, data: "https://example.com" },
+          waitUntil: (p: Promise<void>) => pending.push(p),
+          data: payload ? { text: () => JSON.stringify(payload), json: () => payload } : null,
+          notification: { close() {}, data },
         }),
       );
-      await done;
+      await Promise.all(pending);
     }
     await dispatch("push");
     await dispatch("notificationclick");
-    return { shown, opened };
-  }, hash);
-  expect(shown).toHaveLength(1);
-  expect(JSON.stringify(shown)).not.toMatch(/0x|ETH|Mainnet|Base|USDT0/);
-  expect(opened).toEqual(["/#bridge-history"]);
+    for (const type of ["test", "delivery"]) {
+      const receipt = (type === "test" ? "b" : "c").repeat(32);
+      await dispatch("push", { v: 1, type, device, receipt });
+      await dispatch("notificationclick");
+    }
+    scope.registration.showNotification = async () => {
+      throw new Error("Declined");
+    };
+    await dispatch("push", { v: 1, type: "test", device, receipt: "d".repeat(32) }).catch(() => undefined);
+    return { notices, opened, acks };
+  }, device);
+  expect(notices).toHaveLength(3);
+  expect(notices[1].title).toContain("Test notification");
+  expect(notices[2].title).toContain("Delivery update");
+  expect(JSON.stringify(notices)).not.toMatch(/0x|ETH|Mainnet|Base|USDT0|[abc]{32}/);
+  expect(opened).toEqual(Array(3).fill("/#bridge-history"));
+  const expected = ["b", "c"].flatMap((c) =>
+    ["shown", "opened"].map((stage) => ({ action: "ack", device, receipt: c.repeat(32), stage })),
+  );
+  expect(acks).toEqual([expected[0], ...expected]);
 });

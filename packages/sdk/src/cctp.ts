@@ -1,11 +1,9 @@
 import {
   amountInUnits,
   buildCctpClaim,
-  cctpChains,
-  cctpMessenger,
+  cctpNetwork,
   cctpEvidence,
   type CctpEvidence,
-  cctpTransmitter,
   chainRegistry,
   type CctpClaim,
   type DraftChainId,
@@ -36,24 +34,29 @@ type Report =
   | { status: "ready" | "retry"; claim: CctpClaim }
   | { status: "paid"; receipt: Hex; recipient: Address; paid: bigint; fee: bigint; nonce: Hex };
 
-const iris = "https://iris-api.circle.com/v2";
-
 function domains(input: Route) {
   input.signal.throwIfAborted();
   if (input.offline !== false || input.confirmed !== true) {
     throw new Error("Go online and confirm the CCTP lookup first.");
   }
-  const source = cctpChains.find((c) => c.chainId === input.source);
-  const destination = cctpChains.find((c) => c.chainId === input.destination);
+  const network = cctpNetwork(input.source);
+  const source = network.chains.find((c) => c.chainId === input.source);
+  const destination = network.chains.find((c) => c.chainId === input.destination);
   if (!source || !destination || source.domain === destination.domain) {
-    throw new Error("Choose two different supported CCTP mainnets.");
+    throw new Error("Choose two different supported CCTP networks in the same environment.");
   }
-  return { from: source.domain, to: destination.domain };
+  return {
+    from: source.domain,
+    to: destination.domain,
+    iris: network.iris + "/v2",
+    cctpMessenger: network.messenger,
+    cctpTransmitter: network.transmitter,
+  };
 }
 
 /** One explicit lookup. The requested amount and addresses never go to Iris. */
 export async function quoteCctpFee(input: Route & { amount: string; fast: boolean }) {
-  const { from, to } = domains(input);
+  const { from, to, iris } = domains(input);
   const { signal, fast } = input;
   const amount = amountInUnits(input.amount, 6, "USDC amount");
   if (typeof fast !== "boolean" || amount <= 0n || amount > 10_000_000n * 10n ** 6n) {
@@ -87,7 +90,7 @@ export async function quoteCctpFee(input: Route & { amount: string; fast: boolea
   return { maxFee: formatUnits(fee, 6), bps };
 }
 
-async function readReceipt(read: Read, hash: Hex) {
+async function readReceipt(read: Read, hash: Hex, cctpTransmitter: Address) {
   const receipt = await read("eth_getTransactionReceipt", [hash]);
   if (receipt === null) return;
   if (
@@ -167,7 +170,7 @@ async function readReceipt(read: Read, hash: Hex) {
 
 /** A separate, explicit Circle service request. This is never a blockchain transaction. */
 export async function requestCctpReattestation(input: Route & { nonce: string }) {
-  domains(input);
+  const { iris } = domains(input);
   const { nonce, signal } = input;
   if (!isHash(nonce) || BigInt(nonce) === 0n) throw new Error("Invalid CCTP nonce.");
   const active = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
@@ -215,7 +218,7 @@ async function locateMint(
   // pre-deployment eth_call can return empty bytes before the proxy existed.
   for (let step = 0; step < 22 && hi - lo >= logWindow; step++) {
     const mid = (lo + hi) / 2n;
-    const result = await read("eth_call", [{ to: cctpTransmitter, data: nonceData }, toHex(mid)]);
+    const result = await read("eth_call", [{ to: expected.address, data: nonceData }, toHex(mid)]);
     if (result === "0x" || result === toHex(0n, { size: 32 })) lo = mid + 1n;
     else if (result === toHex(1n, { size: 32 })) hi = mid;
     else throw new Error("Invalid historical CCTP nonce status.");
@@ -236,7 +239,7 @@ export async function trackCctp(
     historical?: boolean;
   },
 ): Promise<Report> {
-  const { from, to } = domains(input);
+  const { from, to, iris, cctpMessenger, cctpTransmitter } = domains(input);
   const { source, destination } = input;
   const discover = input.discover === true;
   const historical = input.historical !== false;
@@ -296,7 +299,7 @@ export async function trackCctp(
 
   const evidence = cctpEvidence(message.trim().toLowerCase() as Hex);
   if (origin) {
-    const burn = await readReceipt(origin.read, hash);
+    const burn = await readReceipt(origin.read, hash, cctpTransmitter);
     if (
       !burn ||
       !burn.success ||
@@ -306,7 +309,7 @@ export async function trackCctp(
       throw new Error("A successful direct burn from the attested sender is required.");
     burn.matching(evidence.sent);
   }
-  let receipt = destinationHash ? await readReceipt(read, destinationHash) : undefined;
+  let receipt = destinationHash ? await readReceipt(read, destinationHash, cctpTransmitter) : undefined;
   if (destinationHash && !receipt) return { status: "pending" };
   // Pin all reads and the exact draft simulation to the same destination block.
   const block = await rpc("eth_blockNumber");
@@ -329,13 +332,13 @@ export async function trackCctp(
         hint.toLowerCase() !== destinationHash
       ) {
         destinationHash = hint.toLowerCase() as Hex;
-        receipt = await readReceipt(read, destinationHash);
+        receipt = await readReceipt(read, destinationHash, cctpTransmitter);
       }
       if (!receipt?.success) {
         found = await locateMint(read, evidence.received, nonceData, BigInt(block), historical);
         if (!found) return { status: "claimed" };
         destinationHash = found.hash;
-        receipt = await readReceipt(read, destinationHash);
+        receipt = await readReceipt(read, destinationHash, cctpTransmitter);
         if (
           !receipt?.success ||
           receipt.blockHash !== found.blockHash ||
@@ -388,9 +391,9 @@ export async function trackCctp(
   if (claim.expirationBlock !== 0n) {
     // Nitro's EVM NUMBER opcode reports an L1 height, unlike eth_blockNumber.
     const height =
-      destination === 42161
+      destination === 42161 || destination === 421614
         ? await word(
-            chainRegistry[42161].contracts.multicall3.address,
+            chainRegistry[destination].contracts.multicall3.address,
             toFunctionSelector("getBlockNumber()"),
             block,
           )

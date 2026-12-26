@@ -18,11 +18,15 @@ import {
   buildCctpBurn,
   buildCctpClaim,
   cctpChains,
+  cctpNetwork,
+  cctpTestChains,
   cctpMessenger,
   cctpTransmitter,
   decodeCctpMessage,
 } from "./cctp";
 
+import { bridgeTransfer, historyRoutes, recognizeBridgeSend } from "./bridge-history";
+import { cctpEvidence } from "./cctp-evidence";
 const messenger = getAddress("0x28b5a0e9c621a5badaa536219b3a228c8168cf5d");
 const transmitter = getAddress("0x81d40f21f12a8f0e3252bccb954d722d4c464b64");
 const base = getAddress("0x833589fcd6edb6e08f4c7c32d4f71b54bda02913");
@@ -106,7 +110,76 @@ const message = packed();
 const claim = { ...route, message, attestation };
 
 describe("CCTP V2 direct native USDC", () => {
-  it("uses the nine mainnet domains and native token contracts", () => {
+  it("keeps the 90 test routes isolated even when Circle domains match the mainnet", () => {
+    const sandbox = cctpNetwork(11155111);
+    expect(cctpTestChains.map((t) => [t.chainId, t.domain, t.usdc.toLowerCase()])).toEqual([
+      [11155111, 0, "0x1c7d4b196cb0c7b01d743fbc6116a902379c7238"],
+      [11155420, 2, "0x5fd84259d66cd46123540766be93dfe6d43130d7"],
+      [84532, 6, "0x036cbd53842c5426634e7929541ec2318f3dcf7e"],
+      [421614, 3, "0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d"],
+      [4801, 14, "0x66145f38cbac35ca6f1dfb4914df98f1614aea88"],
+      [1301, 10, "0x31d0220469e10c4e71834a79b1f276d740d3768f"],
+      [763373, 21, "0xfabab97dce620294d2b0b0e46c68964e326300ac"],
+      [2910, 30, "0x7433b41c6c5e1d58d4da99483609520255ab661b"],
+      [59141, 11, "0xfece4462d57bd51a6a552365a011b95f0e16d9b7"],
+      [812242, 12, "0x6d7f141b6819c2c9cc2f818e6ad549e7ca090f8f"],
+    ]);
+    expect(sandbox.messenger.toLowerCase()).toBe("0x8fe6b999dc680ccfdd5bf7eb0974218be2542daa");
+    expect(sandbox.transmitter.toLowerCase()).toBe("0xe737e5cebeeba77efe34d4aa090756590b1ce275");
+    expect(historyRoutes.filter((r) => r.kind === "USDC")).toHaveLength(180);
+    for (const from of cctpTestChains) {
+      for (const to of cctpTestChains) {
+        const pair = { source: from.chainId, destination: to.chainId };
+        if (from === to) {
+          expect(() => buildCctpBurn({ ...burn, ...pair })).toThrow();
+          continue;
+        }
+        const { tx, approval } = buildCctpBurn({ ...burn, ...pair });
+        expect(tx.to).toBe(sandbox.messenger);
+        expect(approval.to).toBe(from.usdc);
+        expect(decodeFunctionData({ abi: erc20Abi, data: approval.data }).args).toEqual([
+          sandbox.messenger,
+          amount,
+        ]);
+        expect(recognizeBridgeSend(pair.source, tx)).toEqual({ ...pair, kind: "USDC" });
+        expect(recognizeBridgeSend(pair.source, { ...tx, to: messenger })).toBeUndefined();
+        const body = packed({
+          from: word(sandbox.messenger),
+          to: word(sandbox.messenger),
+          source: from.domain,
+          destination: to.domain,
+          token: word(from.usdc),
+        });
+        const receive = buildCctpClaim({ ...pair, message: body, attestation });
+        expect(receive.tx.to).toBe(sandbox.transmitter);
+        const proof = cctpEvidence(body);
+        expect(proof.sent.address).toBe(sandbox.transmitter);
+        expect(proof.received.address).toBe(sandbox.transmitter);
+        expect(proof.mint.address).toBe(to.usdc);
+        expect(proof.payout.address).toBe(sandbox.messenger);
+        expect(() =>
+          buildCctpClaim({
+            source: cctpChains.find((c) => c.domain === from.domain)!.chainId,
+            destination: cctpChains.find((c) => c.domain === to.domain)!.chainId,
+            message: body,
+            attestation,
+          }),
+        ).toThrow();
+      }
+      for (const main of cctpChains) {
+        for (const [source, destination] of [
+          [from.chainId, main.chainId],
+          [main.chainId, from.chainId],
+        ] as const) {
+          expect(() => buildCctpBurn({ ...burn, source, destination })).toThrow();
+          expect(() =>
+            bridgeTransfer({ source, destination, hash: nonce, kind: "USDC", addedAt: 1 }),
+          ).toThrow();
+        }
+      }
+    }
+  });
+  it("uses the ten mainnet domains and native token contracts", () => {
     expect(cctpMessenger).toBe(messenger);
     expect(cctpTransmitter).toBe(transmitter);
     expect(cctpChains.map(({ chainId, domain, usdc }) => [chainId, domain, usdc.toLowerCase()])).toEqual([
@@ -119,10 +192,11 @@ describe("CCTP V2 direct native USDC", () => {
       [57073, 21, "0x2d270e6886d130d724215a266106e6832161eaed"],
       [2818, 30, "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b"],
       [59144, 11, "0x176211869ca2b568f2a7d4ee941e073a821ee1ff"],
+      [81224, 12, "0xd996633a415985dbd7d6d12f4a4343e31f5037cf"],
     ]);
   });
 
-  it("uses the source token, destination domain and exact approval in all 72 directions", () => {
+  it("uses the source token, destination domain and exact approval in all 90 mainnet directions", () => {
     for (const src of cctpChains) {
       for (const dst of cctpChains) {
         const selected = { source: src.chainId, destination: dst.chainId };

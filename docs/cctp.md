@@ -1,6 +1,6 @@
 # Direct native USDC transfers with CCTP V2
 
-TxCanvas supports direct burns and mints between any two different mainnets in this table, including transfers from one L2 to another. Circle assigns a domain number to each network separately from its EVM chain ID. The contracts expect the **domain** in a CCTP message. Select the **chain ID** for the transaction you sign.
+TxCanvas supports direct burns and mints between any two different networks in the same table, including transfers from one L2 to another. Circle assigns a domain number to each network separately from its EVM chain ID. The contracts expect the **domain** in a CCTP message. Select the **chain ID** for the transaction you sign.
 
 | Network | Chain ID | [Circle domain](https://developers.circle.com/crosschain-transfers/supported-blockchains) | [Native USDC contract](https://developers.circle.com/stablecoins/usdc-contract-addresses) |
 | --- | ---: | ---: | --- |
@@ -13,8 +13,26 @@ TxCanvas supports direct burns and mints between any two different mainnets in t
 | Ink | 57073 | 21 | `0x2D270e6886d130D724215A266106e6832161EAEd` |
 | Linea | 59144 | 11 | `0x176211869cA2b568f2A7D4EE941E073a821EE1ff` |
 | Morph | 2818 | 30 | `0xCfb1186F4e93D60E60a8bDd997427D1F33bc372B` |
+| Codex | 81224 | 12 | `0xd996633a415985DBd7D6D12f4A4343E31f5037cf` |
 
-All nine use the same [Circle V2 deployments](https://developers.circle.com/cctp/references/contract-addresses). The source spender and burn target is TokenMessengerV2 at `0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d`. The destination claim target is MessageTransmitterV2 at `0x81D40F21F12A8F0E3252Bccb954D722d4c464B64`. Bridged representations such as USDC.e, USDbC and USDzC have different contracts and cannot fund these burns.
+All ten mainnets use the same [Circle V2 deployments](https://developers.circle.com/cctp/references/contract-addresses). The source spender and burn target is TokenMessengerV2 at `0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d`. The destination claim target is MessageTransmitterV2 at `0x81D40F21F12A8F0E3252Bccb954D722d4c464B64`. Bridged representations such as USDC.e, USDbC and USDzC have different contracts and cannot fund these burns.
+
+## Test networks
+
+| Network | Chain ID | [Circle domain](https://developers.circle.com/crosschain-transfers/supported-blockchains) | [Native USDC contract](https://developers.circle.com/stablecoins/usdc-contract-addresses) |
+| --- | ---: | ---: | --- |
+| Ethereum Sepolia | 11155111 | 0 | `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` |
+| OP Sepolia | 11155420 | 2 | `0x5fd84259d66Cd46123540766Be93DFE6D43130D7` |
+| Base Sepolia | 84532 | 6 | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` |
+| Arbitrum Sepolia | 421614 | 3 | `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` |
+| World Chain Sepolia | 4801 | 14 | `0x66145f38cBAC35Ca6F1Dfb4914dF98F1614aeA88` |
+| Unichain Sepolia | 1301 | 10 | `0x31d0220469e10c4E71834a79b1f276d740d3768F` |
+| Ink Testnet | 763373 | 21 | `0xFabab97dCE620294D2B0b0e46C68964e326300Ac` |
+| Morph Hoodi Testnet | 2910 | 30 | `0x7433b41C6c5e1d58D4Da99483609520255ab661B` |
+| Linea Sepolia | 59141 | 11 | `0xFEce4462D57bD51A6A552365A011b95f0E16d9B7` |
+| Codex Testnet | 812242 | 12 | `0x6d7f141b6819C2c9CC2f818e6ad549E7Ca090F8f` |
+
+Test USDC has no monetary value. These chains use the [testnet V2 contracts](https://developers.circle.com/cctp/references/contract-addresses), TokenMessengerV2 at `0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA` and MessageTransmitterV2 at `0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275`. Testnet fee checks, tracking and re-attestation use `https://iris-api-sandbox.circle.com`. Mainnet uses `https://iris-api.circle.com`. Each table offers 90 directions. The two environments reuse domain numbers, so TxCanvas checks the messenger and source token before interpreting a message and rejects routes across tables.
 
 ## Review a transfer
 
@@ -38,7 +56,7 @@ For local input, TxCanvas accepts one to 32 distinct 65-byte signature envelopes
 
 With explicit online consent, tracking sends the source domain and burn hash to Circle's Iris API. Iris supplies the association between the source hash and the nonce. The app also checks the source receipt against the immutable message fields. The source RPC receives the burn hash and a block query. The selected destination RPC sees the nonce and, for simulation, the full message and attestation, including the addresses and amount. Tracking checks the destination chain ID, nonce status and expiry, then simulates the exact claim at a fixed block. RPC responses can be incomplete or stale. A successful simulation does not reserve the nonce.
 
-A zero expiration block means no block deadline. A nonzero expiry requires the destination EVM block number to be **strictly below** the stated block. On Arbitrum One the EVM reports an Ethereum L1 height. If a message expires, follow [Circle's re-attestation guidance](https://developers.circle.com/cctp/references/technical-guide) and obtain a fresh message and attestation for the original burn. No signature request, broadcast or re-attestation request runs automatically.
+A zero expiration block means no block deadline. A nonzero expiry requires the destination EVM block number to be **strictly below** the stated block. On Arbitrum One and Arbitrum Sepolia the EVM reports an Ethereum L1 height. If a message expires, follow [Circle's re-attestation guidance](https://developers.circle.com/cctp/references/technical-guide) and obtain a fresh message and attestation for the original burn. No signature request, broadcast or re-attestation request runs automatically.
 
 ## Verify and retry a mint
 

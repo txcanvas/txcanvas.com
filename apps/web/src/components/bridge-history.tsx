@@ -18,6 +18,7 @@ import { Button } from "@txcanvas/ui/button";
 import { message, networks, rpcUrls, shorten } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
 import { CopyButton, ErrorNote, Field } from "./common";
+import { PushTest, WatchNotification } from "./push-notification";
 import { maxTrackers, useBridgeHistory } from "./use-bridge-history";
 
 const note = "text-[13px] leading-relaxed text-muted-foreground";
@@ -194,7 +195,7 @@ const descriptions = {
 
 function PushStatus() {
   const history = useBridgeHistory();
-  const { rows, busy, warning, enrolled, refresh, stop } = history.push;
+  const { rows, test, busy, warning, enrolled, refresh, stop } = history.push;
   const [error, setError] = useState("");
   if (!enrolled && !rows.length && !warning && !busy) return null;
   return (
@@ -208,7 +209,8 @@ function PushStatus() {
       <ErrorNote>{warning || error}</ErrorNote>
       {rows.length > 0 && (
         <div className="grid max-h-80 min-w-0 gap-3 overflow-y-auto">
-          {rows.map(({ transfer, state, expires, checked, scan, push }) => {
+          {rows.map((watch) => {
+            const { transfer, state, expires, checked, scan } = watch;
             const key = transferKey(transfer);
             const delivered = state === "delivered";
             return (
@@ -225,15 +227,7 @@ function PushStatus() {
                   Expires {new Date(expires).toLocaleString("en-GB")}
                   {scan && " · LayerZero Scan"}
                 </p>
-                {push && (
-                  <p className={note}>
-                    {push === "accepted"
-                      ? "Push service accepted the alert."
-                      : push === "pending"
-                        ? "Sending push alert…"
-                        : "Push delivery unavailable."}
-                  </p>
-                )}
+                <WatchNotification key={watch.notification?.pushError} watch={watch} />
                 {delivered && <code className="break-all text-xs">{transfer.destinationHash}</code>}
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -263,10 +257,12 @@ function PushStatus() {
       )}
       <p className={note} role="status">
         {busy
-          ? "Updating push settings…"
+          ? "Updating push settings… Connecting this browser can take up to 90 seconds."
           : rows.length
             ? "These server checks are independent of this tab. Confirm delivery locally with Check now. A receipt hint replaces the linked hash and stops any local check."
-            : "No watches confirmed. Refresh to check the server."}
+            : test
+              ? "The push test runs independently of transfer checks."
+              : "No watches confirmed. Refresh to check the server."}
       </p>
       {enrolled && (
         <div className="flex flex-wrap gap-2">
@@ -496,7 +492,8 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
                 networks. A verified payment triggers a private notification. Browser settings may delay or
                 block delivery.
               </p>
-              {rpcUrls[source] !== rpcDefaults[source] || rpcUrls[destination] !== rpcDefaults[destination] ? (
+              {rpcUrls[source] !== rpcDefaults[source] ||
+              rpcUrls[destination] !== rpcDefaults[destination] ? (
                 <p className={note}>Background push requires the default RPCs for both networks.</p>
               ) : !history.remember ? (
                 <p className={note}>Enable Remember on this device first.</p>
@@ -512,8 +509,8 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
                       checked={server}
                       onChange={(e) => setServer(e.target.checked)}
                     />
-                    Allow TxCanvas to store this route, hashes and push endpoint and run the receipt checks
-                    above. Save a control token in this browser. Stop push before clearing site data.
+                    Allow TxCanvas to store this route, hashes and push subscription and run the receipt
+                    checks above. Save a control token in this browser. Stop push before clearing site data.
                   </label>
                   <Button
                     variant="outline"
@@ -631,6 +628,7 @@ export function BridgeHistory(props: Props) {
               {history.alerts.note}
             </p>
           )}
+          <PushTest />
         </div>
         <PushStatus />
         {entries.length > 0 && (

@@ -1,3 +1,4 @@
+import { encryptNotification, type PushSubscription } from "@block65/webcrypto-web-push";
 const encoder = new TextEncoder();
 function encode(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...bytes))
@@ -34,10 +35,64 @@ export async function identity(secret: string) {
   return { key, publicKey };
 }
 
-// RFC 8292 restricted subscriptions. The service worker needs only a wake-up.
-// Never include a transaction identifier, even in a topic or URL parameter.
-export async function notify(input: string, secret: string, topic: string, signal: AbortSignal) {
+export type Keys = PushSubscription["keys"];
+export type Receipt = { device: string; receipt: string; type: "delivery" | "test"; keys: Keys };
+
+function unpack(s: string) {
+  return Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+}
+
+export function subscriptionKeys(data: unknown): Keys {
+  const { auth, p256dh } = (data ?? {}) as Partial<Keys>;
+  if (
+    typeof auth !== "string" ||
+    typeof p256dh !== "string" ||
+    !/^[a-zA-Z0-9_-]{22}$/.test(auth) ||
+    !/^[a-zA-Z0-9_-]{87}$/.test(p256dh) ||
+    encode(unpack(auth)) !== auth ||
+    encode(unpack(p256dh)) !== p256dh ||
+    unpack(p256dh)[0] !== 4
+  )
+    throw new Error("Invalid subscription.");
+  return { auth, p256dh };
+}
+export async function checkPublicKey(keys: Keys) {
+  await crypto.subtle.importKey("raw", unpack(keys.p256dh), { name: "ECDH", namedCurve: "P-256" }, false, []);
+}
+
+export class PushFailure extends Error {
+  constructor(
+    readonly reason: "transient" | "subscription" | "rejected",
+    readonly retryAt = 0,
+  ) {
+    super("Push unavailable.");
+  }
+}
+function retryAt(header: string | null) {
+  if (!header) return 0;
+  if (/^\d+$/.test(header)) return Math.min(Number.MAX_SAFE_INTEGER, Date.now() + Number(header) * 1000);
+  return Date.parse(header) || 0;
+}
+
+// Legacy watches received only an endpoint. New subscriptions get an
+// encrypted receipt capability, never a hash, address or management token.
+export async function notify(
+  input: string,
+  secret: string,
+  topic: string,
+  signal: AbortSignal,
+  message?: Receipt,
+  ttl = 3600,
+) {
   const endpoint = pushEndpoint(input);
+  const body = message
+    ? await encryptNotification(
+        { endpoint, keys: message.keys, expirationTime: null },
+        encoder.encode(
+          JSON.stringify({ v: 1, type: message.type, device: message.device, receipt: message.receipt }),
+        ),
+      )
+    : new Uint8Array(0);
   const { key, publicKey } = await identity(secret);
   const token =
     json({ typ: "JWT", alg: "ES256" }) +
@@ -56,14 +111,16 @@ export async function notify(input: string, secret: string, topic: string, signa
     signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
     headers: {
       Authorization: "vapid t=" + proof + ", k=" + publicKey,
-      TTL: "3600",
+      TTL: String(ttl),
+      ...(message ? { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" } : {}),
       Topic: topic,
       Urgency: "normal",
     },
-    body: new Uint8Array(0),
+    body,
   });
   void response.body?.cancel().catch(() => undefined);
   if (response.status === 429 || response.status >= 500 || response.status === 408)
-    throw new Error("Push temporarily unavailable.");
+    throw new PushFailure("transient", retryAt(response.headers.get("Retry-After")));
+  if (response.status === 404 || response.status === 410) throw new PushFailure("subscription");
   return response.ok;
 }

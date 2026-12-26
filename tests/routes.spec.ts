@@ -630,6 +630,12 @@ test("Morph routes bridged USDT.e into USDT0 through native USDC offline", async
 
 for (const [network, receive, wrapped, router] of [
   [
+    "LightLink Phoenix",
+    "USDC.e",
+    "0x7ebef2a4b1b09381ec5b9df8c5c6f2dbeca59c73",
+    "0xaa52bb8110fe38d0d2d2af0b85c3a3ee622ca455",
+  ],
+  [
     "Hemi",
     "USDC.e",
     opWeth,

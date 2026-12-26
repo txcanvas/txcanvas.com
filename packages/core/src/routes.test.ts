@@ -261,7 +261,7 @@ describe("extended mainnet routes", () => {
   const wrapped = "0x4200000000000000000000000000000000000006";
   const chains = [
     1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326, 2818, 4663, 747474, 1750, 480, 167000,
-    324, 43111,
+    324, 43111, 1890,
   ] as const;
 
   it("uses native USDC on Unichain and bridged USDzC on Zora", () => {
@@ -311,6 +311,11 @@ describe("extended mainnet routes", () => {
   });
 
   it.each([
+    [8453, "FET", 18, "0x74f804b4140ee70830b3eef4e690325841575f89"],
+    [10, "MUGLOO", 4, "0x1164b451624e0d53bd8be84d3ff7f9591ba8922e"],
+    [1890, "LL", 18, "0x519d3443cacc61bd844546edaea48e5502021802"],
+    [1, "XAUt", 6, "0x68749665ff8d2d112fa859aa293f07a622782f38"],
+    [1, "BTC.b", 8, "0xb0f70c0bd6fd87dbeb7c10dc692a2a6106817072"],
     [43111, "hemiBTC", 8, "0xaa40c0c7644e0b2b224509571e10ad20d9c4ef28"],
     [43111, "cbBTC", 8, "0x1596be338b999e2376675c908168a7548c8b0525"],
     [43111, "HEMI", 18, "0x99e3de3817f6081b2568208337ef83295b7f591d"],
@@ -411,6 +416,13 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
 
   it.each([
     [
+      1890,
+      "USDC.e",
+      "0x18fb38404dadee1727be4b805c5b242b5413fa40",
+      "0xaa52bb8110fe38d0d2d2af0b85c3a3ee622ca455",
+      "0x5911cb3633e764939edc2d92b7e1ad375bb57649",
+    ],
+    [
       43111,
       "USDC.e",
       "0xad11a8beb98bbf61dbb1aa0f6d6f2ecd87b35afa",
@@ -459,7 +471,7 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
 
   it("offers a WETH route on every verified V3 deployment without sending native ETH", () => {
     const chains = [
-      1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326, 4663, 167000, 324, 43111,
+      1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326, 4663, 167000, 324, 43111, 1890,
     ] as const;
     for (const chainId of chains) {
       const route = { ...input, chainId, protocol: "v3", pay: "WETH" } as const;

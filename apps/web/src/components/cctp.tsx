@@ -5,9 +5,7 @@ import { formatUnits } from "viem";
 import {
   buildCctpBurn,
   buildCctpClaim,
-  cctpChains,
-  cctpMessenger,
-  cctpTransmitter,
+  cctpNetwork,
   type CctpClaim,
   type DraftChainId,
   type Transaction,
@@ -60,7 +58,9 @@ export function DirectBridge(props: Props) {
             {step ? "Track & receive" : "Send USDC"}
           </Button>
         ))}
-        <span className={note}>Circle CCTP V2 · native USDC only</span>
+        <span className={note}>
+          Circle CCTP V2 · {cctpNetwork(chainId).testnet ? "test USDC only" : "native USDC only"}
+        </span>
       </div>
       {receiving ? <Receive {...props} /> : <Send {...props} />}
     </div>
@@ -79,8 +79,8 @@ function OtherNetwork({ route, select }: Pick<Props, "route" | "select">) {
         value={route[field]}
         onChange={(e) => select({ ...route, [field]: Number(e.target.value) as DraftChainId })}
       >
-        {cctpChains
-          .filter((c) => c.chainId !== local)
+        {cctpNetwork(local)
+          .chains.filter((c) => c.chainId !== local)
           .map((c) => (
             <option key={c.chainId} value={c.chainId}>
               {show(c.chainId)}
@@ -92,8 +92,9 @@ function OtherNetwork({ route, select }: Pick<Props, "route" | "select">) {
 }
 
 function Pair({ source, destination }: DirectRoute) {
-  const from = cctpChains.find((c) => c.chainId === source)!;
-  const to = cctpChains.find((c) => c.chainId === destination)!;
+  const { chains } = cctpNetwork(source);
+  const from = chains.find((c) => c.chainId === source)!;
+  const to = chains.find((c) => c.chainId === destination)!;
   return (
     <dl className="grid grid-cols-1 gap-3">
       <Row label="Burn on">{show(source)}</Row>
@@ -224,7 +225,7 @@ function Send({ route, select, openBuilder }: Props) {
                     if (!e.target.checked) resetRate();
                   }}
                 />
-                Allow a read-only fee lookup for this route at iris-api.circle.com.
+                Allow a read-only fee lookup for this route at {new URL(cctpNetwork(source).iris).host}.
               </label>
               <Button type="button" variant="outline" disabled={!consent || quote.pending} onClick={estimate}>
                 {quote.pending ? "Checking fee…" : "Get Circle fee"}
@@ -253,7 +254,7 @@ function Send({ route, select, openBuilder }: Props) {
           <Pair {...route} />
           <dl className="grid grid-cols-1 gap-3">
             <Row label="Spender &amp; burn target">
-              <code className="text-xs">{cctpMessenger}</code>
+              <code className="text-xs">{cctpNetwork(source).messenger}</code>
             </Row>
             {draft && (
               <>
@@ -270,9 +271,10 @@ function Send({ route, select, openBuilder }: Props) {
             )}
           </dl>
           <p className={warning}>
-            Use native USDC only. Verify the recipient on {name(destination)} before burning. A burn cannot be
-            reversed here. Save its transaction hash. Circle must attest the burn before anyone can submit a
-            separate mint transaction for the fixed recipient.
+            Use {cctpNetwork(source).testnet ? "test" : "native"} USDC only. Verify the recipient on{" "}
+            {name(destination)} before burning. A burn cannot be reversed here. Save its transaction hash.
+            Circle must attest the burn before anyone can submit a separate mint transaction for the fixed
+            recipient.
           </p>
           {draft && (
             <>
@@ -472,7 +474,7 @@ function Receive({ initial, route, select, openBuilder }: Props) {
                   Circle receives the source domain and burn hash. Both RPCs receive receipt queries. The
                   destination RPC can also receive the nonce, message and attestation for simulation.
                 </p>
-                <code className="break-all text-xs">https://iris-api.circle.com</code>
+                <code className="break-all text-xs">{cctpNetwork(source).iris}</code>
                 <code className="break-all text-xs">{rpcUrls[source]}</code>
                 <code className="break-all text-xs">{rpcUrls[destination]}</code>
                 <label className="flex items-start gap-2">
@@ -566,7 +568,7 @@ function Receive({ initial, route, select, openBuilder }: Props) {
               </>
             )}
             <Row label="Mint target">
-              <code className="text-xs">{cctpTransmitter}</code>
+              <code className="text-xs">{cctpNetwork(destination).transmitter}</code>
             </Row>
             {claim && (
               <>

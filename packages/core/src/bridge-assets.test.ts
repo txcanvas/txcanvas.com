@@ -64,7 +64,7 @@ describe("canonical token bridges", () => {
     });
   }
 
-  it("pins each of the 335 Ethereum pairs to unique assets per L2", () => {
+  it("pins each of the 361 Ethereum pairs to unique assets per L2", () => {
     const routes = Object.values(BRIDGE_ROUTES[1]);
     let count = 0;
     for (const route of routes) {
@@ -73,7 +73,7 @@ describe("canonical token bridges", () => {
       for (const field of ["symbol", "l1", "l2"] as const)
         expect(new Set(pairs.map((token) => token[field].toLowerCase())).size).toBe(pairs.length);
     }
-    expect(count).toBe(335);
+    expect(count).toBe(361);
     expect(bridgeTokenPairs(743111)).toHaveLength(0);
   });
 

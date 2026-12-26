@@ -9,6 +9,7 @@
     "build": "esbuild src/index.ts --bundle --format=esm --target=es2022 --platform=browser --conditions=workerd,worker --minify --outfile=out/worker.mjs"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
     "@txcanvas/core": "workspace:*",
     "@txcanvas/sdk": "workspace:*"
   },

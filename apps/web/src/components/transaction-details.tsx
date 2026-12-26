@@ -1,5 +1,7 @@
 import {
   cctpChains,
+  cctpTestChains,
+  cctpNetwork,
   stargateChains,
   decodeCctpMessage,
   decodeAssetCall,
@@ -148,6 +150,8 @@ function NestedCall({ signature, args, tx }: { signature: string; args: unknown[
     let transfer;
     try {
       transfer = decodeCctpMessage(args[0]);
+      if (tx && tx.to.toLowerCase() !== cctpNetwork(transfer.destination).transmitter.toLowerCase())
+        return null;
     } catch {
       return null;
     }
@@ -165,12 +169,13 @@ function NestedCall({ signature, args, tx }: { signature: string; args: unknown[
     );
   }
   if (signature === "depositForBurn(uint256,uint32,bytes32,address,bytes32,uint256,uint32)") {
-    const chain = cctpChains.find((c) => c.domain === args[1]);
-    const token = cctpChains.find((c) => c.usdc === args[3]);
+    const token = [...cctpChains, ...cctpTestChains].find((c) => c.usdc === args[3]);
+    const chain = token && cctpNetwork(token.chainId).chains.find((c) => c.domain === args[1]);
     if (
       chain &&
       token &&
       chain !== token &&
+      (!tx || tx.to.toLowerCase() === cctpNetwork(token.chainId).messenger.toLowerCase()) &&
       typeof args[2] === "string" &&
       /^0x0{24}[0-9a-f]{40}$/i.test(args[2])
     ) {

@@ -3,7 +3,7 @@ import { checkBridgeTransfer } from "@txcanvas/sdk";
 import { rpcDefaults, transferKey } from "@txcanvas/core";
 import { BridgeWatcher, default as api } from "../src";
 import { advance, apply, parseCommand, view, type Job } from "../src/jobs";
-import { notify } from "../src/push";
+import { notify, PushFailure } from "../src/push";
 
 vi.mock("@txcanvas/sdk", () => ({ checkBridgeTransfer: vi.fn() }));
 vi.mock("../src/push", async (importOriginal) => ({
@@ -225,7 +225,7 @@ it("isolates device capabilities and rejects cross-origin, oversized and rate-li
   }
   expect((await call(registration, undefined, "https://other.invalid")).status).toBe(400);
   expect((await call({ action: "list" }, "invalid")).status).toBe(401);
-  expect((await call({ ...registration, extra: "x".repeat(4097) })).status).toBe(400);
+  expect((await call({ ...registration, extra: "x".repeat(5121) })).status).toBe(400);
   expect(await (await call({ action: "key" })).json()).toEqual({ publicKey: "public" });
   expect(name).not.toHaveBeenCalled();
   const reply = await call(registration);
@@ -236,4 +236,130 @@ it("isolates device capabilities and rejects cross-origin, oversized and rate-li
   expect(name.mock.calls[0][0]).not.toEqual(name.mock.calls[1][0]);
   limiter.limit.mockResolvedValue({ success: false });
   expect((await call(registration)).status).toBe(429);
+});
+
+const device = "1".repeat(64);
+const keys = { auth: "A".repeat(22), p256dh: "BA" + "A".repeat(85) };
+const test = { action: "test", endpoint, keys, device } as const;
+it("requires separate consent and valid subscription data for probes and manual retries", () => {
+  expect(() => parseCommand(test)).toThrow();
+  expect(() => parseCommand({ ...test, confirmed: true, keys: undefined })).toThrow();
+  expect(() => parseCommand({ ...test, confirmed: true, keys: { ...keys, auth: "x" } })).toThrow();
+  expect(() => parseCommand({ ...test, confirmed: true, action: "retry", key: "broken" })).toThrow();
+  expect(parseCommand({ ...test, confirmed: true, transfer })).toEqual({ action: "test", endpoint, keys });
+  expect(() => parseCommand({ action: "ack", receipt: device, device, stage: "opened" })).toThrow();
+});
+
+it("separates a test from bridge history and never polls an RPC for it", async () => {
+  const target = object();
+  const result = await (await target.call(test)).json();
+  expect(JSON.stringify(result)).not.toMatch(/receipt|keys|endpoint|device|transfer|auth/);
+  expect(result).toMatchObject({ watches: [], test: { push: "pending", expires: now + 900000 } });
+  expect((await target.call(test)).status).toBe(409);
+  send.mockResolvedValue(true);
+  vi.setSystemTime(now + 1000);
+  await target.wake();
+  expect(lookup).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledOnce();
+  const msg = send.mock.calls[0][4]!;
+  expect(msg).toMatchObject({ device, keys, type: "test" });
+  const ack = { action: "ack", device, receipt: msg.receipt };
+  await target.call({ ...ack, stage: "shown", receipt: "0".repeat(32) });
+  expect(target.rows()[0].push).toBe("accepted");
+  vi.setSystemTime(now + 93000);
+  await target.wake();
+  expect(target.rows()[0].push).toBe("unconfirmed");
+  expect(send).toHaveBeenCalledOnce();
+  await target.call({ ...ack, stage: "shown" });
+  expect(target.rows()[0].push).toBe("shown");
+  await target.call({ ...ack, stage: "opened" });
+  await target.call({ ...ack, stage: "shown" });
+  expect(target.rows()[0].push).toBe("opened");
+  expect(target.rows()[0].endpoint).toBeUndefined();
+  expect(target.rows()[0].keys).toBeUndefined();
+  await target.call({ action: "dismiss-test" });
+  expect(target.next()).toBeUndefined();
+  expect(target.rows()).toEqual([]);
+});
+
+it("preserves fast acknowledgements arriving before provider acceptance", async () => {
+  const target = object();
+  await target.call(test);
+  send.mockImplementationOnce(async (_a, _b, _c, _s, message) => {
+    await target.call({ action: "ack", stage: "opened", receipt: message!.receipt, device });
+    return true;
+  });
+  vi.setSystemTime(now + 5000);
+  await target.wake();
+  expect(target.rows()[0].push).toBe("opened");
+  expect(target.rows()[0].next).toBe(now + 900000);
+});
+
+it("gives unacknowledged payments one reminder then allows an explicit notification-only retry", async () => {
+  const job = newJob();
+  Object.assign(job, { keys, device });
+  const retry = { action: "retry", key: transferKey(transfer), endpoint, keys, device } as const;
+  expect(apply([job], retry, now)).toBe(false);
+  lookup.mockResolvedValue({ status: "delivered", destinationHash, detail: "" });
+  send.mockResolvedValue(true);
+  await advance(job, "secret", signal);
+  const receipt = job.receipt;
+  await advance(job, "secret", signal);
+  expect(job.push).toBe("accepted");
+  expect(job.next).toBe(now + 600000);
+  vi.setSystemTime(job.next);
+  await advance(job, "secret", signal);
+  expect(send.mock.calls[0][4]).toEqual(send.mock.calls[1][4]);
+  expect(send.mock.calls[0][4]).toEqual({ type: "delivery", keys, device, receipt });
+  vi.setSystemTime(job.next);
+  await advance(job, "secret", signal);
+  expect(job.push).toBe("unconfirmed");
+  expect(view(job).canRetry).toBe(true);
+  expect(apply([job], retry, Date.now())).toBe(true);
+  expect(apply([job], retry, Date.now())).toBe(false);
+  expect(job.receipt).not.toBe(receipt);
+  await advance(job, "secret", signal);
+  expect(lookup).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(job.transfer.destinationHash).toBe(destinationHash);
+});
+
+it("honors provider backoff, caps retries and distinguishes revoked subscriptions", async () => {
+  const job = newJob();
+  lookup.mockResolvedValue({ status: "delivered", destinationHash, detail: "" });
+  await advance(job, "secret", signal);
+  send.mockRejectedValueOnce(new PushFailure("transient", now + 150000)).mockRejectedValue(new Error());
+  for (const delay of [150000, 120000, 240000]) {
+    const before = Date.now();
+    await advance(job, "secret", signal);
+    expect(job.next - before).toBe(delay);
+    vi.setSystemTime(job.next);
+  }
+  await advance(job, "secret", signal);
+  expect(job.push).toBe("unavailable");
+  expect(send).toHaveBeenCalledTimes(4);
+  send.mockRejectedValue(new PushFailure("subscription"));
+  const other = { ...newJob(), transfer: { ...transfer, hash: destinationHash } };
+  const nextEndpoint = endpoint + "x";
+  for (let i = 0; i < 3; i++) {
+    expect(
+      apply(
+        [job, other],
+        {
+          action: "retry",
+          key: transferKey(transfer),
+          previousEndpoint: endpoint,
+          endpoint: nextEndpoint,
+          keys,
+          device,
+        },
+        Date.now(),
+      ),
+    ).toBe(true);
+    await advance(job, "secret", signal);
+    expect(job.pushError).toBe("subscription");
+    expect(other.endpoint).toBe(nextEndpoint);
+  }
+  expect(view(job).canRetry).toBe(false);
+  expect(lookup).toHaveBeenCalledOnce();
 });

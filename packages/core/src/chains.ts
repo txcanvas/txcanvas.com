@@ -4,6 +4,10 @@ import {
   arbitrumSepolia,
   hemi,
   hemiSepolia,
+  lightlinkPhoenix,
+  lightlinkPegasus,
+  codex,
+  codexTestnet,
   base,
   baseSepolia,
   mainnet,
@@ -124,10 +128,14 @@ export const chainRegistry = {
   [zksync.id]: zksync,
   [settlus.id]: settlus,
   [hemi.id]: hemi,
+  [lightlinkPhoenix.id]: lightlinkPhoenix,
+  [codex.id]: codex,
   [taikoHoodi.id]: taikoHoodi,
   [zksyncEraTestnet.id]: zksyncEraTestnet,
   [settlusSepolia.id]: settlusSepolia,
   [hemiSepolia.id]: hemiSepolia,
+  [lightlinkPegasus.id]: lightlinkPegasus,
+  [codexTestnet.id]: codexTestnet,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -156,6 +164,8 @@ export const supportedChains = [
   zksync,
   settlus,
   hemi,
+  lightlinkPhoenix,
+  codex,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -176,6 +186,8 @@ export const supportedChains = [
   zksyncEraTestnet,
   settlusSepolia,
   hemiSepolia,
+  lightlinkPegasus,
+  codexTestnet,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -228,6 +240,10 @@ export const rpcDefaults = {
   [taikoHoodi.id]: "https://rpc.hoodi.taiko.xyz",
   [zksyncEraTestnet.id]: "https://rpc.zksync-era-testnet.zksync.dev",
   [settlusSepolia.id]: "https://settlus-septestnet.g.alchemy.com/public",
+  [lightlinkPhoenix.id]: "https://replicator.phoenix.lightlink.io/rpc/v1",
+  [lightlinkPegasus.id]: "https://replicator.pegasus.lightlink.io/rpc/v1",
+  [codex.id]: "https://rpc.codex.xyz",
+  [codexTestnet.id]: "https://rpc.codex-stg.xyz",
   [hemi.id]: "https://rpc.hemi.network/rpc",
   [hemiSepolia.id]: "https://testnet.rpc.hemi.network/rpc",
 } satisfies Record<DraftChainId, string>;

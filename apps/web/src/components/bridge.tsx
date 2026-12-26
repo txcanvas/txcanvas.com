@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { formatEther, formatUnits } from "viem";
 import {
   BRIDGE_ROUTES,
-  cctpChains,
+  cctpNetwork,
   oftChains,
   stargateChains,
   amountInUnits,
@@ -108,7 +108,8 @@ export function Bridge({
   const parent = bridgeWithdrawalRoute(chainId);
   const canonical = !!parent || isBridgeDepositSource(chainId);
   const oftSupported = oftChains.some((chain) => chain.chainId === chainId);
-  const canSend = cctpChains.some((chain) => chain.chainId === chainId);
+  const circle = cctpNetwork(chainId);
+  const canSend = circle.chains.some((chain) => chain.chainId === chainId);
   const nativeSupported = stargateChains.some((chain) => chain.chainId === chainId);
   const nativeDestination = chainId === 8453 ? 42161 : 8453;
   const directs: { label: string; route: DirectRoute }[] = [];
@@ -120,7 +121,11 @@ export function Bridge({
   if (canSend)
     directs.push({
       label: "Direct USDC",
-      route: { source: chainId, destination: nativeDestination, receiving: false },
+      route: {
+        source: chainId,
+        destination: circle.testnet ? (chainId === 84532 ? 421614 : 84532) : nativeDestination,
+        receiving: false,
+      },
     });
   if (oftSupported)
     directs.push({

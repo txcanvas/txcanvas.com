@@ -87,7 +87,7 @@ The file contains the bytes before hashing. It cannot be broadcast with `eth_sen
 ### Validation limits
 
 - The nonce must be a nonnegative integer no larger than `Number.MAX_SAFE_INTEGER` for exact representation in viem.
-- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all forty-two networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
+- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all forty-six networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
 - Each fee accepts up to nine decimal places in Gwei. The maximum fee must be positive, and the priority fee must be between zero and that maximum. The sum of `value` and `maxGasCost = gas × maxFeePerGas` must fit in `uint256`.
 
 ## Local file inspection
@@ -134,6 +134,8 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 | Taiko Mainnet (167000) | `https://rpc.mainnet.taiko.xyz` | `NEXT_PUBLIC_TAIKO_RPC_URL` |
 | ZKsync Era (324) | `https://mainnet.era.zksync.io` | `NEXT_PUBLIC_ZKSYNC_RPC_URL` |
 | Settlus (5371) | `https://settlus-mainnet.g.alchemy.com/public` | `NEXT_PUBLIC_SETTLUS_RPC_URL` |
+| LightLink Phoenix (1890) | `https://replicator.phoenix.lightlink.io/rpc/v1` | `NEXT_PUBLIC_LIGHTLINK_RPC_URL` |
+| Codex (81224) | `https://rpc.codex.xyz` | `NEXT_PUBLIC_CODEX_RPC_URL` |
 | Hemi (43111) | `https://rpc.hemi.network/rpc` | `NEXT_PUBLIC_HEMI_RPC_URL` |
 | Shape (360) | `https://mainnet.shape.network` | `NEXT_PUBLIC_SHAPE_RPC_URL` |
 | Robinhood Chain (4663) | `https://rpc.mainnet.chain.robinhood.com` | `NEXT_PUBLIC_ROBINHOOD_RPC_URL` |
@@ -151,9 +153,13 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 | Taiko Hoodi (167013) | `https://rpc.hoodi.taiko.xyz` | `NEXT_PUBLIC_TAIKO_HOODI_RPC_URL` |
 | ZKsync Era Testnet (312) | `https://rpc.zksync-era-testnet.zksync.dev` | `NEXT_PUBLIC_ZKSYNC_TESTNET_RPC_URL` |
 | Settlus Sepolia (5373) | `https://settlus-septestnet.g.alchemy.com/public` | `NEXT_PUBLIC_SETTLUS_SEPOLIA_RPC_URL` |
+| LightLink Pegasus (1891) | `https://replicator.pegasus.lightlink.io/rpc/v1` | `NEXT_PUBLIC_LIGHTLINK_PEGASUS_RPC_URL` |
+| Codex Testnet (812242) | `https://rpc.codex-stg.xyz` | `NEXT_PUBLIC_CODEX_TESTNET_RPC_URL` |
 | Hemi Sepolia (743111) | `https://testnet.rpc.hemi.network/rpc` | `NEXT_PUBLIC_HEMI_SEPOLIA_RPC_URL` |
 | Shape Sepolia (11011) | `https://sepolia.shape.network` | `NEXT_PUBLIC_SHAPE_SEPOLIA_RPC_URL` |
 | Robinhood Chain Testnet (46630) | `https://rpc.testnet.chain.robinhood.com` | `NEXT_PUBLIC_ROBINHOOD_TESTNET_RPC_URL` |
+
+[LightLink Phoenix and Pegasus](https://docs.lightlink.io/lightlink-protocol/building-on-lightlink/live-networks), [Codex](https://chainid.network/chain/81224/) and [Codex Testnet](https://chainid.network/chain/812242/) use ETH. TxCanvas prepares standard user-paid transfers. It does not request sponsored transactions on LightLink. Check public endpoint availability and refresh fee estimates before signing.
 
 [Hemi](https://chainid.network/chain/43111/) and [Hemi Sepolia](https://chainid.network/chain/743111/) use ETH for gas. Check the [Hemi network status](https://hemistatus.com/en) if the explorer or RPC is unavailable.
 
@@ -165,7 +171,7 @@ See the [Morph](https://docs.morph.network/docs/build-on-morph/developer-resourc
 
 Check deployment details against the network guides for [OP](https://docs.optimism.io/op-mainnet/network-information/connecting-to-op), [Base](https://docs.base.org/get-started/connect-to-base) and [Arbitrum](https://docs.arbitrum.io/for-devs/dev-tools-and-resources/chain-info). Public RPCs are best effort and may rate limit requests, restrict browser access or omit advanced methods. Use a dedicated, browser-compatible endpoint for sustained use.
 
-All forty-two networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain, Mode, Ink, Shape, Metal L2, Settlus, Hemi and [Soneium](https://docs.soneium.org/docs/builders/overview), budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Check network-specific gas requirements on [MegaETH](https://docs.megaeth.com/developer-docs/tooling). Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
+All forty-six networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain, Mode, Ink, Shape, Metal L2, Settlus, Hemi and [Soneium](https://docs.soneium.org/docs/builders/overview), budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Check network-specific gas requirements on [MegaETH](https://docs.megaeth.com/developer-docs/tooling). Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
 
 Use a browser-accessible endpoint that allows requests from the site origin. The URL appears in client code. Keep credentials out of public variables and rebuild after changes. `createReadClient` verifies `eth_chainId` against the selected chain before sending addresses or calldata. The RPC target is independent of the wallet network. The read client disables off-chain lookups, HTTP redirects and automatic retries. Errors omit raw provider messages and request details.
 

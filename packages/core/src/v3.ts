@@ -13,6 +13,10 @@ const canonical = deployment(
 const deployments = {
   1: canonical,
   10: canonical,
+  1890: deployment(
+    "0xaa52bb8110fe38d0d2d2af0b85c3a3ee622ca455",
+    "0x5911cb3633e764939edc2d92b7e1ad375bb57649",
+  ),
   43111: deployment(
     "0x864ddc9b50b9a0df676d826c9b9ede9f8913a160",
     "0xcba55304013187d49d4012f4d7e4b63a04405cd5",

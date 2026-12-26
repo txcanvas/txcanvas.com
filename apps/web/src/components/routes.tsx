@@ -46,7 +46,7 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
           <p>
             Choose a mainnet for swaps. Supported networks include Ethereum, OP, Base, Arbitrum One, Unichain,
             Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph, Robinhood Chain, Katana, Metal L2,
-            Taiko Mainnet, ZKsync Era and Hemi.
+            Taiko Mainnet, ZKsync Era, Hemi and LightLink Phoenix.
           </p>
           <p className={note}>
             {session.name} pools are unsupported. On a mainnet, enter a manual quote offline or enable online
