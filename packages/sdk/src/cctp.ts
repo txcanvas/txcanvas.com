@@ -207,8 +207,11 @@ async function readReceipt(read: Read, hash: Hex) {
     !record(receipt) ||
     receipt.transactionHash !== hash ||
     !Array.isArray(receipt.logs) ||
-    !["0x0", "0x1"].includes(String(receipt.status)) ||
-    typeof receipt.status !== "string" ||
+    (receipt.status !== "0x0" && receipt.status !== "0x1") ||
+    typeof receipt.from !== "string" ||
+    !/^0x[0-9a-fA-F]{40}$/.test(receipt.from) ||
+    typeof receipt.to !== "string" ||
+    !/^0x[0-9a-fA-F]{40}$/.test(receipt.to) ||
     typeof receipt.blockNumber !== "string" ||
     !/^0x[1-9a-f][0-9a-f]{0,15}$/.test(receipt.blockNumber) ||
     typeof receipt.blockHash !== "string" ||
@@ -230,18 +233,20 @@ async function readReceipt(read: Read, hash: Hex) {
   )
     throw new Error("The receipt is no longer in the canonical block.");
   function matching(expected: CctpEvidence) {
+    const topicMatches = (value: unknown, topic: Hex | null) =>
+      typeof value === "string" &&
+      (topic === null ? /^0x0{24}[0-9a-fA-F]{40}$/.test(value) : value.toLowerCase() === topic.toLowerCase());
     const matches = logs.filter(
       (log) =>
         record(log) &&
         typeof log.address === "string" &&
         log.address.toLowerCase() === expected.address.toLowerCase() &&
         Array.isArray(log.topics) &&
-        log.topics[0] === expected.topics[0] &&
-        (expected.address !== cctpTransmitter ||
-          expected.topics.length === 1 ||
-          log.topics[2] === expected.topics[2]) &&
-        (expected.address === cctpTransmitter ||
-          (log.topics[1] === expected.topics[1] && log.topics[2] === expected.topics[2])),
+        topicMatches(log.topics[0], expected.topics[0]) &&
+        (expected.address === cctpTransmitter
+          ? expected.topics.length === 1 || topicMatches(log.topics[2], expected.topics[2])
+          : topicMatches(log.topics[1], expected.topics[1]) &&
+            topicMatches(log.topics[2], expected.topics[2])),
     );
     const [entry] = matches;
     if (
@@ -252,10 +257,9 @@ async function readReceipt(read: Read, hash: Hex) {
       entry.blockNumber !== blockNumber ||
       entry.removed !== false ||
       entry.topics.length !== expected.topics.length ||
+      typeof entry.logIndex !== "string" ||
       !/^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/.test(entry.logIndex) ||
-      !expected.topics.every((t, i) =>
-        t === null ? /^0x0{24}[0-9a-f]{40}$/.test(entry.topics[i]) : entry.topics[i] === t,
-      ) ||
+      !expected.topics.every((t, i) => topicMatches(entry.topics[i], t)) ||
       typeof entry.data !== "string" ||
       entry.data.toLowerCase() !== expected.data.toLowerCase()
     )
@@ -266,8 +270,10 @@ async function readReceipt(read: Read, hash: Hex) {
     matching,
     success: receipt.status === "0x1",
     blockNumber: BigInt(blockNumber),
-    to: String(receipt.to).toLowerCase(),
-    from: String(receipt.from).toLowerCase(),
+    blockHash,
+    index,
+    to: receipt.to.toLowerCase(),
+    from: receipt.from.toLowerCase(),
     empty: logs.length === 0,
   };
 }
@@ -408,9 +414,16 @@ export async function trackCctp(
     if (
       !record(failed) ||
       failed.hash !== destinationHash ||
-      String(failed.to).toLowerCase() !== receipt.to ||
+      failed.blockHash !== receipt.blockHash ||
+      failed.blockNumber !== toHex(receipt.blockNumber) ||
+      failed.transactionIndex !== receipt.index ||
+      typeof failed.from !== "string" ||
+      failed.from.toLowerCase() !== receipt.from ||
+      typeof failed.to !== "string" ||
+      failed.to.toLowerCase() !== receipt.to ||
       failed.value !== "0x0" ||
-      failed.input !== claim.tx.data
+      typeof failed.input !== "string" ||
+      failed.input.toLowerCase() !== claim.tx.data.toLowerCase()
     )
       throw new Error(
         "This failed transaction does not match the current mint. Clear the destination hash to check the latest attestation.",

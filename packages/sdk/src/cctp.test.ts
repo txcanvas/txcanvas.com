@@ -85,7 +85,7 @@ describe("CCTP receipt evidence and destination-only retries", () => {
         (event, i) => ({
           ...fields,
           ...event,
-          topics: event.topics.map((t) => t ?? padHex(claim.recipient)),
+          topics: event.topics.map((t) => (t ?? padHex(claim.recipient)).toLowerCase() as `0x${string}`),
           logIndex: toHex(i),
           removed: false,
         }),

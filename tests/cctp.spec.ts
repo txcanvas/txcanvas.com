@@ -41,7 +41,7 @@ const mintHash = "0x" + "cd".repeat(32);
 const header = { number: "0x84", hash: "0x" + "af".repeat(32) };
 const payee = word(recipient.slice(2)),
   stable = "0x0b2c639c533813f4aa9d7837caf62653d097ff85";
-const proof = (source: boolean) => {
+const proof = (source: boolean, raw = sourceMsg) => {
   const metadata = {
     transactionHash: source ? txHash : mintHash,
     blockNumber: header.number,
@@ -53,7 +53,7 @@ const proof = (source: boolean) => {
         {
           address: "0x" + transmitter,
           topics: ["0x8c5261668696ce22758910d05bab8f186d6eb247ceac2af2e82c7dc17669b036"],
-          data: "0x" + num(32) + num(376) + sourceMsg + num(0, 16),
+          data: "0x" + num(32) + num(376) + raw + num(0, 16),
         },
       ]
     : [
@@ -162,12 +162,28 @@ test("requires opt-in for Iris and destination simulation and never carries cons
 }) => {
   const outside: string[] = [];
   let claimed = false;
+  let attempted = false;
+  let simulated = "";
+  let expired = false;
+  const renewalPath = "/v2/reattest/0x" + num(73);
+  const fastMessage =
+    payload.slice(0, 282) +
+    num(1000, 8) +
+    num(1000, 8) +
+    payload.slice(298, 562) +
+    num(100) +
+    num(5) +
+    num(10);
+  const earlyBurn =
+    sourceMsg.slice(0, 280) + num(1000, 8) + sourceMsg.slice(288, 560) + num(100) + num(0) + num(0);
   await page.route("**/*", (route) => {
     const req = route.request(),
       url = new URL(req.url());
     if (req.method() === "GET" && url.origin === new URL(baseURL!).origin) return route.continue();
     if (url.origin === "https://iris-api.circle.com") {
       outside.push(url.pathname);
+      if (url.pathname === renewalPath && req.method() === "POST")
+        return route.fulfill({ json: { nonce: "73" } });
       if (url.pathname === "/v2/burn/USDC/fees/6/2")
         return route.fulfill({
           json: [
@@ -183,7 +199,7 @@ test("requires opt-in for Iris and destination simulation and never carries cons
               {
                 cctpVersion: 2,
                 status: "complete",
-                message: payload,
+                message: expired ? fastMessage : payload,
                 attestation,
                 eventNonce: "0x" + num(73),
               },
@@ -199,23 +215,28 @@ test("requires opt-in for Iris and destination simulation and never carries cons
         method === "eth_chainId"
           ? "0x2105"
           : method === "eth_getTransactionReceipt"
-            ? proof(true)
+            ? proof(true, expired ? earlyBurn : sourceMsg)
             : { ...header, transactions: [txHash] };
       return route.fulfill({ json: { id, jsonrpc: "2.0", result } });
     }
     if (url.origin === "https://mainnet.optimism.io" && req.method() === "POST") {
       const { id, method, params } = req.postDataJSON();
       outside.push(method);
+      if (method === "eth_call" && params[0].data.length > 74) simulated = params[0].data;
       const result =
-        method === "eth_getTransactionReceipt"
-          ? proof(false)
-          : method === "eth_getBlockByNumber"
-            ? { ...header, transactions: [mintHash] }
-            : method === "eth_chainId"
-              ? "0xa"
-              : method === "eth_blockNumber"
-                ? "0x120"
-                : "0x" + num(claimed || params[0].data.length > 74 ? 1 : 0);
+        method === "eth_getTransactionByHash"
+          ? { ...proof(false), hash: mintHash, value: "0x0", input: simulated }
+          : method === "eth_getTransactionReceipt"
+            ? attempted
+              ? { ...proof(false), status: "0x0", logs: [] }
+              : proof(false)
+            : method === "eth_getBlockByNumber"
+              ? { ...header, transactions: [mintHash] }
+              : method === "eth_chainId"
+                ? "0xa"
+                : method === "eth_blockNumber"
+                  ? "0x120"
+                  : "0x" + num(claimed || params[0].data.length > 74 ? 1 : 0);
       return route.fulfill({ json: { id, jsonrpc: "2.0", result } });
     }
     outside.push("unexpected");
@@ -270,6 +291,25 @@ test("requires opt-in for Iris and destination simulation and never carries cons
   await expect(page.getByText(/USDC payment verified/)).toBeVisible();
   await expect(page.getByRole("region", { name: "USDC receipt" })).toContainText("12.345678 USDC");
   await expect(button(page, "Open mint in builder")).toHaveCount(0);
+  attempted = true;
+  claimed = false;
+  await button(page, "Check USDC status").click();
+  await expect(button(page, "Open mint retry in builder")).toBeDisabled();
+  await page.getByLabel(/I checked the burn/).check();
+  await expect(button(page, "Open mint retry in builder")).toBeEnabled();
+  await page.getByLabel(/Mint transaction hash/).clear();
+  attempted = false;
+  expired = true;
+  await button(page, "Check USDC status").click();
+  const renew = button(page, "Request new attestation");
+  await expect(renew).toBeDisabled();
+  await expect(button(page, "Open mint retry in builder")).toHaveCount(0);
+  await page.getByLabel(/Request a fresh attestation from Circle for this nonce/).check();
+  expect(outside).not.toContain(renewalPath);
+  await renew.click();
+  await expect(page.getByText(/Renewal requested/)).toBeVisible();
+  await expect(renew).toBeDisabled();
+  expect(outside.filter((x) => x === renewalPath)).toHaveLength(1);
   await page.getByLabel("Burn transaction hash").clear();
   await expect(page.getByText(/USDC payment verified/)).toHaveCount(0);
   await expect(page.getByText(/Nonce already used/)).toHaveCount(0);
