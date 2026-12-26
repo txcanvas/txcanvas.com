@@ -100,7 +100,7 @@ describe("inspecting an unsigned file locally", () => {
       wrap([...fields, [[recipient, []]]]),
       wrap([...fields, "0x"]),
       wrap(["0x0001", ...fields.slice(1), []]),
-      wrap(["0x0a", ...fields.slice(1), []]),
+      wrap(["0x89", ...fields.slice(1), []]),
       wrap([fields[0], "0x00", ...fields.slice(2), []]),
       wrap([fields[0], [], ...fields.slice(2), []]),
       file.hex.replace("0x02df01", "0x02e08101"),
