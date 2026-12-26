@@ -4,7 +4,7 @@ The deployment target is [txcanvas.com](https://txcanvas.com/). The `txcanvas` C
 
 ## Configuration
 
-Use Node.js 24 and pnpm 9.15.9. Set public variables in the build environment **before** the build, including the header generation step. The default RPC origins are listed in the [network table with all twenty-four public build variables](architecture.md#network-sessions-and-rpc). Do not include credentials, secret keys or access tokens in public variables. A changed endpoint requires a new build. Check the generated connection policy for the configured RPC origins and https://iris-api.circle.com. Mainnet offline flows must contact neither.
+Use Node.js 24 and pnpm 9.15.9. Set public variables in the build environment **before** the build, including the header generation step. The default RPC origins are listed in the [network table with all thirty public build variables](architecture.md#network-sessions-and-rpc). Do not include credentials, secret keys or access tokens in public variables. A changed endpoint requires a new build. Check the generated connection policy for the configured RPC origins and https://iris-api.circle.com. Mainnet offline flows must contact neither.
 
 ## Verify and publish
 

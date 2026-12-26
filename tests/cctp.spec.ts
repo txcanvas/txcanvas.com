@@ -36,6 +36,64 @@ const payload =
     num(0),
     num(0),
   ].join("");
+const sourceMsg = payload.slice(2, 26) + num(0) + payload.slice(90, 290) + num(0, 8) + payload.slice(298);
+const mintHash = "0x" + "cd".repeat(32);
+const header = { number: "0x84", hash: "0x" + "af".repeat(32) };
+const payee = word(recipient.slice(2)),
+  stable = "0x0b2c639c533813f4aa9d7837caf62653d097ff85";
+const proof = (source: boolean) => {
+  const metadata = {
+    transactionHash: source ? txHash : mintHash,
+    blockNumber: header.number,
+    blockHash: header.hash,
+    transactionIndex: "0x0",
+  };
+  const logs = source
+    ? [
+        {
+          address: "0x" + transmitter,
+          topics: ["0x8c5261668696ce22758910d05bab8f186d6eb247ceac2af2e82c7dc17669b036"],
+          data: "0x" + num(32) + num(376) + sourceMsg + num(0, 16),
+        },
+      ]
+    : [
+        {
+          address: stable,
+          topics: [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x" + num(0),
+            "0x" + payee,
+          ],
+          data: "0x" + num(12345678),
+        },
+        {
+          address: "0x" + messenger,
+          topics: [
+            "0x50c55e915134d457debfa58eb6f4342956f8b0616d51a89a3659360178e1ab63",
+            "0x" + payee,
+            "0x" + word(stable.slice(2)),
+          ],
+          data: "0x" + num(12345678) + num(0),
+        },
+        {
+          address: "0x" + transmitter,
+          topics: [
+            "0xff48c13eda96b1cceacc6b9edeedc9e9db9d6226afbc30146b720c19d3addb1c",
+            "0x" + payee,
+            "0x" + num(73),
+            "0x" + num(2000),
+          ],
+          data: "0x" + num(6) + word(messenger) + num(96) + num(228) + payload.slice(298) + num(0, 56),
+        },
+      ];
+  return {
+    ...metadata,
+    status: "0x1",
+    from: "0x" + "22".repeat(20),
+    to: "0x" + (source ? messenger : transmitter),
+    logs: logs.map((l, i) => ({ ...metadata, ...l, removed: false, logIndex: "0x" + i })),
+  };
+};
 async function online(page: Page, network: string) {
   await page.getByRole("banner").getByRole("button", { name: network, exact: true }).click();
   await dialog(page)
@@ -61,7 +119,7 @@ test("builds a direct Base to OP burn and destination mint offline without leaki
   await switchTo(page, "Sepolia", "Base");
   await button(page, "Bridge").click();
   await button(page, "Direct USDC").click();
-  await expect(page.getByLabel("Mint network").locator("option")).toHaveCount(7);
+  await expect(page.getByLabel("Mint network").locator("option")).toHaveCount(8);
   await page.getByLabel("Mint network").selectOption("10");
   await page.getByLabel("Destination recipient").fill(recipient);
   await page.getByLabel("Burn amount (USDC)").fill("12.345678");
@@ -134,15 +192,30 @@ test("requires opt-in for Iris and destination simulation and never carries cons
         });
       }
     }
+    if (url.origin === "https://mainnet.base.org" && req.method() === "POST") {
+      const { id, method } = req.postDataJSON();
+      outside.push("source " + method);
+      const result =
+        method === "eth_chainId"
+          ? "0x2105"
+          : method === "eth_getTransactionReceipt"
+            ? proof(true)
+            : { ...header, transactions: [txHash] };
+      return route.fulfill({ json: { id, jsonrpc: "2.0", result } });
+    }
     if (url.origin === "https://mainnet.optimism.io" && req.method() === "POST") {
       const { id, method, params } = req.postDataJSON();
       outside.push(method);
       const result =
-        method === "eth_chainId"
-          ? "0xa"
-          : method === "eth_blockNumber"
-            ? "0x120"
-            : "0x" + num(claimed || params[0].data.length > 74 ? 1 : 0);
+        method === "eth_getTransactionReceipt"
+          ? proof(false)
+          : method === "eth_getBlockByNumber"
+            ? { ...header, transactions: [mintHash] }
+            : method === "eth_chainId"
+              ? "0xa"
+              : method === "eth_blockNumber"
+                ? "0x120"
+                : "0x" + num(claimed || params[0].data.length > 74 ? 1 : 0);
       return route.fulfill({ json: { id, jsonrpc: "2.0", result } });
     }
     outside.push("unexpected");
@@ -180,15 +253,24 @@ test("requires opt-in for Iris and destination simulation and never carries cons
   await expect(button(page, "Open mint in builder")).toBeDisabled();
   expect(outside.slice(1)).toEqual([
     "eth_chainId",
+    "source eth_chainId",
     "/v2/messages/6",
+    "source eth_getTransactionReceipt",
+    "source eth_getBlockByNumber",
     "eth_blockNumber",
     "eth_call",
     "eth_call",
   ]);
   claimed = true;
   await button(page, "Check USDC status").click();
-  await expect(page.getByText(/Already received/)).toBeVisible();
+  await expect(page.getByText(/Nonce already used/)).toBeVisible();
+  await expect(button(page, "Open mint in builder")).toHaveCount(0);
+  await page.getByLabel(/Mint transaction hash/).fill(mintHash);
+  await button(page, "Check USDC status").click();
+  await expect(page.getByText(/USDC payment verified/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "USDC receipt" })).toContainText("12.345678 USDC");
   await expect(button(page, "Open mint in builder")).toHaveCount(0);
   await page.getByLabel("Burn transaction hash").clear();
-  await expect(page.getByText(/Already received/)).toHaveCount(0);
+  await expect(page.getByText(/USDC payment verified/)).toHaveCount(0);
+  await expect(page.getByText(/Nonce already used/)).toHaveCount(0);
 });

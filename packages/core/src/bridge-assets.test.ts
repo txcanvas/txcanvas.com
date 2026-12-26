@@ -133,6 +133,8 @@ describe("canonical token bridges", () => {
   });
 
   it.each([
+    [1, "shape", 360, "0x62edd5f4930ea92dca3fb81689bdd9b9d076b57b"],
+    [11155111, "shape", 11011, "0x341ab1dafdfb73b3d6d075ef10b29e3cacb2a653"],
     [1, "soneium", 1868, "0xeb9bf100225c214efc3e7c651ebbadcf85177607"],
     [11155111, "soneium", 1946, "0x5f5a404a5edabcdd80db05e8e54a78c9ebf000c2"],
     [1, "ink", 57073, "0x88ff1e5b602916615391f55854588efcbb7663f0"],

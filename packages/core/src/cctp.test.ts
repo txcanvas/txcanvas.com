@@ -106,7 +106,7 @@ const message = packed();
 const claim = { ...route, message, attestation };
 
 describe("CCTP V2 direct native USDC", () => {
-  it("uses the eight mainnet domains and native token contracts", () => {
+  it("uses the nine mainnet domains and native token contracts", () => {
     expect(cctpMessenger).toBe(messenger);
     expect(cctpTransmitter).toBe(transmitter);
     expect(cctpChains.map(({ chainId, domain, usdc }) => [chainId, domain, usdc.toLowerCase()])).toEqual([
@@ -117,11 +117,12 @@ describe("CCTP V2 direct native USDC", () => {
       [480, 14, "0x79a02482a880bce3f13e09da970dc34db4cd24d1"],
       [130, 10, "0x078d782b760474a361dda0af3839290b0ef57ad6"],
       [57073, 21, "0x2d270e6886d130d724215a266106e6832161eaed"],
+      [2818, 30, "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b"],
       [59144, 11, "0x176211869ca2b568f2a7d4ee941e073a821ee1ff"],
     ]);
   });
 
-  it("uses the source token, destination domain and exact approval in all 56 directions", () => {
+  it("uses the source token, destination domain and exact approval in all 72 directions", () => {
     for (const src of cctpChains) {
       for (const dst of cctpChains) {
         const selected = { source: src.chainId, destination: dst.chainId };

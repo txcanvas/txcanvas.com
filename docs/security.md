@@ -4,7 +4,7 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 
 ## Current boundaries
 
-- Ethereum Sepolia, chain ID `11155111`, is the starting network. [All twelve mainnets](architecture.md#network-sessions-and-rpc) start offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
+- Ethereum Sepolia, chain ID `11155111`, is the starting network. [All fifteen mainnets](architecture.md#network-sessions-and-rpc) start offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
 - To enable a mainnet connection, open the network menu again, verify the listed RPC and acknowledge the risk. Consent applies only to that chain in that session. Switching networks or returning to offline mode resets the form and cancels pending work. Reloading starts on Sepolia. TxCanvas never requests a wallet network switch.
 - The selected RPC reports its chain ID before each operation. A dishonest provider can misreport both the chain and state. The workbench checks the wallet account and chain independently before requesting a transaction signature.
 - A connected wallet retains the signing keys. Never paste a private key or recovery phrase. Reject unexpected signature, approval, transaction and network prompts. A signed file can authorize an irreversible transfer even if it never leaves your device through TxCanvas.
@@ -16,10 +16,11 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 | Prepare a draft, import an ABI, inspect a file or export a batch | Local browser only. Downloads, clipboard contents and site assets have separate privacy risks. |
 | Check balances, allowances, token metadata or contract state | The selected RPC receives addresses and encoded read arguments. |
 | Compare swap routes, verify issuance or check a Safe proposal | The RPC sees the quote amount and path, the factory and predicted addresses, or the Safe and proposed call. Checking allowance also reveals owner and spender. |
-| Direct USDC | With separate consent, Circle Iris receives the route for fee quotes or the source domain and burn hash for status. The destination RPC receives a nonce and may receive a complete message and attestation. Iris supplies the hash association. Independently compare the sender, amount and fixed recipient. |
+| Direct USDC | Circle Iris receives a fee route or a burn hash and source domain. With consent the RPCs receive receipt and block queries. The destination RPC also receives the nonce and, for simulations, a message and attestation. A separate confirmation sends the expired message nonce to Circle for renewal. |
 | Direct USDT0 | A requested source RPC quote discloses the remote endpoint, recipient and token amount. Check the source OFT, return address and ETH fee separately. |
 | Direct ETH | The source RPC receives the destination endpoint, recipient and ETH amount for requested quotes. Review the source pool, minimum receipt and refund address. The transaction value includes both the bridged ETH and the messaging fee. |
 | Track delivery | With separate consent, `scan.layerzero-api.com` receives the source transaction hash for ETH or USDT0. A message status from this third party cannot establish payment. Verify the destination receipt and balance. |
+| Verify & retry | The source and destination RPCs receive transaction hashes and requests for logs, contract state, block data and retry simulation. Optional destination hash discovery sends the source hash to LayerZero Scan. |
 | Track an L2 withdrawal | After the two-chain confirmation, the L2 RPC receives the hash and message or proof requests. The Ethereum RPC sees settlement queries and may receive message data, the proof and a submitter address in read-only calls. Optional refresh repeats these checks every minute while waiting. |
 | Load fee history or start a block or gas watch | The RPC sees network status or fee requests. A local UTC watch needs no RPC. |
 | Approve a Safe proposal | The owner wallet receives the typed SafeTx. Execution bytes carry the collected signatures, including when passed to an RPC for simulation. |

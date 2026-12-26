@@ -395,7 +395,11 @@ test("World Chain compares V3 pools by eth_call and carries a single deadline-pr
   responses.chainId = "0x1e0";
   await changeChain(page, "Sepolia", "World Chain");
   await button(page, "Swap").click();
-  await expect(button(page, "V2 trade")).toBeHidden();
+  await expect(button(page, "V2 trade")).toBeVisible();
+  await expect(button(page, "V3 trade")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "V2 trade").click();
+  await expect(page.getByRole("combobox", { name: "Pay token" })).toHaveValue("ETH");
+  await button(page, "V3 trade").click();
   await expect(button(page, "Compare quotes")).toBeHidden();
   await expect(page.getByRole("combobox", { name: "Pay token" })).toHaveValue("WETH");
   await page.getByRole("banner").getByRole("button", { name: "World Chain", exact: true }).click();
@@ -529,6 +533,64 @@ test("Linea prepares an exact V3 approval locally and disables trading on its te
   await changeChain(page, "Linea", "Linea Sepolia");
   await button(page, "Swap").click();
   await expect(page.getByText(/Sepolia pools are unsupported/)).toBeVisible();
+  expect(requests).toEqual([]);
+});
+
+test("Morph routes bridged USDT.e into USDT0 through native USDC offline", async ({ page, baseURL }) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Morph");
+  await button(page, "Swap").click();
+  await expect(button(page, "V3 trade")).toBeHidden();
+  await page.getByRole("combobox", { name: "Pay token" }).selectOption("USDT.e");
+  await page.getByRole("combobox", { name: "Receive token" }).selectOption("USDT0");
+  await page.getByLabel("Swap path").selectOption("USDC");
+  await expect(page.getByText(/USDT.e is bridged/)).toBeVisible();
+  await page.getByLabel("Pay USDT.e").fill("1.25");
+  await page.getByLabel("Recipient of USDT0").fill(recipient);
+  await page.getByLabel("External quote (USDT0)").fill("1");
+  await button(page, "Preview swap").click();
+  await expect(button(page, "Open exact approval in builder")).toBeVisible();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x81606e6f8aad6c75c2f383ea595c2b9f8ce8ae3a/i,
+  );
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  const path = [
+    "0xc7d67a9cbb121b3b0b9c053dd9f469523243379a",
+    "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b",
+    "0xe7cd86e13ac4309349f30b3435a9d337750fc82d",
+  ];
+  expect(data.endsWith(word(3n) + path.map(address).join(""))).toBe(true);
+  expect(data.startsWith("0x38ed1739" + word(1250000n) + word(995000n))).toBe(true);
+  await changeChain(page, "Morph", "Morph Hoodi");
+  await button(page, "Swap").click();
+  await expect(button(page, "V2 trade")).toBeHidden();
+  expect(requests).toEqual([]);
+});
+
+test("Robinhood Chain uses USDG and separates V2 native inputs from V3 WETH", async ({ page, baseURL }) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Robinhood Chain");
+  await button(page, "Swap").click();
+  await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue("USDG");
+  await expect(page.getByText(/USDG is Global Dollar/)).toBeVisible();
+  await page.getByLabel("Pay ETH").fill("0.1");
+  await page.getByLabel("Recipient of USDG").fill(recipient);
+  await page.getByLabel("External quote (USDG)").fill("1.000001");
+  await button(page, "Preview swap").click();
+  await expect(page.getByText("0.995001 USDG", { exact: true })).toBeVisible();
+  await button(page, "V3 trade").click();
+  await expect(page.getByLabel("Pay WETH")).toHaveValue("");
+  await expect(button(page, "Open swap in builder")).toHaveCount(0);
+  await page.getByLabel("Pay WETH").fill("0.25");
+  await page.getByLabel("Recipient of USDG").fill(recipient);
+  await page.getByLabel("External quote (USDG)").fill("1");
+  await button(page, "Preview swap").click();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0xcaf681a66d020601342297493863e78c959e5cb2/i,
+  );
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
   expect(requests).toEqual([]);
 });
 

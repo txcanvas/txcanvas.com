@@ -2,6 +2,9 @@ import {
   amountInUnits,
   buildCctpClaim,
   cctpChains,
+  cctpMessenger,
+  cctpEvidence,
+  type CctpEvidence,
   cctpTransmitter,
   chainRegistry,
   type CctpClaim,
@@ -17,7 +20,11 @@ type Route = {
   signal: AbortSignal;
 };
 
-type Report = { status: "pending" | "claimed" | "ready" | "expired"; claim?: CctpClaim };
+type Report =
+  | { status: "pending" | "claimed" }
+  | { status: "expired"; nonce?: Hex }
+  | { status: "ready" | "retry"; claim: CctpClaim }
+  | { status: "paid"; receipt: Hex; recipient: Address; paid: bigint; fee: bigint; nonce: Hex };
 
 const iris = "https://iris-api.circle.com/v2";
 const maxBytes = 64 * 1024;
@@ -41,8 +48,8 @@ function record(value: unknown): value is Record<string, unknown> {
 
 // Bound the decoded body even for compressed or chunked responses. Count JSON
 // members before JSON.parse can silently discard duplicate keys.
-async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
-  if (!response.body || Number(response.headers.get("content-length")) > maxBytes) {
+async function readJson(response: Response, signal: AbortSignal, limit = maxBytes): Promise<unknown> {
+  if (!response.body || Number(response.headers.get("content-length")) > limit) {
     void response.body?.cancel().catch(() => undefined);
     throw new Error();
   }
@@ -56,7 +63,7 @@ async function readJson(response: Response, signal: AbortSignal): Promise<unknow
       signal.throwIfAborted();
       if (chunk.done) break;
       size += chunk.value.byteLength;
-      if (size > maxBytes) throw new Error();
+      if (size > limit) throw new Error();
       text += decoder.decode(chunk.value, { stream: true });
     }
     text += decoder.decode();
@@ -105,13 +112,13 @@ async function request(url: string, signal: AbortSignal, body?: string, allowMis
       if (!response.redirected && response.status === 404 && allowMissing) return notFound;
       throw new Error();
     }
-    const result = await readJson(response, active);
+    const result = await readJson(response, active, body ? 1024 * 1024 : maxBytes);
     active.throwIfAborted();
     return result;
   } catch {
     signal.throwIfAborted();
     throw new Error(
-      body ? "Could not verify the destination RPC response." : "Could not verify Circle’s response.",
+      body ? "Could not verify the bridge RPC response." : "Could not verify Circle’s response.",
     );
   }
 }
@@ -152,7 +159,7 @@ export async function quoteCctpFee(input: Route & { amount: string; fast: boolea
   return { maxFee: formatUnits(fee, 6), bps };
 }
 
-function destinationRpc(url: string, signal: AbortSignal) {
+function receiptRpc(url: string, signal: AbortSignal) {
   const endpoint = URL.canParse(url) ? new URL(url) : undefined;
   if (
     !endpoint ||
@@ -161,10 +168,10 @@ function destinationRpc(url: string, signal: AbortSignal) {
     endpoint.password ||
     endpoint.hash
   ) {
-    throw new Error("Check the HTTPS destination RPC endpoint.");
+    throw new Error("Check the HTTPS RPC endpoint.");
   }
   let nextId = 0;
-  async function rpc(method: string, params: unknown[] = []) {
+  async function read(method: string, params: unknown[] = []) {
     const id = ++nextId;
     const response = await request(url, signal, JSON.stringify({ jsonrpc: "2.0", method, id, params }));
     signal.throwIfAborted();
@@ -173,29 +180,149 @@ function destinationRpc(url: string, signal: AbortSignal) {
       response.id !== id ||
       response.jsonrpc !== "2.0" ||
       "error" in response ||
-      typeof response.result !== "string"
+      !("result" in response)
     )
-      throw new Error("The destination RPC could not verify the CCTP transfer.");
+      throw new Error("The RPC could not verify the CCTP transfer.");
     return response.result;
+  }
+  async function rpc(method: string, params: unknown[] = []) {
+    const result = await read(method, params);
+    if (typeof result !== "string") throw new Error("Expected a CCTP RPC data string.");
+    return result;
   }
   async function word(to: Address, data: Hex, block: string) {
     const result = await rpc("eth_call", [{ to, data }, block]);
     if (!/^0x[0-9a-fA-F]{64}$/.test(result)) throw new Error("Invalid CCTP contract response.");
     return BigInt(result);
   }
-  return { rpc, word };
+  return { rpc, word, read };
+}
+
+type Read = (method: string, params?: unknown[]) => Promise<unknown>;
+
+async function readReceipt(read: Read, hash: Hex) {
+  const receipt = await read("eth_getTransactionReceipt", [hash]);
+  if (receipt === null) return;
+  if (
+    !record(receipt) ||
+    receipt.transactionHash !== hash ||
+    !Array.isArray(receipt.logs) ||
+    !["0x0", "0x1"].includes(String(receipt.status)) ||
+    typeof receipt.status !== "string" ||
+    typeof receipt.blockNumber !== "string" ||
+    !/^0x[1-9a-f][0-9a-f]{0,15}$/.test(receipt.blockNumber) ||
+    typeof receipt.blockHash !== "string" ||
+    !isHash(receipt.blockHash) ||
+    BigInt(receipt.blockHash) === 0n
+  )
+    throw new Error("Invalid CCTP transaction receipt.");
+  const { blockHash, blockNumber, logs } = receipt;
+  const block = await read("eth_getBlockByNumber", [blockNumber, false]);
+  const index = receipt.transactionIndex;
+  if (
+    !record(block) ||
+    block.hash !== blockHash ||
+    block.number !== blockNumber ||
+    typeof index !== "string" ||
+    !/^0x(?:0|[1-9a-f][0-9a-f]{0,7})$/.test(index) ||
+    !Array.isArray(block.transactions) ||
+    block.transactions[Number(index)] !== hash
+  )
+    throw new Error("The receipt is no longer in the canonical block.");
+  function matching(expected: CctpEvidence) {
+    const matches = logs.filter(
+      (log) =>
+        record(log) &&
+        typeof log.address === "string" &&
+        log.address.toLowerCase() === expected.address.toLowerCase() &&
+        Array.isArray(log.topics) &&
+        log.topics[0] === expected.topics[0] &&
+        (expected.address !== cctpTransmitter ||
+          expected.topics.length === 1 ||
+          log.topics[2] === expected.topics[2]) &&
+        (expected.address === cctpTransmitter ||
+          (log.topics[1] === expected.topics[1] && log.topics[2] === expected.topics[2])),
+    );
+    const [entry] = matches;
+    if (
+      matches.length !== 1 ||
+      entry.transactionHash !== hash ||
+      entry.transactionIndex !== index ||
+      entry.blockHash !== blockHash ||
+      entry.blockNumber !== blockNumber ||
+      entry.removed !== false ||
+      entry.topics.length !== expected.topics.length ||
+      !/^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/.test(entry.logIndex) ||
+      !expected.topics.every((t, i) =>
+        t === null ? /^0x0{24}[0-9a-f]{40}$/.test(entry.topics[i]) : entry.topics[i] === t,
+      ) ||
+      typeof entry.data !== "string" ||
+      entry.data.toLowerCase() !== expected.data.toLowerCase()
+    )
+      throw new Error("The CCTP receipt does not contain a unique matching transfer event.");
+    return BigInt(entry.logIndex);
+  }
+  return {
+    matching,
+    success: receipt.status === "0x1",
+    blockNumber: BigInt(blockNumber),
+    to: String(receipt.to).toLowerCase(),
+    from: String(receipt.from).toLowerCase(),
+    empty: logs.length === 0,
+  };
+}
+
+/** A separate, explicit Circle service request. This is never a blockchain transaction. */
+export async function requestCctpReattestation(input: Route & { nonce: string }) {
+  domains(input);
+  const { nonce, signal } = input;
+  if (!isHash(nonce) || BigInt(nonce) === 0n) throw new Error("Invalid CCTP nonce.");
+  const active = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+  try {
+    const response = await fetch(iris + "/reattest/" + nonce, {
+      method: "POST",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      cache: "no-store",
+      redirect: "error",
+      signal: active,
+    });
+    if (response.status !== 200 || response.redirected) throw new Error();
+    const value = await readJson(response, active);
+    active.throwIfAborted();
+    if (
+      !record(value) ||
+      typeof value.nonce !== "string" ||
+      !/^(?:0x[0-9a-fA-F]{64}|\d{1,78})$/.test(value.nonce) ||
+      BigInt(value.nonce) !== BigInt(nonce)
+    )
+      throw new Error();
+    return true;
+  } catch {
+    signal.throwIfAborted();
+    throw new Error("No matching renewal confirmation from Circle. Check status before requesting again.");
+  }
 }
 
 /** One explicit check. Iris supplies the hash-to-message association. Only
  * destination contract execution can validate the attestation for a new claim. */
-export async function trackCctp(input: Route & { hash: string; destinationUrl: string }): Promise<Report> {
+export async function trackCctp(
+  input: Route & { hash: string; destinationUrl: string; sourceUrl?: string; destinationHash?: string },
+): Promise<Report> {
   const { from, to } = domains(input);
   const { source, destination, signal } = input;
   const hash = input.hash.trim().toLowerCase();
   if (!isHash(hash) || BigInt(hash) === 0n) throw new Error("Enter a 32-byte source transaction hash.");
-  const { rpc, word } = destinationRpc(input.destinationUrl, signal);
+  const target = input.destinationHash?.trim().toLowerCase();
+  const destinationHash = target && isHash(target) ? target : undefined;
+  if (target && (!input.sourceUrl || !destinationHash || BigInt(destinationHash) === 0n))
+    throw new Error("Provide the source RPC and a nonzero destination transaction hash.");
+  const origin = input.sourceUrl ? receiptRpc(input.sourceUrl, signal) : undefined;
+  const { rpc, word, read } = receiptRpc(input.destinationUrl, signal);
   const chain = await rpc("eth_chainId");
   if (chain.toLowerCase() !== toHex(destination)) throw new Error("Unexpected CCTP destination RPC network.");
+  if (origin && (await origin.rpc("eth_chainId")).toLowerCase() !== toHex(source))
+    throw new Error("Unexpected CCTP source RPC network.");
   const response = await request(
     iris + "/messages/" + from + "?transactionHash=" + hash,
     signal,
@@ -236,14 +363,59 @@ export async function trackCctp(input: Route & { hash: string; destinationUrl: s
   )
     throw new Error("Circle returned an inconsistent message nonce.");
 
+  const evidence = cctpEvidence(message.trim().toLowerCase() as Hex);
+  if (origin) {
+    const burn = await readReceipt(origin.read, hash);
+    if (
+      !burn ||
+      !burn.success ||
+      burn.from !== claim.sender.toLowerCase() ||
+      burn.to !== cctpMessenger.toLowerCase()
+    )
+      throw new Error("A successful direct burn from the attested sender is required.");
+    burn.matching(evidence.sent);
+  }
+  const receipt = destinationHash ? await readReceipt(read, destinationHash) : undefined;
+  if (destinationHash && !receipt) return { status: "pending" };
   // Pin all reads and the exact draft simulation to the same destination block.
   const block = await rpc("eth_blockNumber");
   if (!/^0x[1-9a-fA-F][0-9a-fA-F]{0,15}$/.test(block)) throw new Error("Invalid destination block.");
   const nonceData = concatHex([toFunctionSelector("usedNonces(bytes32)"), claim.nonce]);
   const used = await word(cctpTransmitter, nonceData, block);
   signal.throwIfAborted();
-  if (used === 1n) return { status: "claimed" };
+  if (receipt && receipt.blockNumber > BigInt(block))
+    throw new Error("The destination snapshot predates the receipt.");
+  if (used === 1n) {
+    if (!receipt || !destinationHash || !receipt.success) return { status: "claimed" };
+    const mint = receipt.matching(evidence.mint),
+      payout = receipt.matching(evidence.payout),
+      received = receipt.matching(evidence.received);
+    if (mint >= payout || payout >= received) throw new Error("Unexpected CCTP event order.");
+    return {
+      status: "paid",
+      receipt: destinationHash,
+      recipient: claim.recipient,
+      paid: claim.amount - claim.fee,
+      fee: claim.fee,
+      nonce: claim.nonce,
+    };
+  }
   if (used !== 0n) throw new Error("Invalid destination nonce status.");
+  if (receipt) {
+    if (receipt.success || !receipt.empty || receipt.to !== cctpTransmitter.toLowerCase())
+      throw new Error("Destination receipt conflicts with the unused nonce.");
+    const failed = await read("eth_getTransactionByHash", [destinationHash]);
+    if (
+      !record(failed) ||
+      failed.hash !== destinationHash ||
+      String(failed.to).toLowerCase() !== receipt.to ||
+      failed.value !== "0x0" ||
+      failed.input !== claim.tx.data
+    )
+      throw new Error(
+        "This failed transaction does not match the current mint. Clear the destination hash to check the latest attestation.",
+      );
+  }
   if (claim.expirationBlock !== 0n) {
     // Nitro's EVM NUMBER opcode reports an L1 height, unlike eth_blockNumber.
     const height =
@@ -256,10 +428,11 @@ export async function trackCctp(input: Route & { hash: string; destinationUrl: s
         : BigInt(block);
     signal.throwIfAborted();
     if (!height) throw new Error("Invalid destination EVM block height.");
-    if (height >= claim.expirationBlock) return { status: "expired" };
+    if (height >= claim.expirationBlock)
+      return origin ? { status: "expired", nonce: claim.nonce } : { status: "expired" };
   }
   const simulated = await word(cctpTransmitter, claim.tx.data, block);
   signal.throwIfAborted();
   if (simulated !== 1n) throw new Error("The destination did not accept receiveMessage.");
-  return { status: "ready", claim };
+  return { status: receipt ? "retry" : "ready", claim };
 }

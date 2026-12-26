@@ -38,6 +38,7 @@ export * from "./cctp";
 export * from "./oft";
 export * from "./stargate";
 export * from "./layerzero-status";
+export * from "./layerzero-delivery";
 export * from "./submission";
 export * from "./withdrawals";
 export * from "./routes";

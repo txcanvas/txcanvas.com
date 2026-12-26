@@ -19,7 +19,7 @@ import {
   type Transaction,
 } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
-import { OftTransfer } from "./oft";
+import { LayerZeroBridge } from "./layerzero-bridge";
 import { DirectBridge, type DirectRoute } from "./cctp";
 import { WithdrawalTracker } from "./withdrawal-tracker";
 import { suggestArbFees, verifyBridgePair } from "@txcanvas/sdk";
@@ -69,7 +69,7 @@ export function Bridge({
       label: "Direct USDT0",
       route: { source: chainId, destination: chainId === 10 ? 42161 : 10, receiving: false, asset: "USDT0" },
     });
-  // Preserve Linea's default USDC view. MegaETH has only the direct OFT preset.
+  // Default to USDC on chains with multiple direct presets and no canonical bridge.
   const selected =
     direct ?? (canonical ? undefined : (directs.find((d) => !d.route.asset)?.route ?? directs[0]?.route));
   const tracking = !selected && claimSource !== undefined && !parent;
@@ -124,10 +124,10 @@ export function Bridge({
         })}
       </div>
       {selected?.asset ? (
-        <OftTransfer
-          key={selected.asset + "-" + selected.destination}
+        <LayerZeroBridge
+          key={[selected.asset, selected.source, selected.destination, selected.receiving].join("-")}
+          route={selected}
           asset={selected.asset}
-          destination={selected.destination}
           select={onDirect}
           openBuilder={openBuilder}
         />

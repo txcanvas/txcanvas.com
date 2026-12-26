@@ -25,6 +25,12 @@ export const networks = {
   4326: { short: "MegaETH", name: "MegaETH", compact: "MegaETH" },
   1946: { short: "Soneium Minato", name: "Soneium Minato", compact: "Minato" },
   6343: { short: "MegaETH Testnet", name: "MegaETH Testnet", compact: "Mega Test" },
+  2818: { short: "Morph", name: "Morph", compact: "Morph" },
+  360: { short: "Shape", name: "Shape", compact: "Shape" },
+  4663: { short: "Robinhood Chain", name: "Robinhood Chain", compact: "Robinhood" },
+  2910: { short: "Morph Hoodi", name: "Morph Hoodi", compact: "Morph Test" },
+  11011: { short: "Shape Sepolia", name: "Shape Sepolia", compact: "Shape Sep." },
+  46630: { short: "Robinhood Chain Testnet", name: "Robinhood Chain Testnet", compact: "RH Test" },
 } satisfies Record<DraftChainId, { short: string; name: string; compact: string }>;
 
 export function networkSlug(chainId: DraftChainId) {
@@ -56,6 +62,12 @@ export const rpcUrls = {
   4326: process.env.NEXT_PUBLIC_MEGAETH_RPC_URL || rpcDefaults[4326],
   1946: process.env.NEXT_PUBLIC_SONEIUM_MINATO_RPC_URL || rpcDefaults[1946],
   6343: process.env.NEXT_PUBLIC_MEGAETH_TESTNET_RPC_URL || rpcDefaults[6343],
+  2818: process.env.NEXT_PUBLIC_MORPH_RPC_URL || rpcDefaults[2818],
+  360: process.env.NEXT_PUBLIC_SHAPE_RPC_URL || rpcDefaults[360],
+  4663: process.env.NEXT_PUBLIC_ROBINHOOD_RPC_URL || rpcDefaults[4663],
+  2910: process.env.NEXT_PUBLIC_MORPH_HOODI_RPC_URL || rpcDefaults[2910],
+  11011: process.env.NEXT_PUBLIC_SHAPE_SEPOLIA_RPC_URL || rpcDefaults[11011],
+  46630: process.env.NEXT_PUBLIC_ROBINHOOD_TESTNET_RPC_URL || rpcDefaults[46630],
 } satisfies Record<DraftChainId, string>;
 
 export function shorten(value: string) {

@@ -6,6 +6,7 @@ import {
   buildSwapQuote,
   buildWethCall,
   swapMarket,
+  hasV2,
   checkSwapTime,
   SWAP_ROUTERS,
   SWAP_TOKENS,
@@ -236,7 +237,7 @@ describe("Standard Bridge ETH deposits", () => {
 
 describe("extended mainnet routes", () => {
   const wrapped = "0x4200000000000000000000000000000000000006";
-  const chains = [1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326] as const;
+  const chains = [1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326, 2818, 4663] as const;
 
   it("uses native USDC on Unichain and bridged USDzC on Zora", () => {
     for (const [chainId, router, stable, symbol] of [
@@ -294,6 +295,8 @@ describe("extended mainnet routes", () => {
       [1, weth],
       [42161, "0x82af49447d8a07e3bd95bd0d56f35241523fbab1"],
       [59144, "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f"],
+      [2818, "0x5300000000000000000000000000000000000011"],
+      [4663, "0x0bd7d308f8e1639fab988df18a8011f41eacad73"],
     ]);
     for (const chainId of chains) {
       const address = otherWeth.get(chainId) ?? wrapped;
@@ -359,7 +362,7 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
   });
 
   it("offers a WETH route on every verified V3 deployment without sending native ETH", () => {
-    const chains = [1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326] as const;
+    const chains = [1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326, 4663] as const;
     for (const chainId of chains) {
       const route = { ...input, chainId, protocol: "v3", pay: "WETH" } as const;
       const quote = buildSwapQuote(route, "Uniswap V3", "1", startedAt);
@@ -380,7 +383,7 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
     expect(() => buildSwapQuery({ ...trade, fee: 123 as never })).toThrow(/fee/);
     expect(() => buildSwapQuery({ ...trade, pay: "ETH" })).toThrow(/supported asset/);
     expect(() => buildSwapQuery({ ...trade, via: "WETH" })).toThrow(/direct/);
-    expect(() => buildSwapQuery({ ...trade, protocol: "v2" })).toThrow(/protocol/);
+    expect(() => buildSwapQuery({ ...trade, protocol: "v2" })).toThrow(/fee/);
     expect(() => buildSwapQuery({ ...trade, chainId: 34443, protocol: "v3" })).toThrow(/protocol/);
     expect(() => buildSwapQuery({ ...input, fee: 500 })).toThrow(/fee/);
     expect(() => buildSwapQuery({ ...input, stable: true })).toThrow(/pool type/);
@@ -497,6 +500,63 @@ describe("additional token deployments", () => {
       const router = swapMarket(57073, protocol).routers[0].address;
       expect(() => buildSwapQuery({ ...trade, recipient: router })).toThrow(/recipient/);
     }
+  });
+});
+
+describe("additional exact-input markets", () => {
+  it.each([
+    [
+      2818,
+      "BulbaSwap V2",
+      "0x81606e6f8aad6c75c2f383ea595c2b9f8ce8ae3a",
+      "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b",
+    ],
+    [
+      4663,
+      "Uniswap V2",
+      "0x89e5db8b5aa49aa85ac63f691524311aeb649eba",
+      "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+    ],
+    [
+      480,
+      "Uniswap V2",
+      "0x541ab7c31a119441ef3575f6973277de0ef460bd",
+      "0x79a02482a880bce3f13e09da970dc34db4cd24d1",
+    ],
+  ] as const)("pins the V2 router and default stablecoin on chain %i", (chainId, router, address, stable) => {
+    const trade = { ...input, chainId, protocol: "v2" } as const;
+    const quote = buildSwapQuote(trade, router, "3.000001", startedAt);
+    expect(hasV2(chainId)).toBe(true);
+    expect(quote.tx.to.toLowerCase()).toBe(address);
+    expect(quote.path[1].toLowerCase()).toBe(stable);
+    expect(quote.minimumOut).toBe(2985001n);
+    expect(quote.tx.value).toBe(125000000000000000n);
+    expect(() => buildSwapQuery({ ...trade, recipient: address })).toThrow(/recipient/);
+    if (chainId === 2818) {
+      expect(() => swapMarket(chainId, "v3")).toThrow(/protocol/);
+    } else {
+      const v3 = { ...trade, protocol: "v3", pay: "WETH" } as const;
+      expect(() => buildSwapQuery({ ...v3, recipient: address })).toThrow(/recipient/);
+      expect(buildSwapQuery(v3).path).toEqual(quote.path);
+    }
+  });
+
+  it("uses separate contracts for bridged and native stablecoins on Morph", () => {
+    const q = buildSwapQuote(
+      { ...input, chainId: 2818, pay: "USDT.e", receive: "USDT0", via: "USDC" },
+      "BulbaSwap V2",
+      "0.125",
+      startedAt,
+    );
+    expect(q.amountIn).toBe(125000n);
+    expect(q.path.map((t) => t.toLowerCase())).toEqual([
+      "0xc7d67a9cbb121b3b0b9c053dd9f469523243379a",
+      "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b",
+      "0xe7cd86e13ac4309349f30b3435a9d337750fc82d",
+    ]);
+    expect(q.approval?.to).toBe(q.path[0]);
+    expect(decodeCall(q.approval!.data).args).toEqual([q.tx.to, "125000"]);
+    expect(() => buildSwapQuery({ ...input, chainId: 4663, pay: "USDC" })).toThrow(/asset/);
   });
 });
 

@@ -48,6 +48,12 @@ const rpc = [
   process.env.NEXT_PUBLIC_MEGAETH_RPC_URL || "https://mainnet.megaeth.com/rpc",
   process.env.NEXT_PUBLIC_SONEIUM_MINATO_RPC_URL || "https://rpc.minato.soneium.org",
   process.env.NEXT_PUBLIC_MEGAETH_TESTNET_RPC_URL || "https://carrot.megaeth.com/rpc",
+  process.env.NEXT_PUBLIC_MORPH_RPC_URL || "https://rpc-bgw.morph.network",
+  process.env.NEXT_PUBLIC_SHAPE_RPC_URL || "https://mainnet.shape.network",
+  process.env.NEXT_PUBLIC_ROBINHOOD_RPC_URL || "https://rpc.mainnet.chain.robinhood.com",
+  process.env.NEXT_PUBLIC_MORPH_HOODI_RPC_URL || "https://rpc-hoodi-bgw.morph.network",
+  process.env.NEXT_PUBLIC_SHAPE_SEPOLIA_RPC_URL || "https://sepolia.shape.network",
+  process.env.NEXT_PUBLIC_ROBINHOOD_TESTNET_RPC_URL || "https://rpc.testnet.chain.robinhood.com",
 ].map((value) => {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)

@@ -32,6 +32,7 @@ export const cctpChains = Object.freeze([
   deployment(480, 14, "0x79A02482A880bCe3F13E09da970dC34dB4cD24D1"),
   deployment(130, 10, "0x078D782b760474a361dDA0AF3839290b0EF57AD6"),
   deployment(57073, 21, "0x2D270e6886d130D724215A266106e6832161EAEd"),
+  deployment(2818, 30, "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b"),
   deployment(59144, 11, "0x176211869cA2b568f2A7D4EE941E073a821EE1ff"),
 ]);
 

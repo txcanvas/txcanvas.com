@@ -131,6 +131,9 @@ const families = [
   { mainnet: 59144, testnet: 59141, color: "bg-cyan-300" },
   { mainnet: 1868, testnet: 1946, color: "bg-orange-300" },
   { mainnet: 4326, testnet: 6343, color: "bg-teal-300" },
+  { mainnet: 2818, testnet: 2910, color: "bg-emerald-400" },
+  { mainnet: 360, testnet: 11011, color: "bg-zinc-300" },
+  { mainnet: 4663, testnet: 46630, color: "bg-green-300" },
 ] as const;
 
 function Network({ chainId, switchNetwork }: ChainPicker) {
@@ -172,7 +175,7 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
       >
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           {(["mainnet", "testnet"] as const).map((kind) => (
-            <div key={kind} className="grid min-w-0 gap-1.5">
+            <div key={kind} className="grid min-w-0 content-start gap-1.5">
               <span
                 className={
                   kind === "mainnet"
@@ -336,7 +339,7 @@ function Guide() {
           <p>
             <strong>Swap</strong> compares direct and two-hop routes on supported mainnets. Check the path,
             spender, minimum output and expiry. <strong>Bridge</strong> prepares ETH and supported token
-            transfers between Ethereum and nine L2 networks. Direct ETH, USDC and USDT0 connect supported L2s
+            transfers between Ethereum and ten L2 networks. Direct ETH, USDC and USDT0 connect supported L2s
             via Stargate V2, Circle CCTP and LayerZero OFT. For a standard withdrawal, open Track &amp; claim
             on Ethereum and check the original L2 hash. Review each proof or claim in Builder.
           </p>

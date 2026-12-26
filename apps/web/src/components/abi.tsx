@@ -68,6 +68,7 @@ export function AbiTool({
   const { title, action, output, icon: Icon, hint } = config[write ? "write" : mode];
   const request = useRequest<{ text: string; draft?: Transaction }>();
   const contract = mode === "contract";
+  const multicall = chainRegistry[chainId].contracts?.multicall3?.address;
   const decode = mode === "decoder";
 
   function edit(changes: Partial<typeof empty>) {
@@ -85,7 +86,7 @@ export function AbiTool({
     } else if (contract) {
       // The Multicall3 getBlockNumber helper needs no account or arguments.
       edit({
-        to: chainRegistry[chainId].contracts.multicall3.address,
+        to: multicall ?? "",
         signature: "getBlockNumber() view returns (uint256)",
         args: "[]",
       });
@@ -126,7 +127,13 @@ export function AbiTool({
       >
         <div className="panel-head">
           <h2>{title}</h2>
-          <Button type="button" variant="ghost" size="sm" onClick={example}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={contract && !write && !multicall}
+            onClick={example}
+          >
             <WandSparkles />
             Use example
           </Button>

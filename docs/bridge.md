@@ -9,18 +9,18 @@ Open **Bridge** on the source network. Direct routes do not require an Ethereum 
 | Asset | Mainnets | Delivery |
 | --- | --- | --- |
 | [Direct ETH](stargate.md) | OP Mainnet, Arbitrum One, Base, Linea, Unichain, Soneium | Send native ETH through a Stargate V2 pool. Include the messaging fee in the call value and reserve gas separately. |
-| [Direct USDC](cctp.md) | OP Mainnet, Arbitrum One, Base, Unichain, World Chain, Ink, Linea, Ethereum | Approve the exact amount if needed, then burn native USDC. Save the hash. Switch to the destination for a separate mint with a Circle attestation. |
-| [Direct USDT0](oft.md) | OP Mainnet, Arbitrum One, Ink, MegaETH | Send through the source OFT with the native ETH messaging fee. Check delivery on the destination. |
+| [Direct USDC](cctp.md) | OP Mainnet, Arbitrum One, Base, Unichain, World Chain, Ink, Linea, Morph, Ethereum | Approve the exact amount if needed, then burn native USDC. Save the hash. Switch to the destination for a separate mint with a Circle attestation. |
+| [Direct USDT0](oft.md) | OP Mainnet, Arbitrum One, Ink, MegaETH, Morph | Send through the source OFT with the native ETH messaging fee. Check delivery on the destination. |
 
 For native USDC, choose **Receive on** the destination after a burn or open **Direct USDC → Track & receive** on that network. To work offline, paste the message and attestation. To query Circle and simulate the mint, enable online mode on the destination and approve the lookup separately. Check the recipient and amount before preparing a mint. The USDC burn and mint are distinct transactions. Standard Ethereum withdrawals below follow their own settlement process.
 
-For **Direct ETH** and **Direct USDT0**, use **Track delivery** on the source network to check a LayerZero message. Verify the recipient's payment separately. ETH amounts must be multiples of 0.000001 ETH. These routes exclude wrapped ETH, legacy bridged USDC, other USDT contracts and testnets. Linea supports direct native ETH and USDC. MegaETH supports direct USDT0. Their testnets have no bridge preset.
+For **Direct ETH** and **Direct USDT0**, use **Track delivery** on the source network to check a LayerZero message. On the destination, open [**Verify & retry**](layerzero-delivery.md) for the selected asset. Enter both hashes to verify payment. An eligible retry uses the original message and recipient and requires a fresh simulation. Only destination gas is needed. Never repeat the source send to fix a destination failure. ETH amounts must be multiples of 0.000001 ETH. These routes exclude wrapped ETH, legacy bridged USDC, other USDT contracts and testnets. Linea supports direct native ETH and USDC. MegaETH supports direct USDT0. Their testnets have no bridge preset.
 
 ## Track a withdrawal
 
 1. Keep the **original L2 transaction hash**. On the L2, choose **Track on Ethereum Mainnet** or **Track on Ethereum Sepolia** to select its parent. Alternatively, select the correct Ethereum network and open **Bridge → Track & claim**. Switching clears the active form. For mainnet, enable online tools in the network menu first.
 2. Select the withdrawal network and paste the original hash. Verify both RPC addresses and approve read-only checks. **Check status** reads the source receipt and destination settlement state. Optional one-minute refresh runs only on this screen until an actionable result, a terminal state, or an error. Editing the lookup cancels the current check.
-3. For [OP, Base, Unichain, Zora, World Chain, Mode, Ink and Soneium](op-claims.md), wait for an eligible proposal. When ready, verify the generated proof and submit the L1 proof transaction separately. Check again using the same L2 hash after the proof matures. The final claim is a second L1 transaction. For [Arbitrum](arbitrum-claims.md), the Outbox verifies the proof during the claim itself.
+3. For [OP, Base, Unichain, Zora, World Chain, Mode, Ink, Soneium and Shape](op-claims.md), wait for an eligible proposal. When ready, verify the generated proof and submit the L1 proof transaction separately. Check again using the same L2 hash after the proof matures. The final claim is a second L1 transaction. For [Arbitrum](arbitrum-claims.md), the Outbox verifies the proof during the claim itself.
 4. Compare the amount, recipient, matched contracts, evidence and raw calldata with independent records. **Download L1 draft** saves the proposed call and source reference without signing fields. To sign, open the proof or claim in Builder. Simulate and review it, then use **Prepare signing file** for full EIP-1559 JSON or HEX. Signing and broadcasting each need their own confirmation. Each L1 action has zero native value and needs ETH for gas.
 5. Check the original hash again after settlement. If a withdrawal is already claimed, inspect the recipient balance and transfer events. Do not retry based only on a missing balance. An RPC error, missing history or unavailable proof method can prevent verification even when a withdrawal is valid.
 
@@ -34,17 +34,17 @@ For **Direct ETH** and **Direct USDT0**, use **Track delivery** on the source ne
 
 | Ethereum ↔ L2 mainnet | Supported L2 tokens |
 | --- | --- |
-| OP | 1INCH, AAVE, ACX, BAL, BICO, BOBA, BTRST, cbETH, CRV, crvUSD, CTSI, DOLA, ENS, FOX, GTC, KNC, LDO, LINK, LRC, LUSD, MASK, PENDLE, PEPE, PERP, RAI, rETH, RPL, sDAI, SUSHI, TRB, UMA, UNI, USDC.e, WBTC, WOO, YFI, ZRX |
-| Base | 1INCH, AAVE, BAL, BICO, BOBA, BTRST, cbETH, COMP, CRV, crvUSD, CTSI, DAI, DOLA, FORTH, FOX, GHST, GRT, KNC, LQTY, LRC, LUSD, MASK, MLN, OGN, PENDLE, PEPE, PERP, rETH, RPL, RSR, sDAI, SNX, SUSHI, TRB, UNI, USDbC, YFI, YGG, ZRX |
-| Unichain | 1INCH, AAVE, ACX, BAL, BOBA, BTRST, cbETH, COMP, CRV, CTSI, DAI, ENS, FORTH, FOX, GHST, GRT, GTC, LDO, LINK, LQTY, LRC, LUSD, MASK, MLN, OGN, PEPE, PERP, RAI, rETH, RSR, SNX, SUSHI, TRB, UMA, UNI, WBTC, WOO, YFI, YGG, ZRX |
+| OP | 1INCH, AAVE, ACX, AJNA, AMKT, ARPA, ATH, BAL, BANK, BICO, BOBA, BOSON, BTRST, cbETH, CRV, crvUSD, CTSI, DIMO, DOLA, ENS, FIS, FOX, GIV, GRG, GTC, KNC, KRL, LDO, LINK, LRC, LUSD, MASK, MET, OLAS, PENDLE, PEPE, PERP, POOL, RAI, rETH, RPL, sDAI, SNT, SUKU, SUSHI, T, THALES, TRB, UMA, UNI, USDC.e, VITA, WBTC, WCT, WOO, XYO, YFI, ZRX |
+| Base | 1INCH, AAVE, ABT, ADX, ALI, ALT, AMP, ARPA, ATH, BAL, BICO, BOBA, BOSON, BTRST, cbETH, COMP, CRV, crvUSD, CTSI, CTX, DAI, DIMO, DOLA, FORT, FORTH, FOX, GFI, GHST, GRG, GRT, IOTX, IPOR, KNC, KRL, LCX, LQTY, LRC, LUSD, MASK, MET, MLN, MORPHO, NCT, OGN, OLAS, PENDLE, PEPE, PERP, POOL, PRO, rETH, RPL, RSR, sDAI, SNT, SNX, SUSHI, THALES, TRAC, TRB, UNI, USDbC, VITA, WAMPL, XYO, YFI, YGG, ZRX |
+| Unichain | 1INCH, AAVE, ABT, ACX, ALI, ALT, AMP, ARPA, BAL, BOBA, BTRST, cbETH, COMP, CRV, CTSI, CTX, DAI, ENS, FARM, FIS, FORTH, FOX, GHST, GRG, GRT, GTC, IOTX, LCX, LDO, LINK, LQTY, LRC, LUSD, MASK, MLN, NCT, OGN, PEPE, PERP, PRO, RAI, rETH, RSR, SNT, SNX, SUKU, SUSHI, T, TRAC, TRB, UMA, UNI, WAMPL, WBTC, WOO, XYO, YFI, YGG, ZRX |
 | Zora | USDzC |
 | World Chain | WBTC, WLD |
-| Mode | AAVE, BAL, DAI, LINK, sDAI, SNX, UNI, USDT, WBTC |
+| Mode | AAVE, BAL, DAI, LINK, sDAI, SMT, SNX, UNI, USDT, WBTC |
 | Ink | rETH |
-| Soneium | EL, rETH, SUPER, TRALA |
+| Soneium | EL, QUICK, rETH, SUPER, TRALA |
 | [Arbitrum One](arbitrum-bridge.md) | WBTC, AAVE, LINK, UNI, CRV |
 
-The [pair table](../packages/core/src/bridge-deployments.ts) includes 133 [Standard Bridge](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/StandardBridge.sol) pairs and five [Arbitrum gateway pairs](../packages/core/src/arb-bridge.ts). Each pair uses the same decimals on both sides. Sepolia routes are ETH only.
+The [pair table](../packages/core/src/bridge-deployments.ts) includes 204 [Standard Bridge](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/StandardBridge.sol) pairs and five [Arbitrum gateway pairs](../packages/core/src/arb-bridge.ts). Each pair uses the same decimals on both sides. Sepolia routes are ETH only.
 
 - OP, Base, Unichain, Mode, Ink and Soneium use the [Superchain token list](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/optimism.tokenlist.json) entries with the matching standard bridge addresses on both sides.
 - World Chain [WBTC](https://sourcify.dev/server/v2/contract/480/0x03c7054bcb39f7b2e5b2c7acb37583e32d70cfa3?fields=all) and [WLD](https://sourcify.dev/server/v2/contract/480/0x2cFc85d8E48F8EAB294be644d9E25C3030863003?fields=all) use the L1 token, L2 Standard Bridge and decimals embedded in the verified runtime.
@@ -78,6 +78,8 @@ The call is `bridgeERC20To(localToken,remoteToken,recipient,amount,minGasLimit,e
 | Sepolia · 11155111 | Ink Sepolia · 763373 | `0x33f60714BbD74d62b66D79213C348614DE51901C` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 | Mainnet · 1 | Soneium · 1868 | `0xeb9bf100225c214Efc3E7C651ebbaDcF85177607` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 | Sepolia · 11155111 | Soneium Minato · 1946 | `0x5f5a404A5edabcDD80DB05E8e54A78c9EBF000C2` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
+| Mainnet · 1 | Shape · 360 | `0x62Edd5f4930Ea92dCa3fB81689bDD9b9d076b57B` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
+| Sepolia · 11155111 | Shape Sepolia · 11011 | `0x341ab1DAFdfB73b3D6D075ef10b29e3cACB2A653` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 
 ## OP Stack native ETH
 
@@ -97,4 +99,4 @@ A withdrawal calls [ArbSys](https://docs.arbitrum.io/arbitrum-essentials/precomp
 
 ## Scope and verification
 
-**Track & claim** covers standard withdrawals and direct Arbitrum ETH or supported standard gateway withdrawals initiated with supported call formats. Canonical deposit tracking, arbitrary cross-chain messages, automatic relaying, retries and other direct L2 assets are outside this tool. Synthetic tests check call encoding, protective checks and provider responses. They cannot prove availability, timing or settlement of any live transfer.
+**Track & claim** covers standard withdrawals and direct Arbitrum ETH or supported standard gateway withdrawals initiated with supported call formats. Canonical deposit tracking, arbitrary cross-chain messages, automatic relaying, automatic retries and other direct L2 assets are outside this tool. Synthetic tests check call encoding, protective checks and provider responses. They cannot prove availability, timing or settlement of any live transfer.

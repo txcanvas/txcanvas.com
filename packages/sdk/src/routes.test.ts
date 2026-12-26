@@ -300,6 +300,43 @@ describe("Ink and Linea swap reads", () => {
   });
 });
 
+describe("additional V2 and V3 quotes", () => {
+  it.each([
+    [2818, "USDT0", "0x81606e6f8aad6c75c2f383ea595c2b9f8ce8ae3a"],
+    [4663, "USDG", "0x89e5db8b5aa49aa85ac63f691524311aeb649eba"],
+    [480, "USDC", "0x541ab7c31a119441ef3575f6973277de0ef460bd"],
+  ] as const)("queries only the V2 deployment on chain %i", async (chainId, pay, target) => {
+    const session = { ...mockSession(), chainId };
+    session.rpc.readContract.mockResolvedValueOnce([10000000n, 230000n]);
+    const [quote] = await compareSwapQuotes(session, { ...input, chainId, protocol: "v2", pay });
+    expect(quote.tx.to.toLowerCase()).toBe(target);
+    expect(quote.amountIn).toBe(10000000n);
+    expect(quote.tx.value).toBe(0n);
+    const calls = session.rpc.readContract.mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0].toLowerCase()).toBe(target);
+    expect(calls[0][1].slice(0, 10)).toBe("0xd06ca61f");
+    expect(calls[0][1]).not.toContain(recipient.slice(2));
+  });
+
+  it("keeps the Robinhood Chain V3 quoter separate from the USDG spender", async () => {
+    const session = { ...mockSession(), chainId: 4663 as const };
+    session.rpc.readContract.mockResolvedValueOnce([500n, 1n << 96n, 1, 70000n]);
+    const [q] = await compareSwapQuotes(session, {
+      ...input,
+      chainId: 4663,
+      protocol: "v3",
+      pay: "USDG",
+      fee: 500,
+    });
+    expect(session.rpc.readContract.mock.calls[0][0].toLowerCase()).toBe(
+      "0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7",
+    );
+    expect(q.tx.to.toLowerCase()).toBe("0xcaf681a66d020601342297493863e78c959e5cb2");
+    expect(decodeCall(q.approval!.data).args).toEqual([q.tx.to, "10000000"]);
+  });
+});
+
 describe("Soneium and MegaETH swap reads", () => {
   it("uses the correct V2 and V3 deployments and preserves raw units at every hop", async () => {
     for (const [chainId, pay, amount, router, quoter, spender] of [
@@ -353,7 +390,7 @@ describe("Soneium and MegaETH swap reads", () => {
     const session = { ...mockSession(), chainId: 4326 as const };
     const trade = { ...input, pay: "ETH", chainId: 1868 } as const;
     await expect(compareSwapQuotes(session, trade)).rejects.toThrow(/session/);
-    for (const chainId of [1946, 6343] as const) {
+    for (const chainId of [1946, 6343, 2910, 46630, 360, 11011] as const) {
       await expect(compareSwapQuotes({ ...session, chainId }, { ...trade, chainId })).rejects.toThrow(
         /session/,
       );

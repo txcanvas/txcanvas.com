@@ -147,7 +147,10 @@ const feeReplies: Record<string, unknown> = {
 };
 
 describe("read client and fee suggestions", () => {
-  it.each([1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919, 57073, 59144, 763373, 59141, 1868, 4326, 1946, 6343] as const)(
+  it.each([
+    1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614, 130, 1301, 7777777, 999999999, 480, 4801, 34443,
+    919, 57073, 59144, 763373, 59141, 1868, 4326, 1946, 6343, 2818, 360, 4663, 2910, 11011, 46630,
+  ] as const)(
     "uses the selected chain's endpoint, call fields and diagnostic contract on chain %i",
     async (chainId) => {
       const chain = chainRegistry[chainId];
@@ -172,13 +175,18 @@ describe("read client and fee suggestions", () => {
       const calls = requests.filter((r) => ["eth_call", "eth_estimateGas"].includes(r.method));
       expect(calls).toHaveLength(3);
       for (const request of calls) expect(request.params?.[0]).toEqual(expected);
-      await expect(client.diagnose(tx, sender)).resolves.toMatchObject({ failed: false, gasUsed: 21000n });
-      const probe = { to: chain.contracts.multicall3.address };
-      expect(requests.at(-1)?.params?.[0]).toMatchObject({
-        blockStateCalls: [{ calls: [probe, probe, expected, probe, probe] }],
-      });
+      const multicall = chain.contracts?.multicall3?.address;
+      if (multicall) {
+        await expect(client.diagnose(tx, sender)).resolves.toMatchObject({ failed: false, gasUsed: 21000n });
+        const probe = { to: multicall };
+        expect(requests.at(-1)?.params?.[0]).toMatchObject({
+          blockStateCalls: [{ calls: [probe, probe, expected, probe, probe] }],
+        });
+      } else {
+        await expect(client.diagnose(tx, sender)).rejects.toThrow(/No Multicall3/);
+      }
       expect([...urls]).toEqual([new URL(rpcDefaults[chainId]).href]);
-      expect(requests.filter((r) => r.method === "eth_chainId")).toHaveLength(3);
+      expect(requests.filter((r) => r.method === "eth_chainId")).toHaveLength(multicall ? 3 : 2);
       reported = chainId === 1 ? "0xa" : "0x1";
       const before = requests.length;
       const name = chainId === 1 ? "Mainnet" : chain.name;

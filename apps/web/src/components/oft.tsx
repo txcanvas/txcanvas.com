@@ -291,6 +291,16 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
             </>
           )}
           <LayerZeroStatus destination={destination} asset={asset} />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => select({ source, destination, asset, receiving: true })}
+          >
+            Verify on {networks[destination].name} <ArrowRight />
+          </Button>
+          <p className={note}>
+            Save the hashes first. Switching to the destination opens an offline session and clears this form.
+          </p>
         </div>
       </section>
     </div>

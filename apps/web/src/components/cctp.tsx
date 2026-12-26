@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useBridgeCheck } from "./use-bridge-check";
 import { ArrowRight } from "lucide-react";
 import { formatUnits } from "viem";
 import {
@@ -11,11 +12,11 @@ import {
   type DraftChainId,
   type Transaction,
 } from "@txcanvas/core";
-import { quoteCctpFee, trackCctp } from "@txcanvas/sdk";
+import { quoteCctpFee, trackCctp, requestCctpReattestation } from "@txcanvas/sdk";
 import { Button } from "@txcanvas/ui/button";
 import { message, networks, rpcUrls } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
-import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
+import { CodeOutput, ErrorNote, Field, Row } from "./common";
 
 export type DirectRoute = {
   source: DraftChainId;
@@ -34,26 +35,6 @@ const control = "h-12 w-full min-w-0 rounded-lg border border-line bg-inset px-3
 const usdc = (amount: bigint) => formatUnits(amount, 6) + " USDC";
 const name = (id: DraftChainId) => networks[id].name;
 const show = (id: DraftChainId) => name(id) + " · " + id;
-
-// Every network, direction or mode change remounts the form. Also cancel in-flight
-// reads when editing in place, even if the next request uses the very same input.
-function useCheck<T>() {
-  const request = useRequest<T>();
-  const { signal } = useNetwork();
-  const active = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => active.current?.abort(), []);
-  function reset() {
-    active.current?.abort();
-    request.reset();
-  }
-  function run(fn: (session: AbortSignal) => Promise<T>) {
-    active.current?.abort();
-    const controller = new AbortController();
-    active.current = controller;
-    return request.run(() => fn(AbortSignal.any([signal, controller.signal])));
-  }
-  return { ...request, reset, run };
-}
 
 export function DirectBridge(props: Props) {
   const { route, select } = props;
@@ -139,7 +120,7 @@ function Send({ route, select, openBuilder }: Props) {
   const [draft, setDraft] = useState<ReturnType<typeof buildCctpBurn>>();
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
-  const quote = useCheck<Awaited<ReturnType<typeof quoteCctpFee>>>();
+  const quote = useBridgeCheck<Awaited<ReturnType<typeof quoteCctpFee>>>();
   function clear() {
     setError("");
     setDraft(undefined);
@@ -325,13 +306,19 @@ const statusText = {
   pending: "Waiting for Circle. Confirm the source hash and check again after finality.",
   ready: "Ready to receive. The mint call passed destination simulation at the last check.",
   expired: "This attestation expired. Request a fresh attestation from Circle.",
-  claimed: "Already received. The destination has used this message nonce.",
+  claimed: "Nonce already used. Enter the successful destination hash to verify payment. Do not mint again.",
+  paid: "USDC payment verified. The receipt matches the burn, message and net mint. Check transaction finality.",
+  retry:
+    "The mint reverted. The nonce is unused and a new simulation succeeded. Retry only the destination mint.",
 };
 
 function Receive({ route, select, openBuilder }: Props) {
   const { source, destination } = route;
   const { offline } = useNetwork();
   const [hash, setHash] = useState("");
+  const [destinationHash, setDestinationHash] = useState("");
+  const [renewConsent, setRenewConsent] = useState(false);
+  const renewal = useBridgeCheck<boolean>();
   const [consent, setConsent] = useState(false);
   const [manual, setManual] = useState(offline);
   const [payload, setPayload] = useState("");
@@ -339,12 +326,28 @@ function Receive({ route, select, openBuilder }: Props) {
   const [draft, setDraft] = useState<CctpClaim>();
   const [error, setError] = useState("");
   const [reviewed, setReviewed] = useState(false);
-  const query = useCheck<Awaited<ReturnType<typeof trackCctp>>>();
+  const query = useBridgeCheck<Awaited<ReturnType<typeof trackCctp>> & { at: number }>();
   const report = query.result;
-  const claim = manual ? draft : report?.status === "ready" ? report.claim : undefined;
+  const claim = manual
+    ? draft
+    : report?.status === "ready" || report?.status === "retry"
+      ? report.claim
+      : undefined;
+  const expiredNonce = report?.status === "expired" ? report.nonce : undefined;
+  function openMint() {
+    if (!claim || !reviewed) return;
+    if (!manual && (!report || Date.now() < report.at || Date.now() - report.at > 90000)) {
+      clear();
+      setError("Check the burn and simulate the mint again before proceeding.");
+      return;
+    }
+    openBuilder(claim.tx);
+  }
   function clear() {
     setError("");
     setReviewed(false);
+    setRenewConsent(false);
+    renewal.reset();
     setDraft(undefined);
     query.reset();
   }
@@ -358,17 +361,20 @@ function Receive({ route, select, openBuilder }: Props) {
         setError(message(err));
       }
     } else if (consent && !offline) {
-      void query.run((signal) =>
-        trackCctp({
+      void query.run(async (signal) => ({
+        ...(await trackCctp({
           source,
           destination,
           hash,
+          destinationHash,
+          sourceUrl: rpcUrls[source],
           destinationUrl: rpcUrls[destination],
           offline,
           confirmed: consent,
           signal,
-        }),
-      );
+        })),
+        at: Date.now(),
+      }));
     }
   }
   return (
@@ -442,15 +448,31 @@ function Receive({ route, select, openBuilder }: Props) {
                 onChange={(v) => {
                   clear();
                   setHash(v);
+                  setDestinationHash("");
+                  setConsent(false);
                 }}
                 placeholder="0x…"
               />
+              <Field
+                label="Mint transaction hash (optional)"
+                value={destinationHash}
+                placeholder="0x…"
+                onChange={(v) => {
+                  clear();
+                  setDestinationHash(v);
+                }}
+              />
+              <p className={note}>
+                Enter a successful mint hash to verify payment or a reverted mint hash to check for a safe
+                retry. A nonce alone cannot prove payment.
+              </p>
               <div className="grid gap-2 rounded-lg border border-line p-4 text-[13px] leading-relaxed">
                 <p>
-                  Circle receives the source domain and transaction hash. The destination RPC receives the
-                  nonce, message and attestation for a read-only simulation.
+                  Circle receives the source domain and burn hash. Both RPCs receive receipt queries. The
+                  destination RPC can also receive the nonce, message and attestation for simulation.
                 </p>
                 <code className="break-all text-xs">https://iris-api.circle.com</code>
+                <code className="break-all text-xs">{rpcUrls[source]}</code>
                 <code className="break-all text-xs">{rpcUrls[destination]}</code>
                 <label className="flex items-start gap-2">
                   <input
@@ -462,13 +484,17 @@ function Receive({ route, select, openBuilder }: Props) {
                       setConsent(e.target.checked);
                     }}
                   />
-                  Allow a lookup with Circle and the destination RPC.
+                  Allow a lookup with Circle and both RPCs.
                 </label>
               </div>
             </>
           )}
           <ErrorNote>{error || query.error}</ErrorNote>
-          <Button type="submit" size="lg" disabled={query.pending || (!manual && (!consent || offline))}>
+          <Button
+            type="submit"
+            size="lg"
+            disabled={query.pending || renewal.pending || (!manual && (!consent || offline))}
+          >
             {manual ? "Preview USDC mint" : query.pending ? "Checking…" : "Check USDC status"}
           </Button>
         </div>
@@ -486,7 +512,58 @@ function Receive({ route, select, openBuilder }: Props) {
               {statusText[report.status]}
             </p>
           )}
+          {expiredNonce && (
+            <div className="grid gap-3">
+              <Row label="Expired nonce">{expiredNonce}</Row>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={renewConsent}
+                  disabled={renewal.pending || renewal.result}
+                  onChange={(e) => setRenewConsent(e.target.checked)}
+                />
+                Request a fresh attestation from Circle for this nonce. This sends a separate service request
+                without submitting a transaction.
+              </label>
+              <Button
+                type="button"
+                disabled={!renewConsent || renewal.pending || renewal.result}
+                onClick={() => {
+                  if (renewConsent && !renewal.pending && !renewal.result)
+                    void renewal.run((signal) =>
+                      requestCctpReattestation({
+                        source,
+                        destination,
+                        nonce: expiredNonce,
+                        confirmed: renewConsent,
+                        offline,
+                        signal,
+                      }),
+                    );
+                }}
+              >
+                Request new attestation
+              </Button>
+              <ErrorNote>{renewal.error}</ErrorNote>
+              {renewal.result && (
+                <p role="status">
+                  Renewal requested. Clear any old mint hash and check USDC status again when Circle has
+                  processed it.
+                </p>
+              )}
+            </div>
+          )}
           <dl className="grid grid-cols-1 gap-3">
+            {report?.status === "paid" && (
+              <>
+                <Row label="Recipient">{report.recipient}</Row>
+                <Row label="USDC received">{usdc(report.paid)}</Row>
+                <Row label="Fee paid">{usdc(report.fee)}</Row>
+                <Row label="Message nonce">{report.nonce}</Row>
+                <Row label="Mint receipt">{report.receipt}</Row>
+              </>
+            )}
             <Row label="Mint target">
               <code className="text-xs">{cctpTransmitter}</code>
             </Row>
@@ -536,8 +613,9 @@ function Receive({ route, select, openBuilder }: Props) {
                 />
                 I checked the burn, destination, mint recipient and amount.
               </label>
-              <Button type="button" disabled={!reviewed} onClick={() => openBuilder(claim.tx)}>
-                Open mint in builder <ArrowRight />
+              <Button type="button" disabled={!reviewed} onClick={openMint}>
+                {report?.status === "retry" ? "Open mint retry in builder" : "Open mint in builder"}{" "}
+                <ArrowRight />
               </Button>
             </>
           )}

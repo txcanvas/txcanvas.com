@@ -1,7 +1,14 @@
-import { cctpChains, cctpMessenger, cctpTransmitter, chainRegistry } from "@txcanvas/core";
+import {
+  buildCctpClaim,
+  cctpEvidence,
+  cctpChains,
+  cctpMessenger,
+  cctpTransmitter,
+  chainRegistry,
+} from "@txcanvas/core";
 import { concatHex, padHex, toFunctionSelector, toHex } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { quoteCctpFee, trackCctp } from "./cctp";
+import { quoteCctpFee, trackCctp, requestCctpReattestation } from "./cctp";
 
 const hash = "0x" + "ab".repeat(32);
 const nonce = toHex(77n, { size: 32 });
@@ -57,6 +64,176 @@ const chain = toHex(8453);
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("CCTP receipt evidence and destination-only retries", () => {
+  const destinationHash = word(320n);
+  const sourceUrl = "https://source.invalid";
+  const request = { ...track, destinationHash, sourceUrl };
+  function fixture() {
+    const irisData = complete();
+    const evidence = cctpEvidence(irisData.message);
+    const claim = buildCctpClaim({ ...route, ...irisData });
+    function receipt(source: boolean) {
+      const fields = {
+        blockHash: word(source ? 31n : 32n),
+        blockNumber: "0x51",
+        transactionHash: source ? hash : destinationHash,
+        transactionIndex: "0x0",
+      };
+      const logs = (source ? [evidence.sent] : [evidence.mint, evidence.payout, evidence.received]).map(
+        (event, i) => ({
+          ...fields,
+          ...event,
+          topics: event.topics.map((t) => t ?? padHex(claim.recipient)),
+          logIndex: toHex(i),
+          removed: false,
+        }),
+      );
+      return {
+        ...fields,
+        status: "0x1",
+        from: claim.sender,
+        to: source ? cctpMessenger : cctpTransmitter,
+        logs,
+      };
+    }
+    const burn = receipt(true),
+      mint = receipt(false);
+    const failed = {
+      hash: destinationHash,
+      input: claim.tx.data,
+      to: claim.tx.to,
+      value: "0x0",
+      blockHash: mint.blockHash,
+      blockNumber: mint.blockNumber,
+      transactionIndex: mint.transactionIndex,
+      from: mint.from,
+    };
+    const header = (tx: typeof burn) => ({
+      number: tx.blockNumber,
+      hash: tx.blockHash,
+      transactions: [tx.transactionHash],
+    });
+    const burnBlock = header(burn),
+      mintBlock = header(mint);
+    function serve(used = 1n, height = "0x63", simulate = 1n) {
+      const send = vi.fn(async (url: string, init: RequestInit) => {
+        if (url === iris + "/messages/0?transactionHash=" + hash) return irisMessage(irisData);
+        const { id, method, params } = JSON.parse(String(init.body));
+        const src = url === sourceUrl;
+        if (!src && url !== destinationUrl) throw Error("Unexpected URL");
+        const result =
+          method === "eth_chainId"
+            ? src
+              ? "0x1"
+              : chain
+            : method === "eth_blockNumber"
+              ? height
+              : method === "eth_getTransactionReceipt"
+                ? src
+                  ? burn
+                  : mint
+                : method === "eth_getBlockByNumber"
+                  ? src
+                    ? burnBlock
+                    : mintBlock
+                  : method === "eth_getTransactionByHash"
+                    ? failed
+                    : method === "eth_call"
+                      ? word(params[0].data === claim.tx.data ? simulate : used)
+                      : undefined;
+        return Response.json({ jsonrpc: "2.0", id, result });
+      });
+      vi.stubGlobal("fetch", send);
+      return send;
+    }
+    return { serve, burn, mint, burnBlock, mintBlock, claim, failed };
+  }
+  it("matches both canonical receipts, the attested message and exact net payment", async () => {
+    const f = fixture();
+    const send = f.serve();
+    await expect(trackCctp(request)).resolves.toEqual({
+      status: "paid",
+      recipient: f.claim.recipient,
+      nonce,
+      fee: 50n,
+      paid: 999950n,
+      receipt: destinationHash,
+    });
+    await expect(trackCctp({ ...request, destinationHash: "" })).resolves.toEqual({ status: "claimed" });
+    expect(
+      send.mock.calls.every(([url, init]) => url.startsWith(iris) || !String(init.body).includes("eth_send")),
+    ).toBe(true);
+  });
+  it("rejects mismatched burns, amounts, mint contracts, receipts, event order and reorgs", async () => {
+    for (const change of [
+      (f: ReturnType<typeof fixture>) => {
+        f.burn.logs[0].data = word(1n);
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.burnBlock.hash = word(0n);
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.mintBlock.transactions = [];
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.mint.logs[0].data = word(1000000n);
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.mint.logs[1].address = cctpTransmitter;
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.mint.logs[1].removed = true;
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.mint.logs[2].topics[2] = word(5n);
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.mint.logs[2].logIndex = "0x0";
+      },
+      (f: ReturnType<typeof fixture>) => {
+        f.mint.logs.push(f.mint.logs[1]);
+      },
+    ]) {
+      const f = fixture();
+      change(f);
+      f.serve();
+      await expect(trackCctp(request)).rejects.toThrow();
+    }
+  });
+  it("only offers a reverted direct mint again for the same unused, simulated message", async () => {
+    const f = fixture();
+    f.mint.status = "0x0";
+    f.mint.logs = [];
+    f.serve(0n);
+    await expect(trackCctp(request)).resolves.toMatchObject({ status: "retry", claim: { tx: f.claim.tx } });
+    f.serve(1n);
+    await expect(trackCctp(request)).resolves.toEqual({ status: "claimed" });
+    f.serve(0n, "0x63", 0n);
+    await expect(trackCctp(request)).rejects.toThrow(/accept/);
+    f.serve(0n, "0x64");
+    await expect(trackCctp(request)).resolves.toEqual({ status: "expired", nonce });
+    f.failed.input = "0x";
+    await expect(trackCctp(request)).rejects.toThrow(/failed transaction/);
+  });
+  it("requires a separate request for renewal and checks the returned nonce", async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ nonce: "77" }))
+      .mockResolvedValueOnce(Response.json({ nonce: "78" }));
+    vi.stubGlobal("fetch", send);
+    const args = { ...route, signal: track.signal, nonce };
+    for (const edit of [{ confirmed: false }, { offline: true }, { nonce: word(0n) }])
+      await expect(requestCctpReattestation({ ...args, ...edit })).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+    await expect(requestCctpReattestation(args)).resolves.toBe(true);
+    expect(send).toHaveBeenCalledWith(
+      iris + "/reattest/" + nonce,
+      expect.objectContaining({ method: "POST", credentials: "omit", redirect: "error" }),
+    );
+    await expect(requestCctpReattestation(args)).rejects.toThrow(/renewal/);
+  });
 });
 
 describe("CCTP online controls", () => {
@@ -157,7 +334,10 @@ describe("one-shot CCTP tracking", () => {
           "0x63",
         ],
       ],
-      ["eth_call", [{ to: cctpTransmitter, data: result.claim?.tx.data }, "0x63"]],
+      [
+        "eth_call",
+        [{ to: cctpTransmitter, data: result.status === "ready" ? result.claim.tx.data : undefined }, "0x63"],
+      ],
     ]);
   });
 

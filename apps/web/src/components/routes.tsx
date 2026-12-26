@@ -5,6 +5,7 @@ import {
   buildSwapQuote,
   buildWethCall,
   checkSwapTime,
+  hasV2,
   hasVelodrome,
   isSwapChain,
   swapCandidates,
@@ -44,7 +45,7 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
         <div className="panel-body grid gap-3">
           <p>
             Choose a mainnet for swaps. Supported networks include Ethereum, OP, Base, Arbitrum One, Unichain,
-            Zora, World Chain, Mode, Ink, Linea, Soneium and MegaETH.
+            Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph and Robinhood Chain.
           </p>
           <p className={note}>
             {session.name} pools are unsupported. On a mainnet, enter a manual quote offline or enable online
@@ -69,7 +70,7 @@ function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
   const { chainId } = useNetwork();
   const { protocol } = swapMarket(chainId);
   const available = actions.filter((item) => {
-    if (item.id === "v2") return protocol === "v2";
+    if (item.id === "v2") return hasV2(chainId);
     if (item.id === "velodrome") return hasVelodrome(chainId);
     if (item.id === "v3") return !!v3Deployment(chainId);
     return true;
@@ -524,6 +525,17 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
           )}
           {path.includes("mUSD") && (
             <p className={note}>mUSD is MetaMask USD on {name}. It uses 6 decimals.</p>
+          )}
+          {path.includes("USDT.e") && (
+            <p className={note}>USDT.e is bridged. Direct USDT0 transfers use a separate token on Morph.</p>
+          )}
+          {path.includes("USDG") && (
+            <p className={note}>USDG is Global Dollar. Check the 6-decimal contract on {name}.</p>
+          )}
+          {path.some((symbol) => ["sDAI", "syrupUSDC", "syrupUSDT"].includes(symbol)) && (
+            <p className={note}>
+              These vault shares can trade at a different rate from the underlying asset.
+            </p>
           )}
           {path.includes("USDT0") && (
             <p className={note}>USDT0 uses the USD₮0 token contract on {name}. Verify its address.</p>

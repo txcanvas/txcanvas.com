@@ -86,7 +86,7 @@ The file contains the bytes before hashing. It cannot be broadcast with `eth_sen
 ### Validation limits
 
 - The nonce must be a nonnegative integer no larger than `Number.MAX_SAFE_INTEGER` for exact representation in viem.
-- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all twenty-four networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
+- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all thirty networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
 - Each fee accepts up to nine decimal places in Gwei. The maximum fee must be positive, and the priority fee must be between zero and that maximum. The sum of `value` and `maxGasCost = gas × maxFeePerGas` must fit in `uint256`.
 
 ## Local file inspection
@@ -127,6 +127,9 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 | Linea (59144) | `https://rpc.linea.build` | `NEXT_PUBLIC_LINEA_RPC_URL` |
 | Soneium (1868) | `https://rpc.soneium.org` | `NEXT_PUBLIC_SONEIUM_RPC_URL` |
 | MegaETH (4326) | `https://mainnet.megaeth.com/rpc` | `NEXT_PUBLIC_MEGAETH_RPC_URL` |
+| Morph (2818) | `https://rpc-bgw.morph.network` | `NEXT_PUBLIC_MORPH_RPC_URL` |
+| Shape (360) | `https://mainnet.shape.network` | `NEXT_PUBLIC_SHAPE_RPC_URL` |
+| Robinhood Chain (4663) | `https://rpc.mainnet.chain.robinhood.com` | `NEXT_PUBLIC_ROBINHOOD_RPC_URL` |
 | Unichain Sepolia (1301) | `https://sepolia.unichain.org` | `NEXT_PUBLIC_UNICHAIN_SEPOLIA_RPC_URL` |
 | Zora Sepolia (999999999) | `https://sepolia.rpc.zora.energy` | `NEXT_PUBLIC_ZORA_SEPOLIA_RPC_URL` |
 | World Chain Sepolia (4801) | `https://worldchain-sepolia.g.alchemy.com/public` | `NEXT_PUBLIC_WORLDCHAIN_SEPOLIA_RPC_URL` |
@@ -135,10 +138,15 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 | Linea Sepolia (59141) | `https://rpc.sepolia.linea.build` | `NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL` |
 | Soneium Minato (1946) | `https://rpc.minato.soneium.org` | `NEXT_PUBLIC_SONEIUM_MINATO_RPC_URL` |
 | MegaETH Testnet (6343) | `https://carrot.megaeth.com/rpc` | `NEXT_PUBLIC_MEGAETH_TESTNET_RPC_URL` |
+| Morph Hoodi (2910) | `https://rpc-hoodi-bgw.morph.network` | `NEXT_PUBLIC_MORPH_HOODI_RPC_URL` |
+| Shape Sepolia (11011) | `https://sepolia.shape.network` | `NEXT_PUBLIC_SHAPE_SEPOLIA_RPC_URL` |
+| Robinhood Chain Testnet (46630) | `https://rpc.testnet.chain.robinhood.com` | `NEXT_PUBLIC_ROBINHOOD_TESTNET_RPC_URL` |
+
+See the [Morph](https://docs.morph.network/docs/build-on-morph/developer-resources/contracts/), [Shape](https://docs.shape.network/technical-details/network-information) and [Robinhood Chain](https://docs.robinhood.com/chain/connecting/) network references. Public RPCs may rate-limit requests. Morph Hoodi has no pinned Multicall3 deployment here. Use basic simulation there.
 
 Check deployment details against the network guides for [OP](https://docs.optimism.io/op-mainnet/network-information/connecting-to-op), [Base](https://docs.base.org/get-started/connect-to-base) and [Arbitrum](https://docs.arbitrum.io/for-devs/dev-tools-and-resources/chain-info). Public RPCs are best effort and may rate limit requests, restrict browser access or omit advanced methods. Use a dedicated, browser-compatible endpoint for sustained use.
 
-All twenty-four networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain, Mode, Ink and [Soneium](https://docs.soneium.org/docs/builders/overview), budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Check network-specific gas requirements on [MegaETH](https://docs.megaeth.com/developer-docs/tooling). Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
+All thirty networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain, Mode, Ink and [Soneium](https://docs.soneium.org/docs/builders/overview), budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Check network-specific gas requirements on [MegaETH](https://docs.megaeth.com/developer-docs/tooling). Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
 
 Use a browser-accessible endpoint that allows requests from the site origin. The URL appears in client code. Keep credentials out of public variables and rebuild after changes. `createReadClient` verifies `eth_chainId` against the selected chain before sending addresses or calldata. The RPC target is independent of the wallet network. The read client disables off-chain lookups, HTTP redirects and automatic retries. Errors omit raw provider messages and request details.
 
@@ -154,7 +162,9 @@ Use a browser-accessible endpoint that allows requests from the site origin. The
 | `verifyBridgePair(request)` | Both chain IDs, block heights, token and bridge addresses, decimals, gateway or token mapping, USDzC pause flag | Public contract metadata compared with the local pair list |
 | `suggestArbFees(request)` | Both chain IDs, gateway and token reads, sender, recipient, amount, fee data and an L2 estimate | Reviewable retryable ticket limits for a standard token deposit |
 | `quoteCctpFee(request)` | Circle Iris receives the source and destination domains | An exact decimal fee cap, rounded up in USDC base units |
-| `trackCctp(request)` | Iris receives the source domain and burn hash. The destination RPC receives the message, attestation and nonce for status reads and simulation | An unsigned mint draft when the single direct message passes validation and simulation |
+| `trackCctp(request)` | Iris receives the burn hash and source domain. The app requests both RPCs for receipts and blocks, plus nonce checks and a possible destination simulation | Verified net mint, status or a separate mint draft |
+| `requestCctpReattestation(request)` | Circle receives the expired nonce via a separately approved POST | Renewal acknowledgement. Check again to retrieve the attestation. |
+| `verifyLayerZeroDelivery(request)` | Source and destination receipts, contract reads and a possible destination simulation | Verified payment, pending status or a retry draft bound to the original transfer |
 | `quoteOft(request)` | Source RPC receives the OFT peer, token, recipient and amount | USDT0 minimum and native messaging fee for direct OFT delivery |
 | `quoteStargate(request)` | The source RPC sees the route, amount and destination recipient | Minimum ETH receipt and ETH messaging fee after checking route credit at one block |
 | `trackLayerZero(request)` | With separate consent, LayerZero Scan receives a source transaction hash | Message status for one matching pathway and destination hash when available |

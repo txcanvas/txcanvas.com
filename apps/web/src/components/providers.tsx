@@ -37,6 +37,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
         4326: http(rpcUrls[4326]),
         1946: http(rpcUrls[1946]),
         6343: http(rpcUrls[6343]),
+        2818: http(rpcUrls[2818]),
+        360: http(rpcUrls[360]),
+        4663: http(rpcUrls[4663]),
+        2910: http(rpcUrls[2910]),
+        11011: http(rpcUrls[11011]),
+        46630: http(rpcUrls[46630]),
       },
       ssr: true,
       // SSR hydration expects a store. Keep it ephemeral, including account state.

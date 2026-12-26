@@ -43,6 +43,12 @@ describe("USDT0 direct OFT sends", () => {
         "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
         "0x9151434b16b9763660705744891fa906f660ecc5",
       ],
+      [
+        2818,
+        30322,
+        "0xe7cd86e13ac4309349f30b3435a9d337750fc82d",
+        "0xcb768e263fb1c62214e7cab4aa8d036d76dc59cc",
+      ],
     ]);
   });
 

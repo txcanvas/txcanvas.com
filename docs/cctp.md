@@ -12,8 +12,9 @@ TxCanvas supports direct burns and mints between any two different mainnets in t
 | Unichain | 130 | 10 | `0x078D782b760474a361dDA0AF3839290b0EF57AD6` |
 | Ink | 57073 | 21 | `0x2D270e6886d130D724215A266106e6832161EAEd` |
 | Linea | 59144 | 11 | `0x176211869cA2b568f2A7D4EE941E073a821EE1ff` |
+| Morph | 2818 | 30 | `0xCfb1186F4e93D60E60a8bDd997427D1F33bc372B` |
 
-All eight use the same [Circle V2 deployments](https://developers.circle.com/cctp/references/contract-addresses). The source spender and burn target is TokenMessengerV2 at `0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d`. The destination claim target is MessageTransmitterV2 at `0x81D40F21F12A8F0E3252Bccb954D722d4c464B64`. Bridged representations such as USDC.e, USDbC and USDzC have different contracts and cannot fund these burns.
+All nine use the same [Circle V2 deployments](https://developers.circle.com/cctp/references/contract-addresses). The source spender and burn target is TokenMessengerV2 at `0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d`. The destination claim target is MessageTransmitterV2 at `0x81D40F21F12A8F0E3252Bccb954D722d4c464B64`. Bridged representations such as USDC.e, USDbC and USDzC have different contracts and cannot fund these burns.
 
 ## Review a transfer
 
@@ -35,6 +36,16 @@ Mainnet starts offline. The [local parser](../packages/core/src/cctp.ts) checks 
 
 For local input, TxCanvas accepts one to 32 distinct 65-byte signature envelopes with nonzero components and recovery byte 27 or 28. **Local parsing does not authenticate an attestation, prove the source transaction or establish whether the nonce has already been used.** The [destination transmitter](https://github.com/circlefin/evm-cctp-contracts/blob/master/src/v2/MessageTransmitterV2.sol) verifies the attestation and enforces replay protection. The [token messenger](https://github.com/circlefin/evm-cctp-contracts/blob/master/src/v2/TokenMessengerV2.sol) checks the expiry and fee.
 
-With explicit online consent, tracking sends the source domain and burn hash to Circle's Iris API. Iris supplies the association between the source hash and the message. The selected destination RPC sees the nonce and, for simulation, the full message and attestation, including the addresses and amount. Tracking checks the destination chain ID, nonce status and expiry, then simulates the exact claim at a fixed block. RPC responses can be incomplete or stale. A successful simulation does not reserve the nonce.
+With explicit online consent, tracking sends the source domain and burn hash to Circle's Iris API. Iris supplies the association between the source hash and the nonce. The app also checks the source receipt against the immutable message fields. The source RPC receives the burn hash and a block query. The selected destination RPC sees the nonce and, for simulation, the full message and attestation, including the addresses and amount. Tracking checks the destination chain ID, nonce status and expiry, then simulates the exact claim at a fixed block. RPC responses can be incomplete or stale. A successful simulation does not reserve the nonce.
 
 A zero expiration block means no block deadline. A nonzero expiry requires the destination EVM block number to be **strictly below** the stated block. On Arbitrum One the EVM reports an Ethereum L1 height. If a message expires, follow [Circle's re-attestation guidance](https://developers.circle.com/cctp/references/technical-guide) and obtain a fresh message and attestation for the original burn. No signature request, broadcast or re-attestation request runs automatically.
+
+## Verify and retry a mint
+
+On the destination, choose **Direct USDC → Track & receive**. Enter the original burn hash and the mint hash. Enable both RPC checks. The app verifies the direct source call and reconstructs [MessageSent](https://github.com/circlefin/evm-cctp-contracts/blob/master/src/v2/MessageTransmitterV2.sol) with the nonce, executed finality, fee and expiry initially zero. It checks each receipt against its block. A spent nonce alone blocks another draft without proving payment.
+
+A successful destination receipt must show the exact native USDC mint from the zero address, [MintAndWithdraw](https://github.com/circlefin/evm-cctp-contracts/blob/master/src/v2/BaseTokenMessenger.sol) with the fee, then MessageReceived with the matching nonce, executed finality, domain, messenger and burn body. The displayed amount is the net mint at execution. Contract events do not establish finality or a current balance.
+
+A reverted mint can be retried only if its input matches the current claim, the nonce remains unused and the exact mint passes simulation. Check the recipient and amount before opening the zero-value draft. Never burn again to retry a mint.
+
+For an expired attestation, confirm **Request new attestation** separately. The [Circle request](https://developers.circle.com/api-reference/cctp/all/reattest-message) sends the nonce once. Acknowledgement means the request was accepted. Clear any old mint hash, recheck the same burn and verify the refreshed message before using it.

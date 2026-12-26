@@ -96,6 +96,21 @@ export const protocolParameters: Readonly<Record<string, readonly string[]>> = {
     "Max fee units",
     "Minimum finality",
   ],
+  "lzReceive((uint32,bytes32,uint64),address,bytes32,bytes,bytes)": [
+    "Source EID, sender and nonce",
+    "Receiving contract",
+    "Message GUID",
+    "Verified payload",
+    "Extra data",
+  ],
+  "retryReceiveToken(bytes32,uint8,uint32,address,uint256,bytes)": [
+    "Message GUID",
+    "Taxi index",
+    "Source EID",
+    "Original recipient",
+    "Amount (wei)",
+    "Compose data",
+  ],
   "sendToken((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)": [
     "Stargate send parameters",
     "Messaging fees",

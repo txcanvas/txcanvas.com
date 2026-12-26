@@ -1,3 +1,4 @@
+import { defineChain } from "viem";
 import {
   arbitrum,
   arbitrumSepolia,
@@ -21,9 +22,28 @@ import {
   lineaSepolia,
   soneium,
   megaeth,
+  morph as viemMorph,
+  shape,
+  robinhood,
   soneiumMinato,
   megaethTestnet,
+  shapeSepolia,
+  robinhoodTestnet,
 } from "viem/chains";
+
+const morph = {
+  ...viemMorph,
+  blockExplorers: { default: { name: "Morph Explorer", url: "https://explorer.morph.network" } },
+} as const;
+const morphHoodi = defineChain({
+  blockExplorers: { default: { name: "Morph Hoodi Explorer", url: "https://explorer-hoodi.morph.network" } },
+  id: 2910,
+  name: "Morph Hoodi",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://rpc-hoodi-bgw.morph.network"] } },
+  testnet: true,
+  sourceId: 560048,
+});
 
 export const chainRegistry = {
   [sepolia.id]: sepolia,
@@ -50,6 +70,12 @@ export const chainRegistry = {
   [megaeth.id]: megaeth,
   [soneiumMinato.id]: soneiumMinato,
   [megaethTestnet.id]: megaethTestnet,
+  [morph.id]: morph,
+  [shape.id]: shape,
+  [robinhood.id]: robinhood,
+  [morphHoodi.id]: morphHoodi,
+  [shapeSepolia.id]: shapeSepolia,
+  [robinhoodTestnet.id]: robinhoodTestnet,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -69,6 +95,9 @@ export const supportedChains = [
   linea,
   soneium,
   megaeth,
+  morph,
+  shape,
+  robinhood,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -80,6 +109,9 @@ export const supportedChains = [
   lineaSepolia,
   soneiumMinato,
   megaethTestnet,
+  morphHoodi,
+  shapeSepolia,
+  robinhoodTestnet,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -116,4 +148,10 @@ export const rpcDefaults = {
   [megaeth.id]: "https://mainnet.megaeth.com/rpc",
   [soneiumMinato.id]: "https://rpc.minato.soneium.org",
   [megaethTestnet.id]: "https://carrot.megaeth.com/rpc",
+  [morph.id]: "https://rpc-bgw.morph.network",
+  [shape.id]: "https://mainnet.shape.network",
+  [robinhood.id]: "https://rpc.mainnet.chain.robinhood.com",
+  [morphHoodi.id]: "https://rpc-hoodi-bgw.morph.network",
+  [shapeSepolia.id]: "https://sepolia.shape.network",
+  [robinhoodTestnet.id]: "https://rpc.testnet.chain.robinhood.com",
 } satisfies Record<DraftChainId, string>;

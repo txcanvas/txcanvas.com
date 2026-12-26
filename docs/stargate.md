@@ -31,4 +31,6 @@ Mainnets start offline. A manual draft cannot check route status, available cred
 
 On the source network, enable online mode and select the same destination. Open **Track delivery**, enter the source transaction hash and approve sharing it with [LayerZero Scan](https://docs.layerzero.network/v2/tools/layerzeroscan/api). **Check message status** makes one read-only lookup. Verify the destination transaction and the recipient's balance separately. A delivered message alone cannot prove payment.
 
+On the destination, open [**Verify & retry**](layerzero-delivery.md) for the selected asset. Enter both hashes to verify payment. An eligible retry uses the original message and recipient and requires a fresh simulation. Only destination gas is needed. Never repeat the source send to fix a destination failure.
+
 A successful source transaction confirms initiation. Check delivery on the destination separately. The [destination handler](https://github.com/stargate-protocol/stargate-v2/blob/main/packages/stg-evm-v2/src/StargateBase.sol#L312-L341) can record a failed native payout for retry. If delivery is delayed, inspect the original message in [LayerZero Scan](https://layerzeroscan.com/) before taking further action. Sending again creates a second transfer.

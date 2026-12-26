@@ -14,7 +14,7 @@ TxCanvas is an English-language EVM transaction workbench. Developers and review
 
 ## Network selection
 
-Start on Ethereum Sepolia (chain ID `11155111`). Each of the [twelve mainnets](architecture.md#network-sessions-and-rpc) starts offline. To enable online access, reopen the network menu, check the RPC endpoint, acknowledge the risk and choose **Go online on mainnet**. Changing networks or switching between online and offline clears the active form and invalidates its results. Returning to any mainnet requires a fresh opt-in. Reloading the page restores Sepolia. The workbench never switches the wallet's network.
+Start on Ethereum Sepolia (chain ID `11155111`). Each of the [fifteen mainnets](architecture.md#network-sessions-and-rpc) starts offline. To enable online access, reopen the network menu, check the RPC endpoint, acknowledge the risk and choose **Go online on mainnet**. Changing networks or switching between online and offline clears the active form and invalidates its results. Returning to any mainnet requires a fresh opt-in. Reloading the page restores Sepolia. The workbench never switches the wallet's network.
 
 Local tools work without a wallet. Online reads use the selected network's RPC endpoint. In-app signing requires a [compatible browser wallet](wallets.md) on that network. An externally signed transaction can be reviewed and submitted without connecting a wallet. **A mainnet broadcast can spend real funds and change permissions.**
 
@@ -38,8 +38,8 @@ The six additional workbench tools prepare calls for the same Builder. These wor
 
 | Tool | Supported scope | Limits |
 | --- | --- | --- |
-| [Swap](routes.md) | V2 and Velodrome routes, direct V3 token swaps, ETH wrapping and unwrapping on twelve mainnets | Compares output before gas. Approval and swap are separate drafts. Pools and quotes may be unavailable. |
-| [Bridge](bridge.md) | Ethereum deposits and withdrawals across nine L2s, 138 mainnet token pairs, [direct ETH](stargate.md), [direct USDC](cctp.md) and [direct USDT0](oft.md) | Standard withdrawal proofs, Ethereum claims and CCTP mints become separate unsigned drafts. No automatic submission or background processing. |
+| [Swap](routes.md) | V2 and Velodrome routes, direct V3 token swaps, ETH wrapping and unwrapping on fourteen mainnets | Compares output before gas. Approval and swap are separate drafts. Pools and quotes may be unavailable. |
+| [Bridge](bridge.md) | Ethereum deposits and withdrawals across ten L2s, 209 mainnet token pairs, [direct ETH](stargate.md), [direct USDC](cctp.md) and [direct USDT0](oft.md) | Standard withdrawal proofs, Ethereum claims, CCTP mints and verified destination retries become separate unsigned drafts. No automatic submission or background processing. |
 | [Issue token](issuance.md) | Fixed-supply ERC-20, explicit supply recipient and CREATE2 address prediction | No admin role, future minting or upgrade support. |
 | [Multisig](multisig.md) | Single-call Safe proposals, local owner approvals and execution drafts | EOA owners and EIP-712 signatures only. No hosted coordination. |
 | [Governance](governance.md) | Governor votes and multi-action proposals | Verify contract-specific voting rules separately. |
@@ -85,4 +85,4 @@ The amount represents 1.25 tokens. The encoded call starts with `0xa9059cbb`. De
 
 ## Scope and verification
 
-TxCanvas leaves private keys, recovery phrases and signing permissions in the user's wallet. It runs no custodial service, automated signing service or unattended relayer. Twenty-four source networks support the transaction workbench. WalletConnect, direct hardware transports and additional source chains remain outside this release. Wallet and RPC tests use synthetic data and mocks. Review the [security design](security.md) before any release.
+TxCanvas leaves private keys, recovery phrases and signing permissions in the user's wallet. It runs no custodial service, automated signing service or unattended relayer. Thirty source networks support the transaction workbench. WalletConnect, direct hardware transports and additional source chains remain outside this release. Wallet and RPC tests use synthetic data and mocks. Review the [security design](security.md) before any release.
