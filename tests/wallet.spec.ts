@@ -120,7 +120,7 @@ test("network status rejects a wrong chain and displays a fresh Sepolia result o
   await header.getByRole("button", { name: "Sepolia" }).click();
   const dialog = page.getByRole("dialog", { name: "Network" });
   const check = dialog.getByRole("button", { name: "Check network" });
-  await expect(dialog.getByText("11155111")).toBeVisible();
+  await expect(dialog.getByRole("definition").filter({ hasText: /^11155111$/ })).toBeVisible();
   expect(calls).toEqual([]);
   results.eth_chainId = "0x1";
   await check.click();

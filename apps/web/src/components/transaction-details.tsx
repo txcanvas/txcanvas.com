@@ -1,5 +1,4 @@
 import {
-  chainRegistry,
   decodeAssetCall,
   decodeCall,
   decodeIssuance,
@@ -12,8 +11,8 @@ import { formatEther, maxUint256, zeroAddress, type Hex } from "viem";
 import { Row } from "./common";
 
 export function Layer2FeeNote({ chainId }: { chainId: DraftChainId }) {
-  const chain = chainRegistry[chainId];
-  if (!("sourceId" in chain)) return null;
+  // Arbitrum's chain metadata omits sourceId. Both Ethereum networks are L1.
+  if (chainId === 1 || chainId === 11155111) return null;
   return (
     <p className="mt-2 text-xs leading-relaxed text-amber-200">
       {chainId === 42161 || chainId === 421614
