@@ -7,6 +7,7 @@ import {
   buildBridgeWithdrawal,
   opDeployments,
 } from "./bridge";
+import { arbGateways } from "./arb-bridge";
 import { decodeCall } from "./calldata";
 
 const standard = parseAbi(["function bridgeERC20To(address,address,address,uint256,uint32,bytes)"]);
@@ -15,7 +16,7 @@ const recipient = "0x1111111111111111111111111111111111111111";
 const fields = { recipient, amount: "1.25", minGasLimit: "200000" };
 
 describe("canonical token bridges", () => {
-  for (const destination of ["optimism", "base", "unichain"] as const) {
+  for (const destination of ["optimism", "base", "unichain", "zora", "worldchain", "mode"] as const) {
     const route = BRIDGE_ROUTES[1][destination];
     it.each(bridgeTokenPairs(route.chainId))(route.name + " round trips $symbol in raw units", (pair) => {
       const token = pair.symbol;
@@ -76,12 +77,57 @@ describe("canonical token bridges", () => {
     const deposit = { ...fields, chainId: 1, destination: "base" } as const;
     const amount = formatUnits((1n << 96n) - 1n, 18);
     expect(() => buildBridgeDeposit({ ...deposit, token: "UNI", amount })).toThrow(/exact/);
+    expect(() => buildBridgeDeposit({ ...deposit, token: "COMP", amount })).toThrow(/exact/);
     expect(() =>
       buildBridgeDeposit({ ...deposit, token: "AAVE", amount: formatUnits(maxUint256, 18) }),
     ).toThrow(/exact/);
   });
 
+  it("keeps Arbitrum token fees apart from native transfers and gateway approval", () => {
+    const retryable = { gasLimit: "200000", maxFeeGwei: "0.1", maxSubmissionCostWei: "1000000000000" };
+    const request = {
+      chainId: 1,
+      destination: "arbitrum",
+      recipient,
+      amount: "0.01",
+      minGasLimit: "",
+      token: "WBTC",
+      retryable,
+    } as const;
+    const draft = buildBridgeDeposit(request);
+    expect(draft.tx.to).toBe(arbGateways.l1Router);
+    expect(draft.tx.value).toBe(21000000000000n);
+    expect(decodeCall(draft.approval!.data).args).toEqual([arbGateways.l1, "1000000"]);
+    expect(decodeCall(draft.tx.data).signature).toBe(draft.signature);
+    const withdraw = {
+      chainId: 42161,
+      recipient,
+      amount: "0.00000001",
+      minGasLimit: "",
+      token: "WBTC",
+    } as const;
+    const outbound = buildBridgeWithdrawal(withdraw);
+    expect(outbound.tx).toMatchObject({ value: 0n, to: arbGateways.l2Router });
+    expect(outbound.approval).toBeUndefined();
+    expect(decodeCall(outbound.tx.data).args).toEqual([draft.pair!.l1, recipient, "1", "0x"]);
+    for (const change of [
+      { chainId: 11155111 },
+      { recipient: arbGateways.l2 },
+      { minGasLimit: "200000" },
+      { retryable: undefined },
+      { destination: "mode" },
+      { token: "ETH", recipient: "" },
+    ] as const) {
+      expect(() => buildBridgeDeposit({ ...request, ...change })).toThrow();
+    }
+    expect(() => buildBridgeWithdrawal({ ...withdraw, retryable })).toThrow(/retryable/);
+  });
+
   it.each([
+    [1, "worldchain", 480, "0x470458c91978d2d929704489ad730dc3e3001113"],
+    [1, "mode", 34443, "0x735adbbe72226bd52e818e7181953f42e3b0ff21"],
+    [11155111, "worldchain", 4801, "0xd7df54b3989855eb66497301a4aaec33dbb3f8de"],
+    [11155111, "mode", 919, "0xbc5c679879b2965296756cd959c3c739769995e2"],
     [1, "unichain", 130, "0x81014f44b0a345033bb2b3b21c7a1a308b35feea"],
     [1, "zora", 7777777, "0x3e2ea9b92b7e48a52296fd261dc26fd995284631"],
     [11155111, "unichain", 1301, "0xea58fca6849d79ead1f26608855c2d6407d54ce2"],

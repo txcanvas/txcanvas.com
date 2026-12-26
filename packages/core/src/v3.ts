@@ -1,0 +1,60 @@
+import { getAddress, type Address } from "viem";
+import { encodeCall } from "./calldata";
+
+// Only SwapRouter02 supports the seven-field tuple and deadline-bearing multicall used here.
+function deployment(router: Address, quoter: Address) {
+  return { router: getAddress(router), quoter: getAddress(quoter) };
+}
+
+const canonical = deployment(
+  "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45",
+  "0x61ffe014ba17989e743c5f6cb21bf9697530b21e",
+);
+const deployments = {
+  1: canonical,
+  10: canonical,
+  42161: canonical,
+  8453: deployment(
+    "0x2626664c2603336e57b271c5c0b26f421741e481",
+    "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a",
+  ),
+  7777777: deployment(
+    "0x7de04c96be5159c3b5ceffc82aa176dc81281557",
+    "0x11867e1b3348f3ce4fcc170bc5af3d23e07e64df",
+  ),
+  130: deployment("0x73855d06de49d0fe4a9c42636ba96c62da12ff9c", "0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658"),
+  480: deployment("0x091ad9e2e6e5ed44c1c66db50e49a601f9f36cf6", "0x10158d43e6cc414dee1bd1eb0efc6a5cbcff244c"),
+};
+
+export function v3Deployment(chainId: number) {
+  return Object.hasOwn(deployments, chainId) ? deployments[chainId as keyof typeof deployments] : undefined;
+}
+
+export const V3_FEES = [100, 500, 3000, 10000] as const;
+export type V3Fee = (typeof V3_FEES)[number];
+
+export function v3Query(path: Address[], amountIn: bigint, fee: V3Fee) {
+  if (path.length !== 2 || !V3_FEES.includes(fee)) throw new Error("Choose a supported direct V3 pool fee.");
+  // QuoterV2 internally simulates a swap. This read ABI restricts it to eth_call in our SDK.
+  // The view modifier changes neither the selector nor the encoded arguments.
+  const signature =
+    "quoteExactInputSingle((address,address,uint256,uint24,uint160)) view returns (uint256,uint160,uint32,uint256)";
+  const data = encodeCall(signature, JSON.stringify([[path[0], path[1], String(amountIn), fee, 0]]));
+  return { signature, data };
+}
+
+export function v3Swap(
+  path: Address[],
+  fee: V3Fee,
+  recipient: Address,
+  amountIn: bigint,
+  minimumOut: bigint,
+  deadline: number,
+) {
+  const innerSignature = "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))";
+  const args = [path[0], path[1], fee, recipient, String(amountIn), String(minimumOut), 0];
+  const innerData = encodeCall(innerSignature, JSON.stringify([args]));
+  const signature = "multicall(uint256,bytes[])";
+  const data = encodeCall(signature, JSON.stringify([deadline, [innerData]]));
+  return { signature, data };
+}

@@ -7,7 +7,15 @@ import {
   type Transaction,
   type FeeInput,
 } from "@txcanvas/core";
-import { formatEther, maxUint256, zeroAddress, type Hex } from "viem";
+import {
+  decodeAbiParameters,
+  encodeAbiParameters,
+  parseAbiParameters,
+  formatEther,
+  maxUint256,
+  zeroAddress,
+  type Hex,
+} from "viem";
 import { Row } from "./common";
 
 export function Layer2FeeNote({ chainId }: { chainId: DraftChainId }) {
@@ -67,6 +75,71 @@ const labels: Record<string, string[]> = {
   "mint(address,uint256)": ["Recipient", "Units or ID"],
   "burn(uint256)": ["Units or ID"],
 };
+
+// Expand only one canonical SwapRouter02 inner call. Keep all original bytes visible.
+function NestedCall({ signature, args }: { signature: string; args: unknown[] }) {
+  if (
+    signature === "multicall(uint256,bytes[])" &&
+    Array.isArray(args[1]) &&
+    args[1].length === 1 &&
+    typeof args[1][0] === "string"
+  ) {
+    let swap;
+    try {
+      swap = decodeCall(
+        args[1][0],
+        "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))",
+      );
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(swap.args) || !Array.isArray(swap.args[0])) return null;
+    const fields = swap.args[0];
+    return (
+      <div className="grid gap-2 border-t border-line pt-3">
+        <h3 className="text-accent">Inner call · exactInputSingle</h3>
+        <dl className="grid gap-2">
+          {[
+            "Input token",
+            "Output token",
+            "Pool fee (millionths)",
+            "Swap recipient",
+            "Input units",
+            "Minimum output units",
+            "Sqrt price limit X96",
+          ].map((label, i) => (
+            <Row label={label} key={label}>
+              {String(fields[i])}
+            </Row>
+          ))}
+        </dl>
+      </div>
+    );
+  }
+  if (
+    signature === "outboundTransfer(address,address,uint256,uint256,uint256,bytes)" &&
+    typeof args[5] === "string" &&
+    args[5].length === 194
+  ) {
+    const types = parseAbiParameters("uint256,bytes");
+    let fees;
+    try {
+      fees = decodeAbiParameters(types, args[5] as Hex);
+    } catch {
+      return null;
+    }
+    if (fees[1] === "0x" && encodeAbiParameters(types, fees) === args[5]) {
+      const total = fees[0] + BigInt(String(args[3])) * BigInt(String(args[4]));
+      return (
+        <dl className="grid gap-2">
+          <Row label="Max submission cost (wei)">{String(fees[0])}</Row>
+          <Row label="Retryable fee cap">{formatEther(total)} ETH</Row>
+        </dl>
+      );
+    }
+  }
+  return null;
+}
 
 export function CalldataSummary({ data, tx }: { data: Hex; tx?: Transaction }) {
   if (data === "0x") return null;
@@ -129,6 +202,7 @@ export function CalldataSummary({ data, tx }: { data: Hex; tx?: Transaction }) {
           ))}
         </dl>
       )}
+      <NestedCall signature={call.signature} args={args} />
       {call.signature.startsWith("depositEth(") && (
         <p className="text-amber-200">
           For Arbitrum Inbox deposits, send directly from an account without code. A Safe, contract or

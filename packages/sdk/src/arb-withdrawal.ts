@@ -1,4 +1,11 @@
-import { buildBridgeWithdrawal, parseAddress, type DraftChainId } from "@txcanvas/core";
+import {
+  arbGateways,
+  arbTokenPairs,
+  buildArbTokenWithdrawal,
+  buildBridgeWithdrawal,
+  parseAddress,
+  type DraftChainId,
+} from "@txcanvas/core";
 import {
   concatHex,
   decodeEventLog,
@@ -13,11 +20,14 @@ import {
   parseAbiItem,
   parseAbiParameters,
   toEventSelector,
+  toHex,
+  zeroAddress,
   zeroHash,
   type Address,
   type Hex,
   type RpcTransactionReceipt,
 } from "viem";
+import { verifyArbPair } from "./arb-gas";
 import { rpcQuantity } from "./diagnostics";
 import type { WithdrawalInput, WithdrawalReport } from "./withdrawal-shared";
 
@@ -45,6 +55,14 @@ const nodeInterface = getAddress("0x00000000000000000000000000000000000000c8");
 const sent = parseAbiItem(
   "event L2ToL1Tx(address caller, address indexed destination, uint256 indexed hash, uint256 indexed position, uint256 arbBlockNum, uint256 ethBlockNum, uint256 timestamp, uint256 callvalue, bytes data)",
 );
+const initiated = parseAbiItem(
+  "event WithdrawalInitiated(address l1Token, address indexed sender, address indexed recipient, uint256 indexed messageIndex, uint256 exitNum, uint256 amount)",
+);
+const gatewayAbi = parseAbi([
+  "function finalizeInboundTransfer(address token, address sender, address recipient, uint256 amount, bytes data) payable",
+  "function getExternalCall(uint256 exitNum, address initialDestination, bytes initialData) view returns (address target, bytes data)",
+  "function l1Address() view returns (address)",
+]);
 const assertionCreated = parseAbiItem([
   "struct GlobalState { bytes32[2] bytes32Vals; uint64[2] u64Vals; }",
   "struct AssertionState { GlobalState globalState; uint8 machineStatus; bytes32 endHistoryRoot; }",
@@ -77,11 +95,11 @@ function active(signal: AbortSignal) {
   verify(!signal.aborted, "Withdrawal check cancelled.");
 }
 
-function withdrawalEvent(receipt: RpcTransactionReceipt) {
+function receiptLog(receipt: RpcTransactionReceipt, emitter: Address, topic: Hex, topicCount = 4) {
   const events = receipt.logs.filter(
-    (log) => log.address.toLowerCase() === arbSys && log.topics[0]?.toLowerCase() === toEventSelector(sent),
+    (log) => log.address.toLowerCase() === emitter.toLowerCase() && log.topics[0]?.toLowerCase() === topic,
   );
-  verify(events.length === 1, "Expected one native ETH withdrawal emitted by ArbSys.");
+  verify(events.length === 1, "A required Arbitrum withdrawal event is missing or duplicated.");
   const log = events[0];
   verify(
     log.removed === false &&
@@ -89,47 +107,189 @@ function withdrawalEvent(receipt: RpcTransactionReceipt) {
       log.blockNumber === receipt.blockNumber &&
       log.transactionHash === receipt.transactionHash &&
       log.transactionIndex === receipt.transactionIndex &&
-      log.topics.length === 4 &&
+      log.topics.length === topicCount &&
       log.topics.every(isHash) &&
-      log.data.length === 2 + 224 * 2,
-    "Unexpected ArbSys event or receipt metadata.",
+      log.data.length <= 2 + 544 * 2,
+    "Unexpected withdrawal event or receipt metadata.",
   );
+  return log;
+}
+
+type ReceiptLog = RpcTransactionReceipt["logs"][number];
+
+function verifyFields(log: ReceiptLog, indexed: (Address | bigint)[], data: Hex) {
+  verify(
+    indexed.every((value, i) => log.topics[i + 1]?.toLowerCase() === toHex(BigInt(value), { size: 32 })) &&
+      log.data.toLowerCase() === data.toLowerCase(),
+    "Withdrawal event fields do not match the expected transfer.",
+  );
+}
+
+function tokenWithdrawal(
+  receipt: RpcTransactionReceipt,
+  sender: Address,
+  message: ReceiptLog,
+  position: bigint,
+  data: Hex,
+) {
+  const exit = receiptLog(receipt, arbGateways.l2, toEventSelector(initiated));
+  verify(exit.data.length === 2 + 96 * 2, "Invalid token withdrawal event.");
+  const { args } = decodeEventLog({ abi: [initiated], topics: exit.topics, data: exit.data, strict: true });
+  const pair = arbTokenPairs.find((asset) => asset.l1 === args.l1Token);
+  verify(pair && args.amount > 0n, "Unsupported Arbitrum token or invalid withdrawal amount.");
+  const { amount, exitNum } = args;
+  const recipient = parseAddress(args.recipient);
+  verifyFields(
+    exit,
+    [sender, recipient, position],
+    encodeAbiParameters(parseAbiParameters("address,uint256,uint256"), [pair.l1, exitNum, amount]),
+  );
+
+  // The exit counter and the global Outbox message index are separate values.
+  const payload = encodeFunctionData({
+    abi: gatewayAbi,
+    functionName: "finalizeInboundTransfer",
+    args: [
+      pair.l1,
+      sender,
+      recipient,
+      amount,
+      encodeAbiParameters(parseAbiParameters("uint256,bytes"), [exitNum, "0x"]),
+    ],
+  });
+  verify(
+    data.toLowerCase() === payload.toLowerCase(),
+    "The token message is not the expected gateway finalization with an empty hook.",
+  );
+  const routed = receiptLog(
+    receipt,
+    arbGateways.l2Router,
+    toEventSelector("TransferRouted(address,address,address,address)"),
+  );
+  const burn = receiptLog(receipt, pair.l2, toEventSelector("Transfer(address,address,uint256)"), 3);
+  const forwarded = receiptLog(
+    receipt,
+    arbGateways.l2,
+    toEventSelector("TxToL1(address,address,uint256,bytes)"),
+  );
+  verifyFields(
+    routed,
+    [pair.l1, sender, recipient],
+    encodeAbiParameters(parseAbiParameters("address"), [arbGateways.l2]),
+  );
+  verifyFields(burn, [sender, zeroAddress], toHex(amount, { size: 32 }));
+  verifyFields(
+    forwarded,
+    [sender, arbGateways.l1, position],
+    encodeAbiParameters(parseAbiParameters("bytes"), [payload]),
+  );
+  const order = [routed, burn, message, forwarded, exit].map((log) => rpcQuantity(log.logIndex));
+  verify(
+    order.every((index, i) => !i || index > order[i - 1]),
+    "Inconsistent gateway event order.",
+  );
+  const tx = buildArbTokenWithdrawal({ pair, recipient, amount });
+  return { tx, amount, recipient, token: { pair, exitNum } };
+}
+
+function withdrawalEvent(receipt: RpcTransactionReceipt, chainId: DraftChainId) {
+  const log = receiptLog(receipt, arbSys, toEventSelector(sent));
   const { args } = decodeEventLog({ abi: [sent], topics: log.topics, data: log.data, strict: true });
-  const { caller, destination, arbBlockNum, ethBlockNum, timestamp, callvalue, position } = args;
+  const { caller, destination, arbBlockNum, ethBlockNum, timestamp, callvalue, position, data } = args;
   const sender = parseAddress(receipt.from);
-  const recipient = parseAddress(destination);
   const eventData = encodeAbiParameters(
     parseAbiParameters("address, uint256, uint256, uint256, uint256, bytes"),
-    [sender, arbBlockNum, ethBlockNum, timestamp, callvalue, "0x"],
+    [caller, arbBlockNum, ethBlockNum, timestamp, callvalue, data],
   );
+  verifyFields(log, [destination, args.hash, position], eventData);
   verify(
-    sender === caller &&
-      log.topics[1]?.toLowerCase() === "0x" + recipient.slice(2).toLowerCase().padStart(64, "0") &&
-      args.data === "0x" &&
-      log.data.toLowerCase() === eventData.toLowerCase() &&
-      callvalue > 0n &&
-      position < uint64Limit &&
+    position < uint64Limit &&
       arbBlockNum === rpcQuantity(receipt.blockNumber) &&
       ethBlockNum > 0n &&
       timestamp > 0n,
-    "Only a direct ETH withdrawal with matching sender, recipient and empty message is supported.",
+    "Unexpected Arbitrum withdrawal index or block metadata.",
   );
+
+  // Keep the user's transfer distinct from the proven message between gateway contracts.
+  const transfer = (() => {
+    if (receipt.to === arbSys) {
+      verify(
+        sender === caller && data === "0x" && callvalue > 0n,
+        "Expected a direct ETH withdrawal with no message.",
+      );
+      const recipient = parseAddress(destination);
+      const { tx } = buildBridgeWithdrawal({
+        chainId,
+        amount: formatEther(callvalue),
+        recipient,
+        minGasLimit: "",
+      });
+      return { tx, amount: callvalue, recipient, token: undefined };
+    }
+    verify(
+      chainId === 42161 && caller === arbGateways.l2 && destination === arbGateways.l1 && callvalue === 0n,
+      "Expected the official Arbitrum One standard ERC-20 gateways and zero ETH.",
+    );
+    return tokenWithdrawal(receipt, sender, log, position, data);
+  })();
   const messageHash = keccak256(
     encodePacked(
       ["address", "address", "uint256", "uint256", "uint256", "uint256", "bytes"],
-      [sender, recipient, arbBlockNum, ethBlockNum, timestamp, callvalue, "0x"],
+      [caller, destination, arbBlockNum, ethBlockNum, timestamp, callvalue, data],
     ),
   );
   verify(BigInt(messageHash) === args.hash, "The withdrawal message hash does not match the event.");
-  return { sender, recipient, amount: callvalue, position, arbBlockNum, ethBlockNum, timestamp, messageHash };
+  return {
+    ...transfer,
+    sender,
+    caller,
+    destination,
+    callvalue,
+    data,
+    position,
+    arbBlockNum,
+    ethBlockNum,
+    timestamp,
+    messageHash,
+  };
+}
+
+async function verifyTokenExit(
+  input: WithdrawalInput,
+  blockNumber: bigint,
+  event: ReturnType<typeof withdrawalEvent>,
+) {
+  if (!event.token) return;
+  const { pair, exitNum } = event.token;
+  const { l1, l2, signal } = input;
+  const latestL2 = rpcQuantity(await l2.request({ method: "eth_blockNumber" }));
+  active(signal);
+  verify(latestL2 >= event.arbBlockNum, "Stale Arbitrum gateway snapshot.");
+  // Standard gateway exits can be reassigned on L1. Check the effective payout at the
+  // same block as the confirmed assertion and spent flag, even when the hook is empty.
+  const [original, [payout, hook]] = await Promise.all([
+    l2.readContract({ address: pair.l2, abi: gatewayAbi, functionName: "l1Address", blockNumber: latestL2 }),
+    l1.readContract({
+      address: arbGateways.l1,
+      abi: gatewayAbi,
+      functionName: "getExternalCall",
+      args: [exitNum, event.recipient, "0x"],
+      blockNumber,
+    }),
+    verifyArbPair(l1, l2, pair, signal, { l1: blockNumber, l2: latestL2 }),
+  ]);
+  active(signal);
+  verify(original === pair.l1, "The Arbitrum token reports a different Ethereum token.");
+  verify(
+    payout === event.recipient && hook === "0x",
+    "The gateway exit was redirected or has unexpected call data. Verify the payout independently.",
+  );
 }
 
 async function verifyOrigin(input: WithdrawalInput, receipt: RpcTransactionReceipt) {
   const { chainId, l2, signal, hash } = input;
-  const event = withdrawalEvent(receipt);
-  const { amount, recipient, sender, timestamp, ethBlockNum } = event;
-  // Reuse Bridge's destination exclusions and canonical withdrawEth(address) encoding.
-  const { tx } = buildBridgeWithdrawal({ chainId, amount: formatEther(amount), recipient, minGasLimit: "" });
+  const event = withdrawalEvent(receipt, chainId);
+  const { tx, sender, timestamp, ethBlockNum } = event;
   const [source, block] = await Promise.all([
     l2.request({ method: "eth_getTransactionByHash", params: [hash] }),
     l2.request({ method: "eth_getBlockByNumber", params: [receipt.blockNumber, false] }),
@@ -142,11 +302,12 @@ async function verifyOrigin(input: WithdrawalInput, receipt: RpcTransactionRecei
       source.blockNumber === receipt.blockNumber &&
       source.transactionIndex === receipt.transactionIndex &&
       rpcQuantity(source.chainId) === BigInt(chainId) &&
-      source.to === tx.to &&
+      source.to &&
+      parseAddress(source.to) === tx.to &&
       parseAddress(source.from) === sender &&
-      rpcQuantity(source.value) === amount &&
+      rpcQuantity(source.value) === tx.value &&
       source.input.toLowerCase() === tx.data.toLowerCase(),
-    "The source transaction does not match a direct ArbSys.withdrawEth call.",
+    "The source transaction does not match the expected bridge withdrawal.",
   );
   const index = rpcQuantity(receipt.transactionIndex);
   verify(
@@ -258,8 +419,9 @@ async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
     receipt.transactionHash.toLowerCase() === hash.toLowerCase() &&
       isHash(receipt.blockHash) &&
       receipt.blockHash !== zeroHash &&
-      receipt.to === arbSys,
-    "Expected a direct ArbSys withdrawal receipt for this hash.",
+      (receipt.to === arbSys ||
+        (chainId === 42161 && receipt.to && parseAddress(receipt.to) === arbGateways.l2Router)),
+    "Expected an ArbSys or supported Arbitrum gateway router receipt for this hash.",
   );
   if (receipt.status === "0x0")
     return { status: "failed", detail: "The Arbitrum withdrawal reverted. There is no claim." };
@@ -276,7 +438,26 @@ async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
     { label: "L1 assertion", value: assertionHash },
     { label: "L1 snapshot", value: blockNumber.toString() },
   ];
-  const summary = { sender, recipient, amount, symbol: "ETH", decimals: 18, messageHash, evidence };
+  const token = event.token;
+  if (token) {
+    await verifyTokenExit(input, blockNumber, event);
+    evidence.push(
+      { label: "L1 token", value: token.pair.l1 },
+      { label: "L2 token", value: token.pair.l2 },
+      { label: "L2 gateway", value: event.caller },
+      { label: "L1 gateway", value: event.destination },
+      { label: "Gateway exit number", value: token.exitNum.toString() },
+    );
+  }
+  const summary = {
+    sender,
+    recipient,
+    amount,
+    symbol: token?.pair.l1Symbol ?? "ETH",
+    decimals: token?.pair.decimals ?? 18,
+    messageHash,
+    evidence,
+  };
   const included = position < size;
   const blockConfirmed = arbBlockNum <= confirmedBlock;
   verify(included === blockConfirmed, "Inconsistent confirmed send count.");
@@ -314,13 +495,24 @@ async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
   const data = encodeFunctionData({
     abi: outboxAbi,
     functionName: "executeTransaction",
-    args: [proof, position, sender, recipient, arbBlockNum, ethBlockNum, timestamp, amount, "0x"],
+    args: [
+      proof,
+      position,
+      event.caller,
+      event.destination,
+      arbBlockNum,
+      ethBlockNum,
+      timestamp,
+      event.callvalue,
+      event.data,
+    ],
   });
   return {
     ...summary,
     status: "ready-to-claim",
-    detail:
-      "Proof verified against the L1 Outbox. Recheck the recipient and simulate before signing. The L1 caller pays gas.",
+    detail: token
+      ? "The Outbox proof and gateway payout match. Exits can be redirected. Refresh the status and simulate before signing."
+      : "Proof verified against the L1 Outbox. Recheck the recipient and simulate before signing. The L1 caller pays gas.",
     action: { kind: "claim", tx: { to: network.outbox, value: 0n, data } },
   };
 }
@@ -333,7 +525,7 @@ export async function trackArbitrum(input: WithdrawalInput): Promise<WithdrawalR
     if (error instanceof VerificationError) throw error;
     // Never surface a provider's payloads, URLs or revert messages.
     throw new VerificationError(
-      "Unable to verify this ETH withdrawal. Check the L2 hash and both RPCs' support for Nitro headers, assertion logs and Outbox proofs.",
+      "Unable to verify this Arbitrum withdrawal. Check the L2 hash and both RPCs' support for Nitro headers, assertion logs and Outbox proofs.",
     );
   }
 }

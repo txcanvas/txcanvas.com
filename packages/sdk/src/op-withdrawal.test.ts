@@ -133,18 +133,10 @@ function fixture(
         200000n,
       ]),
     ),
-    log(
-      3,
-      messenger,
-      "SentMessageExtension1(address,uint256)",
-      [padded(bridge)],
-      toHex(value, { size: 32 }),
-    ),
+    log(3, messenger, "SentMessageExtension1(address,uint256)", [padded(bridge)], toHex(value, { size: 32 })),
   ];
   const receipt = { logs, transactionHash: txHash, blockHash, blockNumber: 50n, status: "success" };
-  const slot = keccak256(
-    encodeAbiParameters(parseAbiParameters("bytes32,uint256"), [withdrawalHash, 0n]),
-  );
+  const slot = keccak256(encodeAbiParameters(parseAbiParameters("bytes32,uint256"), [withdrawalHash, 0n]));
   const leaf = toRlp([("0x20" + keccak256(slot).slice(2)) as Hex, opts.badLeaf ? "0x02" : "0x01"]);
   const proof = {
     address: passer,
@@ -152,9 +144,7 @@ function fixture(
     storageProof: [{ key: slot, value: 1n, proof: [leaf] }],
   };
   const output = [zeroHash, stateRoot, proof.storageHash, blockHash] as const;
-  const root = keccak256(
-    encodeAbiParameters(parseAbiParameters("bytes32,bytes32,bytes32,bytes32"), output),
-  );
+  const root = keccak256(encodeAbiParameters(parseAbiParameters("bytes32,bytes32,bytes32,bytes32"), output));
   const gameType = opts.gameType ?? (chainId === 8453 || chainId === 84532 ? 621 : 0);
   const metadata = encodePacked(["uint32", "uint64", "address"], [gameType, 11n, game]);
   const record = { metadata, rootClaim: root, index: 2n, timestamp: 11n, extraData: "0x" };
@@ -230,7 +220,7 @@ function fixture(
 }
 
 describe("Standard Bridge withdrawal review", () => {
-  it.each([10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999] as const)(
+  it.each([10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919] as const)(
     "constructs a proof only for the paired L1 portal from chain %d",
     async (id) => {
       const f = fixture(id);
@@ -261,27 +251,35 @@ describe("Standard Bridge withdrawal review", () => {
     },
   );
 
-  it("uses the L1 output symbol and an external proof for a Base token claim", async () => {
-    const f = fixture(8453, { token: "USDbC" });
-    f.replies.numProofSubmitters = 1n;
-    const report = await trackOptimism(f.input);
-    expect(report).toMatchObject({
-      status: "ready-to-claim",
-      recipient,
-      sender,
-      symbol: "USDC",
-      decimals: 6,
-      amount: f.amount,
-      action: { kind: "claim", tx: { to: f.deployment.portal, value: 0n } },
-    });
-    const decoded = decodeFunctionData({ abi: l1Abi, data: report.action!.tx.data });
-    expect(decodeCall(report.action!.tx.data).signature).toBe(
-      "finalizeWithdrawalTransactionExternalProof((uint256,address,address,uint256,uint256,bytes),address)",
-    );
-    expect(decoded.functionName).toBe("finalizeWithdrawalTransactionExternalProof");
-    expect(decoded.args).toEqual([f.withdrawal, prover]);
-    expect(f.l2.getProof).not.toHaveBeenCalled();
-  });
+  it.each([
+    [8453, "USDbC", "USDC", 6],
+    [7777777, "USDzC", "USDC", 6],
+    [480, "WBTC", "WBTC", 8],
+    [34443, "DAI", "DAI", 18],
+  ] as const)(
+    "uses the L1 output symbol and an external proof for a %i %s claim",
+    async (id, token, symbol, decimals) => {
+      const f = fixture(id, { token });
+      f.replies.numProofSubmitters = 1n;
+      const report = await trackOptimism(f.input);
+      expect(report).toMatchObject({
+        status: "ready-to-claim",
+        recipient,
+        sender,
+        symbol,
+        decimals,
+        amount: f.amount,
+        action: { kind: "claim", tx: { to: f.deployment.portal, value: 0n } },
+      });
+      const decoded = decodeFunctionData({ abi: l1Abi, data: report.action!.tx.data });
+      expect(decodeCall(report.action!.tx.data).signature).toBe(
+        "finalizeWithdrawalTransactionExternalProof((uint256,address,address,uint256,uint256,bytes),address)",
+      );
+      expect(decoded.functionName).toBe("finalizeWithdrawalTransactionExternalProof");
+      expect(decoded.args).toEqual([f.withdrawal, prover]);
+      expect(f.l2.getProof).not.toHaveBeenCalled();
+    },
+  );
 
   it("uses the per-chain root of a super game at the exact matching timestamp", async () => {
     const f = fixture(130, { gameType: 5, token: "DAI" });
@@ -297,9 +295,7 @@ describe("Standard Bridge withdrawal review", () => {
 
   it("distinguishes a pending L2 transaction, a failed transaction and an uncovered block", async () => {
     const f = fixture();
-    f.l2.getTransactionReceipt.mockRejectedValueOnce(
-      new TransactionReceiptNotFoundError({ hash: txHash }),
-    );
+    f.l2.getTransactionReceipt.mockRejectedValueOnce(new TransactionReceiptNotFoundError({ hash: txHash }));
     expect((await trackOptimism(f.input)).status).toBe("pending");
     f.receipt.status = "reverted";
     expect((await trackOptimism(f.input)).status).toBe("failed");

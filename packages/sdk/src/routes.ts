@@ -5,6 +5,7 @@ import {
   checkSwapTime,
   isSwapAmount,
   isSwapChain,
+  swapCandidates,
   swapMarket,
   type DraftChainId,
   type SwapInput,
@@ -32,15 +33,38 @@ export async function compareSwapQuotes(session: Session, input: SwapInput) {
   const snapshot = { ...input };
   const { chainId } = snapshot;
   ensureOnline(session, chainId);
-  const { name, routers } = swapMarket(chainId);
+  const { name, routers } = swapMarket(chainId, snapshot.protocol);
   // Validate every candidate before sending even the first call.
-  const paths = snapshot.via === undefined ? [snapshot] : [{ ...snapshot, via: undefined }, snapshot];
+  const paths = swapCandidates(snapshot);
   const queries = paths.map((trade) => ({ trade, query: buildSwapQuery(trade) }));
   const startedAt = now();
   const results = await Promise.allSettled(
     queries.flatMap(({ trade, query }) =>
       routers.map(async (router) => {
-        const amounts = await session.rpc.readContract(router.address, query.data, query.signature);
+        const amounts = await session.rpc.readContract(
+          query.quoter ?? router.address,
+          query.data,
+          query.signature,
+        );
+        if (query.quoter) {
+          if (!Array.isArray(amounts) || amounts.length !== 4) throw new Error("Invalid V3 quote.");
+          const [output, sqrtPrice, ticks, gas] = amounts;
+          if (
+            !isSwapAmount(query.receive, output) ||
+            typeof sqrtPrice !== "bigint" ||
+            sqrtPrice <= 0n ||
+            sqrtPrice >= 1n << 160n ||
+            !Number.isInteger(ticks) ||
+            ticks < 0 ||
+            ticks > 0xffffffff ||
+            typeof gas !== "bigint" ||
+            gas <= 0n ||
+            gas > maxUint256
+          ) {
+            throw new Error("Invalid V3 quote.");
+          }
+          return buildSwapQuote(trade, router.name, output, startedAt);
+        }
         if (
           !Array.isArray(amounts) ||
           amounts.length !== query.path.length ||

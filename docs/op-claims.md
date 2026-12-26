@@ -2,7 +2,7 @@
 
 Use the L2 transaction hash for a withdrawal initiated through the [Standard Bridge](bridge.md). Choose the matching Ethereum parent and check both RPC endpoints. On mainnet, enable online access explicitly before the lookup. Keep some ETH on Ethereum for L1 fees. A successful L2 transaction starts the process. Delivery requires separate proof and finalization steps.
 
-The supported sources are OP Mainnet, Base, Unichain and Zora with Ethereum Mainnet, and each corresponding Sepolia network with Ethereum Sepolia. TxCanvas accepts native ETH and the ERC-20 pairs listed for that network in the [deployment table](../packages/core/src/bridge-deployments.ts). For example, Base USDbC pays out Ethereum USDC. Check the source and destination token addresses independently.
+The supported sources are OP Mainnet, Base, Unichain, Zora, World Chain and Mode with Ethereum Mainnet, and each corresponding Sepolia network with Ethereum Sepolia. TxCanvas accepts native ETH and the ERC-20 pairs listed for that network in the [deployment table](../packages/core/src/bridge-deployments.ts). For example, Base USDbC and Zora USDzC pay out Ethereum USDC. Check the source and destination token addresses independently.
 
 ## What to do with a result
 

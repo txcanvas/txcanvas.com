@@ -126,7 +126,9 @@ export function WithdrawalTracker({ source, select, openBuilder }: Props) {
           <p className={note}>
             {standard
               ? "Use the original standard bridge withdrawal hash. Proving and claiming are separate L1 transactions."
-              : "Use the original direct ArbSys ETH withdrawal hash. The L1 Outbox verifies the proof in the claim transaction."}
+              : source === 42161
+                ? "Use the original direct ArbSys ETH or standard gateway token withdrawal hash. Transferred exits and custom gateways are unsupported."
+                : "Use the original direct ArbSys ETH withdrawal hash. The L1 Outbox verifies the proof in the claim transaction."}
           </p>
           {offline ? (
             <div className="grid gap-2 rounded-xl border border-amber-300/30 bg-amber-300/5 p-4 text-sm leading-relaxed text-amber-200">

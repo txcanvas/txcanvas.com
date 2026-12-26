@@ -1,19 +1,21 @@
 # Swap
 
-Swap prepares exact-input swaps on one chain at a time. See [Bridge](bridge.md) for moving assets across chains. Mainnets start offline. Changing the chain or its online setting clears the form. All six Sepolia networks disable these actions.
+Swap prepares exact-input swaps on one chain at a time. See [Bridge](bridge.md) for moving assets across chains. Mainnets start offline. Changing the chain or its online setting clears the form. All eight Sepolia networks disable these actions.
 
 ## Networks and assets
 
 | Network | Routers | Pay and receive assets |
 | --- | --- | --- |
-| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH |
-| OP Mainnet · 10 | Uniswap V2 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT |
-| Base · 8453 | Uniswap V2 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT |
-| Arbitrum One · 42161 | Uniswap V2 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0 |
-| Unichain · 130 | Uniswap V2 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT |
-| Zora · 7777777 | Uniswap V2 | ETH, USDzC, LINK |
+| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH, cbETH, rETH |
+| OP Mainnet · 10 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT, rETH |
+| Base · 8453 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT, cbETH |
+| Arbitrum One · 42161 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0, rETH |
+| Unichain · 130 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT |
+| Zora · 7777777 | Uniswap V2, Uniswap V3 | ETH, USDzC, LINK |
+| World Chain · 480 | Uniswap V3 | WETH, USDC, WLD, WBTC, LINK |
+| Mode Mainnet · 34443 | Velodrome | ETH, USDC, MODE, USDT, WBTC, UNI, DAI |
 
-A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. ETH uses the chain's WETH address in the pool path. USDC uses the native Circle deployment on five networks. Zora uses [USDzC bridged from Ethereum](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L676-L682) instead. Always check the exact contract and chain before trading. Similarly named bridged tokens can have different addresses and risks.
+A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. **V2 trade** and **Velodrome** handle native ETH using the chain's WETH address in the pool path. **V3 trade** replaces ETH in the table with WETH, a token that requires an allowance. Six networks use [Circle's native USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses). Mode uses a bridged USDC contract. Zora uses [USDzC bridged from Ethereum](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L676-L682) instead. Always check the exact contract and chain before trading. Similarly named bridged tokens can have different addresses and risks.
 
 ## Wrap ETH or unwrap WETH
 
@@ -26,15 +28,30 @@ The [WETH9 interface](https://github.com/gnosis/canonical-weth/blob/master/contr
 
 ## Preparing a swap
 
-1. Select the chain, pay token and receive token. Enter the exact amount to spend and a recipient on that same network. Use the arrow button to reverse the pair.
-2. Choose a direct pool or a path with one intermediate token. For example, on Base you can select USDC as the input, cbBTC as the output and WETH as the intermediate. This produces the path USDC → WETH → cbBTC. The recipient receives only the final asset.
+1. Select the chain, trading protocol, pay token and receive token. Enter the exact amount to spend and a recipient on that same network. Use the arrow button to reverse the pair.
+2. Choose a direct pool or, for V2 and Velodrome, a path with one intermediate token. For example, on Base you can select USDC as the input, cbBTC as the output and WETH as the intermediate. This produces the path USDC → WETH → cbBTC. The recipient receives only the final asset.
 3. **Offline**, select the router and enter an independent quote for that exact chain, amount and path. Check the original quote time separately. **Preview swap** prepares the call locally.
-4. **Online**, enable access in the network menu before entering the trade. **Compare quotes** requests the direct path and, when selected, the additional two-hop path on each supported router. It compares up to four candidates on Ethereum and two on an L2. Each candidate uses one router throughout. A failed or invalid result is unavailable. If every read fails there is no draft.
+4. **Online**, enable access in the network menu before entering the trade. **Compare quotes** checks V2 paths on each supported router or checks V3 pool fees on the selected chain. It never combines protocols. On V2 and Velodrome the direct path is always included and a two-hop path is optional. On V3, choose a single pool fee or compare four. A failed or invalid result is unavailable. If every read fails there is no draft.
 5. Review the route, full addresses, output, minimum, deadline and calldata. Selecting another result changes the draft. Open a single call in **Builder** for review and fee settings. This handoff never signs, submits a transaction or requests a wallet.
 
 Quotes appear in descending order of final token output. Each read can see a different block. Ranking excludes gas and other network fees. A route with higher output can cost more to execute. Check the price independently. Low liquidity, manipulation, transaction ordering and stale prices can cause substantial losses. Even a reverted swap can cost gas.
 
-## Call and allowance review
+## Direct V3 swaps
+
+V3 supports ERC-20 pairs, including WETH. Wrap ETH separately before a WETH-input swap. WETH outputs stay wrapped until the recipient unwraps them. TxCanvas sends zero native ETH with every V3 swap.
+
+- Select 0.01%, 0.05%, 0.3% or 1% for a direct pool. Online comparison checks these fee tiers independently. A tier can be unavailable for a particular pair. A manual quote must correspond to the selected tier.
+- [QuoterV2](https://github.com/Uniswap/v3-periphery/blob/main/contracts/interfaces/IQuoterV2.sol) simulates a swap inside `quoteExactInputSingle`. It is a non-view method on-chain. TxCanvas uses a local read-only ABI declaration for the same selector, exclusively through `eth_call`. The read includes token addresses, input, fee and a zero price limit. The returned gas estimate describes the quote simulation and is excluded from Builder fee settings.
+- The [SwapRouter02 call](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IV3SwapRouter.sol) is `exactInputSingle((tokenIn, tokenOut, fee, recipient, amountIn, amountOutMinimum, 0))`. A [deadline-checked multicall](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IMulticallExtended.sol) contains just that one call. The minimum limits output loss. The zero price limit selects the router's default bound. Verify the [special recipient behavior](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/V3SwapRouter.sol) when reviewing external files. TxCanvas rejects addresses 1 and 2 because the router gives them special meanings.
+- Approvals target SwapRouter02. QuoterV2 receives no approval. This flow uses neither Permit2 nor Universal Router.
+
+## Mode Velodrome
+
+The [Mode deployment](https://github.com/velodrome-finance/superchain-contracts/blob/main/deployment-addresses/mode.json) uses leaf router `0x3a63171DD9BebF4D07BC782FECC7eb0b890C2A45`. Each hop is a [three-field route](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/interfaces/IRouter.sol) with input token, output token and a stable-pool flag. The same route tuples go into `getAmountsOut` and the [swap](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/Router.sol). Choose volatile or stable for the entire path. Mixed pool types and concentrated liquidity are outside this flow. The [deployment script](https://github.com/velodrome-finance/superchain-contracts/blob/main/script/createRootPools/createRootPoolsMode.s.sol) lists volatile WETH/MODE, USDC/MODE and WETH/USDC pools. Confirm current liquidity before trading.
+
+Mode [token addresses](https://docs.mode.network/user-guides/mainnet-contract-addresses/token-addresses) include WETH at `0x4200000000000000000000000000000000000006`, bridged USDC at `0xd988097fb8612cc24eeC14542bC03424c656005f` and MODE at `0xDfc7C877a950e49D2610114102175A06C2e3167a`. The [Mode token list](https://tokens.coingecko.com/mode/all.json) also identifies MODE as an 18-decimal token.
+
+## V2 calls and allowance review
 
 The [Uniswap V2 Router02 implementation](https://github.com/Uniswap/v2-periphery/blob/master/contracts/UniswapV2Router02.sol) and [SushiSwap router source](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) define these exact-input calls.
 
@@ -44,7 +61,11 @@ The [Uniswap V2 Router02 implementation](https://github.com/Uniswap/v2-periphery
 | Token → ETH | `swapExactTokensForETH(amountIn, minimumOut, path, recipient, deadline)` | Zero |
 | Token → token | `swapExactTokensForTokens(amountIn, minimumOut, path, recipient, deadline)` | Zero |
 
-The router wraps native ETH on entry or unwraps WETH on exit. Token inputs require an allowance from the eventual signer for the selected router. No approval is needed for native ETH or an intermediate token.
+Velodrome uses the same parameter order and its tuple routes in place of the V2 address array. These routers wrap native ETH on entry or unwrap WETH on exit.
+
+## Token approvals
+
+For each protocol, token inputs require an allowance from the eventual signer for the selected router. No approval is needed for native ETH or an intermediate token.
 
 **Check allowance** reads the specified owner's allowance online. The signing account can differ from that owner. **Open exact approval in builder** prepares a separate [ERC-20 approval](https://eips.ethereum.org/EIPS/eip-20#approve) for the input token, selected router and exact input in base units. Check the token, spender and signer independently. Revoke an existing allowance and verify it reached zero before replacement. Approval can persist after quote expiry or a failed swap. Recheck it and get a new quote before swapping.
 
@@ -52,7 +73,7 @@ The router wraps native ETH on entry or unwraps WETH on exit. Token inputs requi
 
 ## Quote protection
 
-- Amounts must be positive, within [V2 reserve size](https://github.com/Uniswap/v2-core/blob/master/contracts/UniswapV2Pair.sol) and exact in token units. A `getAmountsOut(uint256,address[])` reply must contain one positive amount per path address, with the original input first. The app cannot verify the fairness of a returned price.
+- TxCanvas applies a common 112-bit swap amount limit based on [V2 reserve size](https://github.com/Uniswap/v2-core/blob/master/contracts/UniswapV2Pair.sol), including for V3. Amounts must be positive and exact in token units. A `getAmountsOut(uint256,address[])` reply must contain one positive amount per path address, with the original input first. The app cannot verify the fairness of a returned price.
 - Choose 0–500 basis points. The allowed loss is `floor(quotedOutput × bps / 10000)` in base units. The minimum is the quote minus that loss. With 200 USDC quoted and 50 bps, the minimum is 199 USDC. Rounding can make protection slightly stricter.
 - The 60-second handoff window starts at local preview or online request time. Edits discard results. The router deadline is that timestamp plus 1–30 minutes. Builder and exported bytes retain the fixed deadline. Check your clock and review the deadline before signing or submitting.
 
@@ -71,6 +92,20 @@ The [market configuration](../packages/core/src/routes.ts) records all contract 
 
 The additional [SushiSwap V2 router](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) is limited to Ethereum at `0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F`. Base and Arbitrum share a Uniswap router address. Their token deployments and RPC sessions are distinct.
 
+### V3 addresses
+
+The [V3 configuration](../packages/core/src/v3.ts) uses the following mainnet deployments. World Chain uses WETH at `0x4200000000000000000000000000000000000006`. The [Uniswap token provider](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L707-L750) identifies the WLD and WBTC deployments. [Circle](https://developers.circle.com/stablecoins/usdc-contract-addresses) lists World Chain USDC at `0x79A02482A880bCe3F13E09da970dC34dB4cD24D1`.
+
+| Uniswap deployment record | QuoterV2 | SwapRouter02 |
+| --- | --- | --- |
+| [Ethereum](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments), [OP](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-optimism-deployments), [Arbitrum](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-arbitrum-deployments) | `0x61fFE014bA17989E743c5F6cB21bF9697530B21e` | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` |
+| [Base](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments) | `0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a` | `0x2626664c2603336E57B271c5C0b26F421741e481` |
+| [Unichain](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-unichain-deployments) | `0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658` | `0x73855d06de49d0fe4a9c42636ba96c62da12ff9c` |
+| [Zora](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-zora-deployments) | `0x11867e1b3348F3ce4FcC170BC5af3d23E07E64Df` | `0x7De04c96BE5159c3b5CeffC82aa176dc81281557` |
+| [World Chain](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-world-chain-deployments) | `0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c` | `0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6` |
+
+### Token references
+
 WBTC and cbBTC use 8 decimals. USDC, USDzC, EURC, USDT and USDT0 use 6. Other supported assets use 18. Review the individual token references before using a deployment.
 
 - [Chainlink LINK](https://docs.chain.link/resources/link-token-contracts), [Circle EURC](https://developers.circle.com/stablecoins/eurc-contract-addresses) and [Coinbase cbBTC](https://www.coinbase.com/blog/coinbase-wrapped-btc-cbbtc-is-now-live) document their supported deployments.
@@ -80,6 +115,6 @@ WBTC and cbBTC use 8 decimals. USDC, USDzC, EURC, USDT and USDT0 use 6. Other su
 
 ## Privacy and verification
 
-Manual previews and WETH conversions stay local. Online quotes send chain checks, router addresses, exact input amount and token paths to the selected network's RPC. The recipient stays local during comparison. An explicit allowance check also includes the input token, owner and spender. No separate pricing service receives the trade. Builder simulation, signing and submission are described in [Security design](security.md).
+Manual previews and WETH conversions stay local. Online quotes send chain checks, router or quoter addresses, exact input amount, token paths and any selected fee tier or pool type to the selected network's RPC. The recipient stays local during comparison. An explicit allowance check also includes the input token, owner and spender. No separate pricing service receives the trade. Builder simulation, signing and submission are described in [Security design](security.md).
 
 The route tests use synthetic data and mock RPC replies. They cover encoding, precision, path selection, invalid and stale results, allowance scope, chain isolation, offline preparation and Builder handoff. Live liquidity, current contract availability, fee adequacy and successful execution remain unverified.

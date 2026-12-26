@@ -6,7 +6,12 @@ import {
   buildWethCall,
   checkSwapTime,
   isSwapChain,
+  swapCandidates,
   swapMarket,
+  V3_FEES,
+  v3Deployment,
+  type V3Fee,
+  type SwapProtocol,
   type SwapSymbol,
   type DraftChainId,
   type SwapInput,
@@ -26,13 +31,7 @@ const note = "text-[13px] leading-relaxed text-muted-foreground";
 const caution = "rounded-lg bg-amber-300/10 p-4 text-[13px] leading-relaxed text-amber-200";
 const seconds = () => Math.floor(Date.now() / 1000);
 
-export function RoutesTool({
-  chainId,
-  openBuilder,
-}: {
-  chainId: DraftChainId;
-  openBuilder: OpenBuilder;
-}) {
+export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; openBuilder: OpenBuilder }) {
   const session = useNetwork();
   if (session.chainId !== chainId) return <ErrorNote>Check the selected network.</ErrorNote>;
   if (!isSwapChain(chainId)) {
@@ -42,10 +41,13 @@ export function RoutesTool({
           <h2>Swap</h2>
         </div>
         <div className="panel-body grid gap-3">
-          <p>Choose Ethereum Mainnet, OP Mainnet, Base, Arbitrum One, Unichain or Zora for swaps.</p>
+          <p>
+            Choose Ethereum Mainnet, OP Mainnet, Base, Arbitrum One, Unichain, Zora, World Chain or Mode for
+            swaps.
+          </p>
           <p className={note}>
-            Enter a manual quote offline, or enable online access to check direct and two-hop paths. Sepolia
-            pools are unsupported.
+            Enter a manual quote offline, or enable online access to compare pool quotes. Sepolia pools are
+            unsupported.
           </p>
         </div>
       </section>
@@ -55,21 +57,32 @@ export function RoutesTool({
 }
 
 const actions = [
-  { id: "swap", name: "Trade" },
+  { id: "swap", name: "V2 trade" },
+  { id: "v3", name: "V3 trade" },
   { id: "wrap", name: "Wrap ETH" },
   { id: "unwrap", name: "Unwrap WETH" },
 ] as const;
 
 function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
-  const [action, setAction] = useState<(typeof actions)[number]["id"]>("swap");
+  const { chainId } = useNetwork();
+  const { protocol } = swapMarket(chainId);
+  const available = actions.filter((item) => {
+    if (item.id === "swap") return protocol === "v2";
+    if (item.id === "v3") return !!v3Deployment(chainId);
+    return true;
+  });
+  const [action, setAction] = useState<(typeof actions)[number]["id"]>(protocol === "v3" ? "v3" : "swap");
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
       <div
         role="group"
         aria-label="Swap action"
-        className="grid w-full max-w-sm grid-cols-3 gap-1 rounded-lg border border-line bg-inset p-1"
+        className={
+          "grid w-full max-w-lg gap-1 rounded-lg border border-line bg-inset p-1 " +
+          (available.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")
+        }
       >
-        {actions.map((item) => (
+        {available.map((item) => (
           <button
             type="button"
             key={item.id}
@@ -77,12 +90,12 @@ function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
             onClick={() => setAction(item.id)}
             className="min-h-9 rounded-md text-[13px] font-medium text-muted-foreground hover:text-white aria-pressed:bg-raised aria-pressed:text-white max-sm:text-xs"
           >
-            {item.name}
+            {item.id === "swap" && chainId === 34443 ? "Velodrome" : item.name}
           </button>
         ))}
       </div>
-      {action === "swap" ? (
-        <Swap openBuilder={openBuilder} />
+      {action === "swap" || action === "v3" ? (
+        <Swap key={action} protocol={action === "v3" ? "v3" : "v2"} openBuilder={openBuilder} />
       ) : (
         <WethConversion key={action} action={action} openBuilder={openBuilder} />
       )}
@@ -90,22 +103,15 @@ function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
   );
 }
 
-function WethConversion({
-  action,
-  openBuilder,
-}: {
-  action: "wrap" | "unwrap";
-  openBuilder: OpenBuilder;
-}) {
+function WethConversion({ action, openBuilder }: { action: "wrap" | "unwrap"; openBuilder: OpenBuilder }) {
   const { chainId } = useNetwork();
-  const { name, tokens } = swapMarket(chainId);
+  const { name, weth } = swapMarket(chainId);
   const [amount, setAmount] = useState("");
   const [draft, setDraft] = useState<ReturnType<typeof buildWethCall>>();
   const [error, setError] = useState("");
   const wrap = action === "wrap";
   const pay = wrap ? "ETH" : "WETH";
   const receive = wrap ? "WETH" : "ETH";
-  const weth = tokens.find((token) => token.symbol === "ETH")!.pathToken;
 
   function preview() {
     try {
@@ -141,8 +147,8 @@ function WethConversion({
             }}
           />
           <p className={note}>
-            The WETH contract converts 1 ETH to 1 WETH and back. This local preview needs no pool,
-            price quote or approval. Keep ETH available to pay network fees.
+            The WETH contract converts 1 ETH to 1 WETH and back. This local preview needs no pool, price quote
+            or approval. Keep ETH available to pay network fees.
           </p>
           <ErrorNote>{error}</ErrorNote>
           <Button type="submit" size="lg">
@@ -152,24 +158,34 @@ function WethConversion({
       </form>
       <section className="panel" aria-label="WETH conversion" aria-live="polite">
         <div className="panel-head">
-          <h2>{pay} → {receive}</h2>
+          <h2>
+            {pay} → {receive}
+          </h2>
         </div>
         <div className="panel-body grid grid-cols-1 gap-5">
           <dl className="grid grid-cols-1 gap-3">
-            <Row label="Network">{name} · {chainId}</Row>
-            <Row label="WETH contract"><code className="text-xs">{weth}</code></Row>
+            <Row label="Network">
+              {name} · {chainId}
+            </Row>
+            <Row label="WETH contract">
+              <code className="text-xs">{weth}</code>
+            </Row>
             <Row label="Recipient">Calling account</Row>
             {draft && (
               <>
-                <Row label="Pay">{formatUnits(draft.amount, 18)} {pay}</Row>
-                <Row label="Receive">{formatUnits(draft.amount, 18)} {receive}</Row>
+                <Row label="Pay">
+                  {formatUnits(draft.amount, 18)} {pay}
+                </Row>
+                <Row label="Receive">
+                  {formatUnits(draft.amount, 18)} {receive}
+                </Row>
                 <Row label="Native value">{formatUnits(draft.tx.value, 18)} ETH</Row>
               </>
             )}
           </dl>
           <p className={caution}>
-            The contract credits the caller. A Safe or forwarder receives the assets when it calls on
-            your behalf. {!wrap && "Confirm the caller can accept ETH with limited gas."}
+            The contract credits the caller. A Safe or forwarder receives the assets when it calls on your
+            behalf. {!wrap && "Confirm the caller can accept ETH with limited gas."}
           </p>
           {draft && (
             <>
@@ -190,17 +206,22 @@ function pathSymbol(symbol: SwapSymbol) {
   return symbol === "ETH" ? "WETH" : symbol;
 }
 
-function routeLabel(router: SwapRouter, via?: SwapSymbol) {
-  return router + (via ? " · via " + pathSymbol(via) : " · direct");
+function routeLabel(router: SwapRouter, via?: SwapSymbol, fee?: V3Fee, stable?: boolean) {
+  if (fee) return router + " · " + fee / 10000 + "%";
+  const pool = router === "Velodrome" ? (stable ? " · stable" : " · volatile") : "";
+  return router + pool + (via ? " · via " + pathSymbol(via) : " · direct");
 }
 
-function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
+function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: OpenBuilder }) {
   const session = useNetwork();
   const { chainId, offline } = session;
-  const { name, tokens, routers, defaultReceive } = swapMarket(chainId);
+  const { name, tokens, routers, defaultReceive, quoter } = swapMarket(chainId, protocol);
+  const v3 = protocol === "v3";
   const [input, setInput] = useState<SwapInput>({
     chainId,
-    pay: "ETH",
+    pay: v3 ? "WETH" : "ETH",
+    protocol,
+    fee: v3 && offline ? 3000 : undefined,
     receive: defaultReceive,
     amount: "",
     recipient: "",
@@ -214,14 +235,14 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
   const active = query.result?.[selected];
   const receive = input.receive ?? defaultReceive;
   const candidates = routers.flatMap((item) =>
-    (input.via ? [undefined, input.via] : [undefined]).map((via) => ({
+    swapCandidates(input).map((trade) => ({
       router: item,
-      label: routeLabel(item.name, via),
+      label: routeLabel(item.name, trade.via, trade.fee, trade.stable),
     })),
   );
   const quoted = query.result?.map((item) => ({
     router: item.router,
-    label: routeLabel(item.router.name, item.via?.symbol),
+    label: routeLabel(item.router.name, item.via?.symbol, item.fee, item.stable),
   }));
   const via = active ? active.via?.symbol : input.via;
   const path = [input.pay, ...(via ? [via] : []), receive];
@@ -229,7 +250,16 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
   function edit(fields: Partial<SwapInput>) {
     query.reset();
     setInput((old) => ({ ...old, ...fields }));
-    if (fields.pay || fields.receive || "via" in fields || fields.amount !== undefined) setOutput("");
+    if (
+      fields.pay ||
+      fields.receive ||
+      "via" in fields ||
+      "fee" in fields ||
+      "stable" in fields ||
+      fields.amount !== undefined
+    ) {
+      setOutput("");
+    }
   }
 
   function changePair(pay: SwapSymbol, receive: SwapSymbol) {
@@ -307,24 +337,66 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
               <ArrowRightLeft /> Pay {receive}
             </Button>
           </div>
-          <label className="grid min-w-0 gap-2 font-medium">
-            Swap path
-            <select
-              className={selectStyle}
-              value={input.via ?? ""}
-              onChange={(event) => edit({ via: (event.target.value || undefined) as SwapSymbol | undefined })}
-            >
-              <option value="">Direct</option>
-              {tokens
-                .filter(({ symbol }) => symbol !== input.pay && symbol !== receive)
-                .map(({ symbol }) => (
-                  <option key={symbol} value={symbol}>
-                    {offline ? "Via " : "Direct and via "}
-                    {pathSymbol(symbol)}
-                  </option>
-                ))}
-            </select>
-          </label>
+          {v3 ? (
+            <>
+              <label className="grid min-w-0 gap-2 font-medium">
+                V3 pool fee
+                <select
+                  className={selectStyle}
+                  value={input.fee ?? ""}
+                  onChange={(event) =>
+                    edit({ fee: event.target.value ? (Number(event.target.value) as V3Fee) : undefined })
+                  }
+                >
+                  {!offline && <option value="">Compare four fee tiers</option>}
+                  {V3_FEES.map((fee) => (
+                    <option key={fee} value={fee}>
+                      {fee / 10000}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className={note}>
+                Uniswap V3 uses a direct ERC-20 pool. Choose Wrap ETH first to fund a WETH swap. WETH output
+                stays wrapped until you unwrap it separately.
+              </p>
+            </>
+          ) : (
+            <label className="grid min-w-0 gap-2 font-medium">
+              Swap path
+              <select
+                className={selectStyle}
+                value={input.via ?? ""}
+                onChange={(event) =>
+                  edit({ via: (event.target.value || undefined) as SwapSymbol | undefined })
+                }
+              >
+                <option value="">Direct</option>
+                {tokens
+                  .filter(({ symbol }) => symbol !== input.pay && symbol !== receive)
+                  .map(({ symbol }) => (
+                    <option key={symbol} value={symbol}>
+                      {offline ? "Via " : "Direct and via "}
+                      {pathSymbol(symbol)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {chainId === 34443 && (
+            <label className="grid min-w-0 gap-2 font-medium">
+              Velodrome pool type
+              <select
+                className={selectStyle}
+                value={input.stable ? "stable" : "volatile"}
+                onChange={(event) => edit({ stable: event.target.value === "stable" })}
+              >
+                <option value="volatile">Volatile</option>
+                <option value="stable">Stable</option>
+              </select>
+              <span className={note}>Applies to each hop. Check which pools exist for your pair.</span>
+            </label>
+          )}
           <Field
             label={"Recipient of " + receive}
             value={input.recipient}
@@ -403,6 +475,11 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
             <Row label="Network">
               {name} · {chainId}
             </Row>
+            {quoter && !offline && (
+              <Row label="QuoterV2">
+                <code className="text-xs">{quoter}</code>
+              </Row>
+            )}
             <Row label={active ? "Selected path" : "Token path"}>{path.map(pathSymbol).join(" → ")}</Row>
             {path.map((symbol) => (
               <Row key={symbol} label={pathSymbol(symbol)}>
@@ -410,8 +487,13 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
               </Row>
             ))}
           </dl>
+          {chainId === 34443 && path.includes("USDC") && (
+            <p className={note}>USDC on Mode is bridged from Ethereum. Verify the token contract.</p>
+          )}
           {path.includes("USDzC") && (
-            <p className={note}>USDzC on Zora is USDC bridged from Ethereum. Verify the bridge and token address.</p>
+            <p className={note}>
+              USDzC on Zora is USDC bridged from Ethereum. Verify the bridge and token address.
+            </p>
           )}
           {path.includes("USDT0") && (
             <p className={note}>USDT0 on Arbitrum uses the upgraded USD₮0 token contract.</p>
@@ -422,7 +504,7 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
           {path.includes("wstETH") && (
             <p className={note}>wstETH represents wrapped staking shares. Its rate against ETH can change.</p>
           )}
-          {(input.pay === "ETH" || receive === "ETH") && (
+          {!v3 && (input.pay === "ETH" || receive === "ETH") && (
             <p className={note}>
               The router {input.pay === "ETH" ? "wraps ETH at entry" : "unwraps WETH at exit"}.
             </p>
@@ -503,6 +585,8 @@ function SwapDraft({ quote, openBuilder }: { quote: SwapQuote; openBuilder: Open
   return (
     <>
       <dl className="grid grid-cols-1 gap-3">
+        {quote.fee !== undefined && <Row label="V3 pool fee">{quote.fee / 10000}%</Row>}
+        {quote.stable !== undefined && <Row label="Pool type">{quote.stable ? "Stable" : "Volatile"}</Row>}
         <Row label={router.name}>
           <code className="text-xs">{router.address}</code>
         </Row>
@@ -555,10 +639,19 @@ function SwapDraft({ quote, openBuilder }: { quote: SwapQuote; openBuilder: Open
               </Button>
               <ErrorNote>{lookup.error}</ErrorNote>
               {lookup.result !== undefined && (
-                <p role="status" className={lookup.result >= amountIn ? "break-words text-accent" : "break-words text-amber-200"}>
+                <p
+                  role="status"
+                  className={
+                    lookup.result >= amountIn ? "break-words text-accent" : "break-words text-amber-200"
+                  }
+                >
                   {formatUnits(lookup.result, pay.decimals)} {pay.symbol} allowed ·{" "}
-                  {lookup.result >= amountIn ? "Sufficient" : "Insufficient. Swapping from this owner may revert."}
-                  {lookup.result > 0n && lookup.result < amountIn && " Revoke the current allowance in Assets before setting a new one."}
+                  {lookup.result >= amountIn
+                    ? "Sufficient"
+                    : "Insufficient. Swapping from this owner may revert."}
+                  {lookup.result > 0n &&
+                    lookup.result < amountIn &&
+                    " Revoke the current allowance in Assets before setting a new one."}
                 </p>
               )}
             </>
@@ -571,6 +664,12 @@ function SwapDraft({ quote, openBuilder }: { quote: SwapQuote; openBuilder: Open
         </div>
       ) : (
         <p className={note}>Paying native ETH requires no approval.</p>
+      )}
+      {quote.fee !== undefined && (
+        <p className={note}>
+          SwapRouter02 runs one exactInputSingle call inside a deadline-checked multicall. The transaction
+          sends zero ETH. Verify the minimum output, recipient and fee tier.
+        </p>
       )}
       <code className="break-all text-[13px] text-accent">{quote.signature}</code>
       <CodeOutput text={quote.tx.data} label="Copy calldata" />

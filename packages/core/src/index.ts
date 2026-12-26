@@ -1,6 +1,7 @@
 export { chainRegistry, supportedChains, isSupportedChainId, isProductionChain, rpcDefaults } from "./chains";
 export { decodeCall, encodeCall, parseFunction, protocolParameters } from "./calldata";
 export * from "./assets";
+export * from "./arb-bridge";
 export * from "./messages";
 export * from "./multisig";
 export * from "./issuance";
@@ -13,6 +14,7 @@ export { inspectSignedTransaction, type SignedReview } from "./signed";
 export { importAbi, type ImportedFunction } from "./abi-import";
 export { inspectSigningFile, MAX_SIGNING_FILE_BYTES, type InspectedFile } from "./inspect";
 export {
+  amountInUnits,
   buildTransaction,
   buildTransfer,
   calldataFloor,

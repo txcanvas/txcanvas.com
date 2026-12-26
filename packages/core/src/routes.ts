@@ -2,6 +2,8 @@ import { getAddress, parseUnits, type Address } from "viem";
 import { buildAssetCall } from "./assets";
 import { encodeCall } from "./calldata";
 import { buildTransfer, parseAddress, type DraftChainId, type Transaction } from "./transaction";
+import { V3_FEES, v3Deployment, v3Query, v3Swap, type V3Fee } from "./v3";
+export { V3_FEES, v3Deployment, type V3Fee } from "./v3";
 export * from "./bridge";
 
 // Only verified deployments are accepted. See docs/routes.md for the per-chain sources.
@@ -26,9 +28,15 @@ const decimals = {
   wstETH: 18,
   USDT0: 6,
   USDzC: 6,
+  WETH: 18,
+  WLD: 18,
+  MODE: 18,
+  cbETH: 18,
+  rETH: 18,
 } as const;
 export type SwapSymbol = keyof typeof decimals;
-export type SwapRouter = (typeof SWAP_ROUTERS)[number]["name"];
+export type SwapRouter = (typeof SWAP_ROUTERS)[number]["name"] | "Velodrome" | "Uniswap V3";
+export type SwapProtocol = "v2" | "v3";
 type Token = { symbol: SwapSymbol; decimals: number; pathToken: Address };
 type Market = {
   name: string;
@@ -58,6 +66,8 @@ export const SWAP_TOKENS = {
   UNI: token("UNI", "0x1f9840a85d5af5bf1d1762f925bdaddc4201f984"),
   AAVE: token("AAVE", "0x7fc66500c84a76ad7e9c93437bfc5ac33e2ddae9"),
   wstETH: token("wstETH", "0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0"),
+  cbETH: token("cbETH", "0xbe9895146f7af43049ca1c1ae358b0541ea49704"),
+  rETH: token("rETH", "0xae78736cd615f374d3085123a210448e74fc6393"),
 } as const;
 
 const markets = {
@@ -76,6 +86,7 @@ const markets = {
       token("wstETH", "0x1f32b1c2345538c0c6f582fcb022739c4a194ebb"),
       token("DAI", "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1"),
       token("USDT", "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58"),
+      token("rETH", "0x9bcef72be871e61ed4fbbc7630889bee758eb81d"),
     ],
   },
   8453: {
@@ -92,6 +103,7 @@ const markets = {
       token("wstETH", "0xc1cba3fcea344f92d9239c08c0568f6f2f0ee452"),
       token("DAI", "0x50c5725949a6f0c72e6c4a641f24049a917db0cb"),
       token("USDT", "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2"),
+      token("cbETH", "0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22"),
     ],
   },
   42161: {
@@ -109,6 +121,7 @@ const markets = {
       token("wstETH", "0x5979d7b546e38e414f7e9822514be443a4800529"),
       token("DAI", "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1"),
       token("USDT0", "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9"),
+      token("rETH", "0xec70dcb4a1efa46b8f2d97c310c9c4790ba5ffa8"),
     ],
   },
   130: {
@@ -134,26 +147,71 @@ const markets = {
       token("LINK", "0x3662b6f73c5560229d1a98af6e59e6649d568374"),
     ],
   },
+  480: {
+    name: "World Chain",
+    routers: [],
+    tokens: [
+      opWeth,
+      token("USDC", "0x79a02482a880bce3f13e09da970dc34db4cd24d1"),
+      token("WLD", "0x2cfc85d8e48f8eab294be644d9e25c3030863003"),
+      token("WBTC", "0x03c7054bcb39f7b2e5b2c7acb37583e32d70cfa3"),
+      token("LINK", "0x915b648e994d5f31059b38223b9fbe98ae185473"),
+    ],
+  },
+  34443: {
+    name: "Mode Mainnet",
+    routers: [{ name: "Velodrome", address: getAddress("0x3a63171dd9bebf4d07bc782fecc7eb0b890c2a45") }],
+    tokens: [
+      opWeth,
+      token("USDC", "0xd988097fb8612cc24eec14542bc03424c656005f"),
+      token("MODE", "0xdfc7c877a950e49d2610114102175a06c2e3167a"),
+      token("USDT", "0xf0f161fda2712db8b566946122a5af183995e2ed"),
+      token("WBTC", "0xcdd475325d6f564d27247d1dddbb0dac6fa0a5cf"),
+      token("UNI", "0x3e7ef8f50246f725885102e8238cbba33f276747"),
+      token("DAI", "0xe7798f023fc62146e8aa1b36da45fb70855a77ea"),
+    ],
+  },
 } as const satisfies Record<number, Market>;
 
 export function isSwapChain(chainId: number): chainId is keyof typeof markets {
   return typeof chainId === "number" && Object.hasOwn(markets, chainId);
 }
 
-export function swapMarket(chainId: DraftChainId): Market & { defaultReceive: SwapSymbol } {
+type ActiveMarket = Market & {
+  defaultReceive: SwapSymbol;
+  protocol: SwapProtocol;
+  weth: Address;
+  quoter?: Address;
+};
+
+export function swapMarket(
+  chainId: DraftChainId,
+  protocol: SwapProtocol = chainId === 480 ? "v3" : "v2",
+): ActiveMarket {
   if (!isSwapChain(chainId)) throw new Error("Choose a supported mainnet for swaps.");
-  return { ...markets[chainId], defaultReceive: chainId === 7777777 ? "USDzC" : "USDC" };
+  const market = markets[chainId];
+  const weth = market.tokens.find((asset) => asset.symbol === "ETH")!.pathToken;
+  const defaultReceive = chainId === 7777777 ? "USDzC" : "USDC";
+  if (protocol === "v2" && market.routers.length) return { ...market, protocol, weth, defaultReceive };
+  const deployment = v3Deployment(chainId);
+  if (protocol !== "v3" || !deployment)
+    throw new Error("Choose a supported protocol on " + market.name + ".");
+  return {
+    name: market.name,
+    protocol,
+    weth,
+    defaultReceive,
+    quoter: deployment.quoter,
+    routers: [{ name: "Uniswap V3", address: deployment.router }],
+    tokens: market.tokens.map((asset) => (asset.symbol === "ETH" ? token("WETH", weth) : asset)),
+  };
 }
 
 // WETH9 credits the caller. Neither operation has a recipient, path, allowance or pool quote.
-export function buildWethCall(input: {
-  chainId: DraftChainId;
-  action: "wrap" | "unwrap";
-  amount: string;
-}) {
+export function buildWethCall(input: { chainId: DraftChainId; action: "wrap" | "unwrap"; amount: string }) {
   const market = swapMarket(input.chainId);
   if (input.action !== "wrap" && input.action !== "unwrap") throw new Error("Choose wrap or unwrap.");
-  const weth = market.tokens.find((asset) => asset.symbol === "ETH")!.pathToken;
+  const weth = market.weth;
   const { value: amount } = buildTransfer({ recipient: weth, amount: input.amount });
   const wrap = input.action === "wrap";
   const signature = wrap ? "deposit()" : "withdraw(uint256)";
@@ -163,6 +221,9 @@ export function buildWethCall(input: {
 
 export type SwapInput = {
   chainId: DraftChainId;
+  protocol?: SwapProtocol;
+  fee?: V3Fee;
+  stable?: boolean;
   pay: SwapSymbol;
   receive?: SwapSymbol;
   via?: SwapSymbol;
@@ -171,6 +232,15 @@ export type SwapInput = {
   slippageBps: string;
   deadlineMinutes: string;
 };
+
+// Online reads can compare V3 fees or compare a direct V2 path with one intermediate token.
+export function swapCandidates(input: SwapInput): SwapInput[] {
+  const { protocol } = swapMarket(input.chainId, input.protocol);
+  if (protocol === "v3") {
+    return input.fee === undefined ? V3_FEES.map((fee) => ({ ...input, fee })) : [input];
+  }
+  return input.via === undefined ? [input] : [{ ...input, via: undefined }, input];
+}
 
 function integer(text: string, label: string, min: number, max: number) {
   const value = text.trim();
@@ -198,30 +268,57 @@ function swapUnits(raw: string, token: Token) {
 }
 
 export function buildSwapQuery(input: SwapInput) {
-  const market = swapMarket(input.chainId);
+  const market = swapMarket(input.chainId, input.protocol);
+  const v3 = market.protocol === "v3";
+  const velo = input.chainId === 34443;
+  if (v3 && input.via !== undefined) throw new Error("Choose a direct V3 path.");
+  if (input.fee !== undefined && !v3) throw new Error("Only V3 routes accept a pool fee.");
+  if (input.stable !== undefined && (!velo || typeof input.stable !== "boolean")) {
+    throw new Error("Choose the pool type only on Mode.");
+  }
   function asset(symbol: SwapSymbol) {
     const selected = market.tokens.find((item) => item.symbol === symbol);
     if (!selected) throw new Error("Choose a supported asset on " + market.name + ".");
     return selected;
   }
   const pay = asset(input.pay);
-  const fallback = input.pay === "ETH" ? market.defaultReceive : "ETH";
+  const base = v3 ? "WETH" : "ETH";
+  const fallback = input.pay === base ? market.defaultReceive : base;
   const receive = asset(input.receive === undefined ? fallback : input.receive);
   const via = input.via === undefined ? undefined : asset(input.via);
   const path = [pay.pathToken, ...(via ? [via.pathToken] : []), receive.pathToken];
   if (new Set(path).size !== path.length) throw new Error("Each token in a swap path must be different.");
   const amountIn = swapUnits(input.amount, pay);
   const recipient = parseAddress(input.recipient);
+  const deployment = v3Deployment(input.chainId);
   if (
+    (v3 && BigInt(recipient) <= 2n) ||
+    recipient === deployment?.router ||
+    recipient === deployment?.quoter ||
     market.tokens.some((item) => item.pathToken === recipient) ||
-    market.routers.some((router) => router.address === recipient)
+    swapMarket(input.chainId).routers.some((router) => router.address === recipient)
   ) {
     throw new Error("Enter a recipient you control. Check the token and router addresses.");
   }
   const slippageBps = integer(input.slippageBps, "Slippage", 0, 500);
   const minutes = integer(input.deadlineMinutes, "Deadline", 1, 30);
-  const signature = "getAmountsOut(uint256,address[]) view returns (uint256[])";
+  const fee = v3 ? (input.fee === undefined ? 3000 : input.fee) : undefined;
+  const stable = velo ? (input.stable ?? false) : undefined;
+  // Velodrome's Mode router accepts three-field routes, unlike the OP router.
+  const route = velo ? path.slice(1).map((to, index) => [path[index], to, stable]) : path;
+  const pathType = velo ? "(address,address,bool)[]" : "address[]";
+  const signature = "getAmountsOut(uint256," + pathType + ") view returns (uint256[])";
+  const quoteCall =
+    fee === undefined
+      ? { signature, data: encodeCall(signature, JSON.stringify([String(amountIn), route])) }
+      : v3Query(path, amountIn, fee);
   return {
+    ...quoteCall,
+    quoter: market.quoter,
+    fee,
+    stable,
+    route,
+    pathType,
     pay,
     receive,
     via,
@@ -230,8 +327,6 @@ export function buildSwapQuery(input: SwapInput) {
     amountIn,
     slippageBps,
     minutes,
-    signature,
-    data: encodeCall(signature, JSON.stringify([String(amountIn), path])),
   };
 }
 
@@ -244,12 +339,13 @@ export function buildSwapQuote(
   output: bigint | string,
   startedAt: number,
 ) {
-  const router = swapMarket(input.chainId).routers.find((item) => item.name === routerName);
+  const router = swapMarket(input.chainId, input.protocol).routers.find((item) => item.name === routerName);
   if (!router) throw new Error("Choose a supported swap router.");
   if (!Number.isSafeInteger(startedAt) || startedAt <= 0 || startedAt > Number.MAX_SAFE_INTEGER - 1800) {
     throw new Error("Invalid quote timestamp.");
   }
-  const { pay, receive, via, amountIn, path, recipient, slippageBps, minutes } = buildSwapQuery(input);
+  const query = buildSwapQuery(input);
+  const { pay, receive, via, amountIn, path, recipient, slippageBps, minutes, fee, stable } = query;
   // Local quotes use decimal amounts. A provider must supply raw bigint units.
   const amountOut = typeof output === "string" ? swapUnits(output, receive) : output;
   if (!isSwapAmount(receive, amountOut)) {
@@ -259,18 +355,19 @@ export function buildSwapQuote(
   const minimumOut = amountOut - (amountOut * BigInt(slippageBps)) / 10_000n;
   const deadline = startedAt + minutes * 60;
   const native = pay.symbol === "ETH";
-  const signature = native
-    ? "swapExactETHForTokens(uint256,address[],address,uint256)"
+  const method = native
+    ? "swapExactETHForTokens"
     : receive.symbol === "ETH"
-      ? "swapExactTokensForETH(uint256,uint256,address[],address,uint256)"
-      : "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)";
-  const args = [String(minimumOut), path, recipient, deadline];
+      ? "swapExactTokensForETH"
+      : "swapExactTokensForTokens";
+  const classic = method + "(uint256," + (native ? "" : "uint256,") + query.pathType + ",address,uint256)";
+  const args = [String(minimumOut), query.route, recipient, deadline];
   if (!native) args.unshift(String(amountIn));
-  const tx: Transaction = {
-    to: router.address,
-    value: native ? amountIn : 0n,
-    data: encodeCall(signature, JSON.stringify(args)),
-  };
+  const { signature, data } =
+    fee === undefined
+      ? { signature: classic, data: encodeCall(classic, JSON.stringify(args)) }
+      : v3Swap(path, fee, recipient, amountIn, minimumOut, deadline);
+  const tx: Transaction = { to: router.address, value: native ? amountIn : 0n, data };
   const approval = native
     ? undefined
     : buildAssetCall({
@@ -281,6 +378,8 @@ export function buildSwapQuote(
       }).tx;
   return {
     chainId: input.chainId,
+    fee,
+    stable,
     router,
     pay,
     receive,

@@ -186,7 +186,9 @@ describe("Unichain and Zora quoting", () => {
     expect(quote.tx.to.toLowerCase()).toBe("0x284f11109359a7e1306c3e447ef14d38400063ff");
     expect(quote.receive.pathToken.toLowerCase()).toBe("0x8f187aa05619a017077f5308904739877ce9ea21");
     for (const chainId of [1301, 999999999] as const) {
-      await expect(compareSwapQuotes({ ...session, chainId }, { ...input, chainId })).rejects.toThrow(/session/);
+      await expect(compareSwapQuotes({ ...session, chainId }, { ...input, chainId })).rejects.toThrow(
+        /session/,
+      );
     }
     await expect(compareSwapQuotes(session, { ...input, chainId: 7777777 })).rejects.toThrow(/session/);
     expect(session.rpc.readContract).toHaveBeenCalledTimes(1);
@@ -196,5 +198,62 @@ describe("Unichain and Zora quoting", () => {
     const session = mockSession();
     session.rpc.readContract.mockResolvedValue([10000000n, 1n << 96n, 1n]);
     await expect(compareSwapQuotes(session, { ...input, via: "UNI" })).rejects.toThrow(/No valid quotes/);
+  });
+});
+
+describe("World Chain and Mode RPC reads", () => {
+  const world = { ...input, chainId: 480, receive: "WLD" } as const;
+  const good = [3000000000000000000n, 1n << 96n, 0, 94500n];
+
+  it("ranks fee tiers from QuoterV2 without exposing the recipient and approves only SwapRouter02", async () => {
+    const session = { ...mockSession(), chainId: 480 as const };
+    session.rpc.readContract
+      .mockRejectedValueOnce(new Error("Pool unavailable"))
+      .mockResolvedValueOnce(good)
+      .mockResolvedValueOnce([1n, 1n << 96n, 3, 80000n])
+      .mockResolvedValueOnce([0n, 1n << 96n, 3, 80000n])
+      .mockResolvedValueOnce(0n);
+    const quotes = await compareSwapQuotes(session, world);
+    expect(quotes.map((item) => item.fee)).toEqual([500, 3000]);
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(4);
+    for (const [to, data] of session.rpc.readContract.mock.calls) {
+      expect(to.toLowerCase()).toBe("0x10158d43e6cc414dee1bd1eb0efc6a5cbcff244c");
+      expect(data.startsWith("0xc6a5026a")).toBe(true);
+      expect(data).not.toContain(recipient.slice(2));
+    }
+    await readSwapAllowance(session, quotes[0], owner);
+    const [target, data, signature] = session.rpc.readContract.mock.calls[4];
+    expect(target.toLowerCase()).toBe("0x79a02482a880bce3f13e09da970dc34db4cd24d1");
+    expect(decodeCall(data, signature).args).toEqual([owner, quotes[0].router.address]);
+  });
+
+  it("rejects malformed responses and segregates unsupported and offline chains before network access", async () => {
+    const session = { ...mockSession(), chainId: 480 as const };
+    for (const chainId of [4801, 919] as const) {
+      await expect(compareSwapQuotes({ ...session, chainId }, { ...world, chainId })).rejects.toThrow(
+        /session/,
+      );
+    }
+    await expect(compareSwapQuotes({ ...session, offline: true }, world)).rejects.toThrow(/session/);
+    await expect(compareSwapQuotes(session, { ...world, via: "LINK" })).rejects.toThrow(/direct/);
+    expect(session.rpc.readContract).not.toHaveBeenCalled();
+    for (const result of [[1n], [1n, 0n, 3, 1n], [1n, 2n, -1, 1n], [1n, 2n, 0, 0n], ["1", 2n, 0, 1n]]) {
+      session.rpc.readContract.mockResolvedValueOnce(result);
+      await expect(compareSwapQuotes(session, { ...world, fee: 500 })).rejects.toThrow(/No valid quotes/);
+    }
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(5);
+  });
+
+  it("only sends Mode route tuples to the matching Velodrome router", async () => {
+    const session = { ...mockSession(), chainId: 34443 as const };
+    session.rpc.readContract
+      .mockResolvedValueOnce([10000000n, 100n])
+      .mockResolvedValueOnce([10000000n, 1n, 50n]);
+    const quotes = await compareSwapQuotes(session, { ...input, chainId: 34443, via: "MODE" });
+    expect(quotes.map((q) => q.amountOut)).toEqual([100n, 50n]);
+    for (const [to, , signature] of session.rpc.readContract.mock.calls) {
+      expect(to.toLowerCase()).toBe("0x3a63171dd9bebf4d07bc782fecc7eb0b890c2a45");
+      expect(signature).toBe("getAmountsOut(uint256,(address,address,bool)[]) view returns (uint256[])");
+    }
   });
 });

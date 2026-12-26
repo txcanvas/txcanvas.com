@@ -32,6 +32,8 @@ import {
 import { mainnet, sepolia } from "viem/chains";
 import { rpcQuantity, simulationPlan } from "./diagnostics";
 import { analyzeFees } from "./fees";
+export { verifyBridgePair } from "./bridge-pair";
+export { suggestArbFees } from "./arb-gas";
 export * from "./submission";
 export * from "./withdrawals";
 export * from "./routes";

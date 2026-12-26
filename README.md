@@ -2,7 +2,7 @@
 
 [TxCanvas](https://txcanvas.com/) is an EVM transaction workbench. Prepare transfers and contract calls, compare unsigned files, simulate asset changes and review transactions or messages before signing. All local tools work without a wallet.
 
-TxCanvas supports [Ethereum, OP, Base, Arbitrum, Unichain and Zora](docs/architecture.md#network-sessions-and-rpc) on mainnet and Sepolia. **Ethereum Sepolia** (chain ID `11155111`) is the default. Every mainnet starts offline. To enable online actions, reopen the selected network, check the endpoint, acknowledge the risk and choose **Go online on mainnet**. The header shows **LIVE**. Use **Return to offline mode** to disconnect the workbench from mainnet. Leaving the network or reloading ends the opt-in. Changes to the network or mode clear the active form and leave the wallet network unchanged.
+TxCanvas supports [Ethereum, OP, Base, Arbitrum, Unichain, Zora, World Chain and Mode](docs/architecture.md#network-sessions-and-rpc) on mainnet and Sepolia. **Ethereum Sepolia** (chain ID `11155111`) is the default. Every mainnet starts offline. To enable online actions, reopen the selected network, check the endpoint, acknowledge the risk and choose **Go online on mainnet**. The header shows **LIVE**. Use **Return to offline mode** to disconnect the workbench from mainnet. Leaving the network or reloading ends the opt-in. Changes to the network or mode clear the active form and leave the wallet network unchanged.
 
 ## Run locally
 
@@ -29,8 +29,8 @@ Open [localhost:3000](http://localhost:3000). The local tools work without a wal
 | Builder | Combine a destination, native value and raw calldata | Local |
 | Prepare signing file | Review a type 2 request and download unsigned JSON or HEX | Local on either chain |
 | Inspect | Review an unsigned file or compare two files across JSON and HEX | Local |
-| [Swap](docs/routes.md) | Wrap and unwrap ETH or compare direct and two-hop exact-input routes for ETH and selected tokens on six mainnets | Manual quote offline, optional RPC quotes |
-| [Bridge](docs/bridge.md) | Prepare ETH and selected token transfers, check withdrawals, build proofs and claim on Ethereum | Local drafts, optional read-only tracking on both networks |
+| [Swap](docs/routes.md) | Wrap and unwrap ETH or compare direct and two-hop exact-input routes for ETH and selected tokens on eight mainnets | Manual quote offline, optional RPC quotes |
+| [Bridge](docs/bridge.md) | Prepare ETH transfers and 55 mainnet token pairs across seven L2s, check withdrawals, build proofs and claim on Ethereum | Local drafts, optional pair checks, retryable estimates and tracking |
 | [Issue token](docs/issuance.md) | Create a fixed-supply ERC-20 deployment draft and predict its contract address | Local, optional code and nonce check |
 | [Multisig](docs/multisig.md) | Review a Safe proposal, verify owner signatures and assemble an execution draft | Local, optional RPC checks and owner signing |
 | [Governance](docs/governance.md) | Build Governor votes and proposals with one or more calls | Local |
@@ -47,7 +47,7 @@ For a transfer simulation, enter a funded Sepolia sender under **Simulation sett
 
 ### Recover a withdrawal
 
-Open **Bridge → Track & claim** on the matching Ethereum network. Supply the original L2 hash, review the two RPCs and choose **Check status**. TxCanvas can prepare [Standard Bridge proofs and claims](docs/op-claims.md) and [Arbitrum ETH claims](docs/arbitrum-claims.md). Review every L1 draft in Builder. A proof or claim never signs or submits itself.
+Open **Bridge → Track & claim** on the matching Ethereum network. Supply the original L2 hash, review the two RPCs and choose **Check status**. TxCanvas can prepare [Standard Bridge proofs and claims](docs/op-claims.md) and [Arbitrum ETH and standard token claims](docs/arbitrum-claims.md). Review every L1 draft in Builder. A proof or claim never signs or submits itself.
 
 ### Download an unsigned file
 
@@ -73,7 +73,7 @@ Use **Batch → Distribute** with one `recipient,amount` per row and a starting 
 
 ### Inspect and compare files
 
-Open **Inspect** and choose a local JSON or HEX file, or paste its contents. Use the full **Prepare signing file** export. The shorter draft from **Review transaction** lacks the nonce and fees. Inspect accepts unsigned type 2 files for all twelve supported networks with an empty access list, up to 4 MiB each. To try the comparison with sample data, choose **Use example** and then **Compare files**.
+Open **Inspect** and choose a local JSON or HEX file, or paste its contents. Use the full **Prepare signing file** export. The shorter draft from **Review transaction** lacks the nonce and fees. Inspect accepts unsigned type 2 files for all sixteen supported networks with an empty access list, up to 4 MiB each. To try the comparison with sample data, choose **Use example** and then **Compare files**.
 
 Check the file's chain ID, destination, value, calldata, nonce, gas limit and fee caps. Add a second file to compare the unsigned bytes and see which fields differ. For a quick check, compare the JSON and HEX downloads from the same preview. A chain mismatch raises a warning without switching networks. Inspection uses no wallet or RPC and adds nothing to session history.
 
@@ -83,7 +83,7 @@ In **Encoder**, **Decoder** or **Contract**, choose **Import ABI**. Open a local
 
 ### Network and privacy
 
-See [network IDs, RPCs and public build settings](docs/architecture.md#network-sessions-and-rpc). An RPC can see request metadata, addresses, calldata and submitted transactions. Every configured URL is public. Never embed keys or credentials. On OP, Base, Unichain and Zora, allow for L1 data and applicable operator fees beyond the displayed gas cost. Use fresh gas estimates on Arbitrum.
+See [network IDs, RPCs and public build settings](docs/architecture.md#network-sessions-and-rpc). An RPC can see request metadata, addresses, calldata and submitted transactions. Every configured URL is public. Never embed keys or credentials. On OP, Base, Unichain, Zora, World Chain and Mode, allow for L1 data and applicable operator fees beyond the displayed gas cost. Use fresh gas estimates on Arbitrum.
 
 Connect an injected browser wallet or download an unsigned transaction for an external signer. Check [wallet compatibility](docs/wallets.md) before relying on a specific extension or device.
 

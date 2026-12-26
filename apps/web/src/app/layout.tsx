@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://txcanvas.com"),
   title: "TxCanvas — EVM Transaction Workbench",
   description:
-    "Build transfers, swaps, bridges and contract calls on Ethereum and five L2 networks. Review and export unsigned EVM transactions.",
+    "Build transfers, swaps, bridges and contract calls on Ethereum and seven L2 networks. Review and export unsigned EVM transactions.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",

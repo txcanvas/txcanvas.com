@@ -13,6 +13,10 @@ export const networks = {
   7777777: { short: "Zora", name: "Zora", compact: "Zora" },
   1301: { short: "Unichain Sepolia", name: "Unichain Sepolia", compact: "Uni Sep." },
   999999999: { short: "Zora Sepolia", name: "Zora Sepolia", compact: "Zora Sep." },
+  480: { short: "World Chain", name: "World Chain", compact: "World" },
+  34443: { short: "Mode Mainnet", name: "Mode Mainnet", compact: "Mode" },
+  4801: { short: "World Chain Sepolia", name: "World Chain Sepolia", compact: "World Sep." },
+  919: { short: "Mode Sepolia", name: "Mode Sepolia", compact: "Mode Sep." },
 } satisfies Record<DraftChainId, { short: string; name: string; compact: string }>;
 
 export function networkSlug(chainId: DraftChainId) {
@@ -32,6 +36,10 @@ export const rpcUrls = {
   7777777: process.env.NEXT_PUBLIC_ZORA_RPC_URL || rpcDefaults[7777777],
   1301: process.env.NEXT_PUBLIC_UNICHAIN_SEPOLIA_RPC_URL || rpcDefaults[1301],
   999999999: process.env.NEXT_PUBLIC_ZORA_SEPOLIA_RPC_URL || rpcDefaults[999999999],
+  480: process.env.NEXT_PUBLIC_WORLDCHAIN_RPC_URL || rpcDefaults[480],
+  34443: process.env.NEXT_PUBLIC_MODE_RPC_URL || rpcDefaults[34443],
+  4801: process.env.NEXT_PUBLIC_WORLDCHAIN_SEPOLIA_RPC_URL || rpcDefaults[4801],
+  919: process.env.NEXT_PUBLIC_MODE_SEPOLIA_RPC_URL || rpcDefaults[919],
 } satisfies Record<DraftChainId, string>;
 
 export function shorten(value: string) {

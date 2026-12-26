@@ -1,5 +1,11 @@
 import { getAddress, maxUint256, toFunctionSelector, type Address } from "viem";
 import { mainnet, sepolia } from "viem/chains";
+import {
+  arbGateways,
+  buildArbTokenDeposit,
+  buildArbTokenWithdrawal,
+  type ArbRetryableFees,
+} from "./arb-bridge";
 import { encodeCall } from "./calldata";
 import { buildAssetCall } from "./assets";
 import { opDeployments, bridgeTokenPairs, standardDeposit } from "./bridge-deployments";
@@ -21,6 +27,8 @@ export const BRIDGE_ROUTES = {
     base: standardDeposit(8453, "Base"),
     unichain: standardDeposit(130, "Unichain"),
     zora: standardDeposit(7777777, "Zora"),
+    worldchain: standardDeposit(480, "World Chain"),
+    mode: standardDeposit(34443, "Mode Mainnet"),
     arbitrum: {
       name: "Arbitrum One",
       chainId: 42161,
@@ -33,6 +41,8 @@ export const BRIDGE_ROUTES = {
     base: standardDeposit(84532, "Base Sepolia"),
     unichain: standardDeposit(1301, "Unichain Sepolia"),
     zora: standardDeposit(999999999, "Zora Sepolia"),
+    worldchain: standardDeposit(4801, "World Chain Sepolia"),
+    mode: standardDeposit(919, "Mode Sepolia"),
     arbitrum: {
       name: "Arbitrum Sepolia",
       chainId: 421614,
@@ -48,6 +58,7 @@ type BridgeInput = {
   chainId: DraftChainId;
   amount: string;
   token?: string;
+  retryable?: ArbRetryableFees;
   recipient: string;
   minGasLimit: string;
 };
@@ -84,6 +95,7 @@ export function bridgeWithdrawalRoute(sourceId: number): Route | undefined {
 const reserved = new Set(
   [
     ...Object.values(BRIDGE_ROUTES).flatMap((routes) => Object.values(routes).map((route) => route.bridge)),
+    ...Object.values(arbGateways),
     standardBridge,
     arbSys,
     "0x4200000000000000000000000000000000000007", // L2 messengers
@@ -98,15 +110,18 @@ const reserved = new Set(
 );
 
 function buildBridgeCall(input: BridgeInput, route: Route, deposit: boolean) {
-  const selfDeposit = deposit && route.protocol === "arbitrum";
   const symbol = input.token ?? "ETH";
+  const selfDeposit = deposit && route.protocol === "arbitrum" && symbol === "ETH";
   const l2 = deposit ? route.chainId : input.chainId;
   const pair = bridgeTokenPairs(l2).find((asset) => asset.symbol === symbol);
   if (symbol !== "ETH" && !pair) throw new Error("Unsupported token for this bridge route.");
   const units = amountInUnits(input.amount, pair?.decimals ?? 18);
   if (units === 0n) throw new Error("Amount must be greater than zero.");
-  // The max uint256 approval is conventionally unlimited. Ethereum UNI has a uint96 allowance.
-  if (pair && (units === maxUint256 || (pair.l1Symbol === "UNI" && units >= (1n << 96n) - 1n))) {
+  // The max uint256 approval is conventionally unlimited. Ethereum UNI and COMP use uint96 allowances.
+  if (
+    pair &&
+    (units === maxUint256 || (["UNI", "COMP"].includes(pair.l1Symbol) && units >= (1n << 96n) - 1n))
+  ) {
     throw new Error("Choose a smaller amount to keep the bridge approval exact.");
   }
   const value = pair ? 0n : units;
@@ -122,6 +137,29 @@ function buildBridgeCall(input: BridgeInput, route: Route, deposit: boolean) {
     throw new Error("Choose a recipient you control outside the bridge and messaging contracts.");
   }
 
+  const arbToken = route.protocol === "arbitrum" && pair;
+  if (input.retryable && !(arbToken && deposit))
+    throw new Error("Only Arbitrum token deposits take retryable fees.");
+  if (arbToken && recipient) {
+    if (input.minGasLimit.trim()) throw new Error("This Arbitrum call has no minimum relay gas input.");
+    const transfer = { pair: arbToken, recipient, amount: units };
+    if (deposit && !input.retryable) throw new Error("Provide the Arbitrum retryable ticket fee limits.");
+    const inbound =
+      deposit && input.retryable ? buildArbTokenDeposit({ ...transfer, fees: input.retryable }) : undefined;
+    const tx = inbound?.tx ?? buildArbTokenWithdrawal(transfer);
+    return {
+      route: { ...route, bridge: tx.to },
+      recipient,
+      minGasLimit: undefined,
+      pair: arbToken,
+      units,
+      approval: inbound?.approval,
+      tx,
+      signature: deposit
+        ? "outboundTransfer(address,address,uint256,uint256,uint256,bytes)"
+        : "outboundTransfer(address,address,uint256,bytes)",
+    };
+  }
   let minGasLimit: number | undefined;
   let signature: string;
   const args: (string | number)[] = recipient ? [recipient] : [];
@@ -171,8 +209,7 @@ function buildBridgeCall(input: BridgeInput, route: Route, deposit: boolean) {
 export function buildBridgeDeposit(input: BridgeInput & { destination: BridgeDestination }) {
   if (!isBridgeDepositSource(input.chainId)) throw new Error("Unknown deposit source chain.");
   const routes = BRIDGE_ROUTES[input.chainId];
-  if (!Object.hasOwn(routes, input.destination))
-    throw new Error("Choose OP, Base or Arbitrum as the destination.");
+  if (!Object.hasOwn(routes, input.destination)) throw new Error("Choose a supported bridge destination.");
   return buildBridgeCall(input, routes[input.destination], true);
 }
 

@@ -47,6 +47,13 @@ async function setup(page: Page, baseURL: string) {
       const input = BigInt("0x" + data.slice(10, 74));
       const output = input === 10000000n ? 5_000_000_000_000_000n : 200000000n;
       result = "0x" + word(32n) + word(2n) + word(input) + word(to === uni ? output : output + output / 20n);
+    } else if (
+      method === "eth_call" &&
+      to === "0x10158d43e6cc414dee1bd1eb0efc6a5cbcff244c" &&
+      data.startsWith("0xc6a5026a")
+    ) {
+      const fee = BigInt("0x" + data.slice(202, 266));
+      result = "0x" + word(fee === 500n ? 2000000n : 1000000n) + word(1n << 96n) + word(1n) + word(80000n);
     } else if (method === "eth_call" && to === baseRouter && data.startsWith("0xd06ca61f")) {
       const via = data.slice(138, 202) === word(3n);
       const expected = address(baseUsdc) + (via ? address(opWeth) : "") + address(cbBTC);
@@ -339,7 +346,9 @@ test("Unichain prepares UNI swaps offline and Zora names its bridged USDzC expli
   await page.getByLabel("External quote (USDzC)").fill("1");
   await button(page, "Preview swap").click();
   await button(page, "Open swap in builder").click();
-  await expect(page.getByLabel("Destination address")).toHaveValue(/0xa00f34a632630efd15223b1968358ba4845beec7/i);
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0xa00f34a632630efd15223b1968358ba4845beec7/i,
+  );
   const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
   expect(data.endsWith(address(opWeth) + address("0xcccccccc7021b32ebb4e8c08314bd62f7c653ec4"))).toBe(true);
   expect(requests).toEqual([]);
@@ -375,5 +384,86 @@ test("WETH conversion on Zora is local, pays the caller and clears drafts betwee
   await changeChain(page, "Zora Sepolia", "Unichain Sepolia");
   await button(page, "Swap").click();
   await expect(button(page, "Unwrap WETH")).toBeHidden();
+  expect(requests).toEqual([]);
+});
+
+test("World Chain compares V3 pools by eth_call and carries a single deadline-protected call to Builder", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests, responses } = await setup(page, baseURL!);
+  responses.chainId = "0x1e0";
+  await changeChain(page, "Sepolia", "World Chain");
+  await button(page, "Swap").click();
+  await expect(button(page, "V2 trade")).toBeHidden();
+  await expect(button(page, "Compare quotes")).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Pay token" })).toHaveValue("WETH");
+  await page.getByRole("banner").getByRole("button", { name: "World Chain", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Network" });
+  await dialog.getByRole("checkbox", { name: /Enable online tools/ }).check();
+  await dialog.getByRole("button", { name: "Go online on mainnet" }).click();
+  await button(page, "Swap").click();
+  await page.getByLabel("Pay WETH").fill("0.1");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  expect(requests).toEqual([]);
+  await button(page, "Compare quotes").click();
+  await expect(page.getByText("1.99 USDC", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Uniswap V3 · 0.05%/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(button(page, "Open exact approval in builder")).toBeVisible();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x091ad9e2e6e5ed44c1c66db50e49a601f9f36cf6/i,
+  );
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  expect(data.startsWith("0x5ae401dc")).toBe(true);
+  expect(data).toContain(
+    "04e45aaf" + address(opWeth) + address("0x79a02482a880bce3f13e09da970dc34db4cd24d1"),
+  );
+  expect(data).toContain(word(500n) + address(recipient) + word(100000000000000000n) + word(1990000n));
+  expect(requests.filter(({ method }) => method === "eth_chainId")).toHaveLength(4);
+  expect(requests.filter(({ method }) => method === "eth_call")).toHaveLength(4);
+  expect(requests).toHaveLength(8);
+  expect(JSON.stringify(requests)).not.toContain(recipient.slice(2));
+});
+
+test("switching V2/V3 invalidates the manual quote and Mode preserves its tuple route offline", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Base");
+  await button(page, "Swap").click();
+  await button(page, "V3 trade").click();
+  await page.getByRole("combobox", { name: "V3 pool fee" }).selectOption("500");
+  await page.getByLabel("Pay WETH").fill("0.1");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("External quote (USDC)").fill("1");
+  await button(page, "Preview swap").click();
+  await expect(button(page, "Open swap in builder")).toBeVisible();
+  await button(page, "V2 trade").click();
+  await expect(page.getByLabel("Pay ETH")).toHaveValue("");
+  await expect(button(page, "Open swap in builder")).toBeHidden();
+  await changeChain(page, "Base", "Mode Mainnet");
+  await button(page, "Swap").click();
+  await expect(button(page, "V3 trade")).toBeHidden();
+  await page.getByRole("combobox", { name: "Swap path" }).selectOption("MODE");
+  await page.getByLabel("Pay ETH").fill("0.1");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("External quote (USDC)").fill("1");
+  await button(page, "Preview swap").click();
+  await expect(page.getByText("WETH → MODE → USDC", { exact: true })).toBeVisible();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x3a63171dd9bebf4d07bc782fecc7eb0b890c2a45/i,
+  );
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0.1");
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  const mode = address("0xdfc7c877a950e49d2610114102175a06c2e3167a");
+  const stable = address("0xd988097fb8612cc24eec14542bc03424c656005f");
+  expect(data.endsWith(word(2n) + address(opWeth) + mode + word(0n) + mode + stable + word(0n))).toBe(true);
   expect(requests).toEqual([]);
 });

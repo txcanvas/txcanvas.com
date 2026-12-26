@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { formatUnits } from "viem";
+import { formatEther, formatUnits } from "viem";
 import {
   BRIDGE_ROUTES,
+  amountInUnits,
+  arbGateways,
+  type ArbRetryableFees,
   bridgeWithdrawalRoute,
   bridgeTokenPairs,
   type DraftChainId,
@@ -14,11 +17,13 @@ import {
 } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
 import { WithdrawalTracker } from "./withdrawal-tracker";
-import { message } from "@/lib/ethereum";
+import { suggestArbFees, verifyBridgePair } from "@txcanvas/sdk";
+import { message, rpcUrls } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
-import { CodeOutput, ErrorNote, Field, Row } from "./common";
+import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
 
 const empty = { token: "ETH", recipient: "", amount: "", minGasLimit: "200000" };
+const emptyFees: ArbRetryableFees = { gasLimit: "", maxFeeGwei: "", maxSubmissionCostWei: "" };
 const note = "text-[13px] leading-relaxed text-muted-foreground";
 
 type OpenBuilder = (draft: Transaction) => void;
@@ -74,7 +79,21 @@ export function Bridge({
 }
 
 function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
-  const { chainId, name } = useNetwork();
+  const { chainId, name, offline, signal } = useNetwork();
+  const [fees, setFees] = useState(emptyFees);
+  const [sender, setSender] = useState("");
+  const [consent, setConsent] = useState(false);
+  const verification = useRequest<boolean>();
+  const estimate = useRequest<ArbRetryableFees>();
+  const checkController = useRef<AbortController | null>(null);
+  const feeController = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      checkController.current?.abort();
+      feeController.current?.abort();
+    },
+    [],
+  );
   const [destination, setDestination] = useState<BridgeDestination>("optimism");
   const [input, setInput] = useState(empty);
   const [draft, setDraft] = useState<ReturnType<typeof buildBridgeDeposit>>();
@@ -88,22 +107,100 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
   const action = routes ? "Deposit" : "Withdrawal";
   const level = routes ? "L2" : "L1";
   const standard = route.protocol === "standard";
-  const selfDeposit = !standard && Boolean(routes);
-  const pairs = bridgeTokenPairs(routes ? route.chainId : chainId);
+  const l2 = routes ? route.chainId : chainId;
+  const pairs = bridgeTokenPairs(l2);
   const token = pairs.find((pair) => pair.symbol === input.token);
   const localSymbol = routes && token ? token.l1Symbol : input.token;
-  const contract = standard ? "Standard Bridge" : selfDeposit ? "Arbitrum Inbox" : "ArbSys";
+  const selfDeposit = !standard && !!routes && !token;
+  const arbToken = !standard && !!token;
+  const retryable = arbToken && !!routes;
+  const target = arbToken ? (routes ? arbGateways.l1Router : arbGateways.l2Router) : route.bridge;
+  const contract = arbToken
+    ? "Arbitrum Gateway Router"
+    : standard
+      ? "Standard Bridge"
+      : selfDeposit
+        ? "Arbitrum Inbox"
+        : "ArbSys";
 
-  function edit(fields: Partial<typeof empty>) {
-    setInput((prev) => ({ ...prev, ...fields }));
+  const blocked = !!(verification.pending || verification.error || estimate.pending || estimate.error);
+
+  function clearPreview() {
     setDraft(undefined);
     setDirect(false);
     setError("");
   }
 
+  function resetFees() {
+    feeController.current?.abort();
+    estimate.reset();
+    setFees(emptyFees);
+    clearPreview();
+  }
+  function edit(fields: Partial<typeof empty>) {
+    setInput((prev) => ({ ...prev, ...fields }));
+    resetFees();
+    if (fields.token !== undefined) {
+      checkController.current?.abort();
+      verification.reset();
+      setConsent(false);
+      setSender("");
+    }
+  }
+  function editFees(field: keyof ArbRetryableFees, value: string) {
+    feeController.current?.abort();
+    estimate.reset();
+    setFees({ ...fees, [field]: value });
+    clearPreview();
+  }
+  function checkPair() {
+    if (!token || !consent || offline) return;
+    clearPreview();
+    const controller = new AbortController();
+    checkController.current = controller;
+    void verification.run(async () => {
+      await verifyBridgePair({
+        l2,
+        symbol: token.symbol,
+        l1Url: rpcUrls[1],
+        l2Url: rpcUrls[l2],
+        offline,
+        confirmed: consent,
+        signal: AbortSignal.any([signal, controller.signal]),
+      });
+      return true;
+    });
+  }
+  async function estimateTicket() {
+    if (!token || !retryable || !consent || offline) return;
+    resetFees();
+    const controller = new AbortController();
+    feeController.current = controller;
+    const result = await estimate.run(() =>
+      suggestArbFees({
+        pair: token,
+        sender,
+        recipient: input.recipient,
+        amount: amountInUnits(input.amount, token.decimals),
+        l1Url: rpcUrls[1],
+        l2Url: rpcUrls[l2],
+        offline,
+        confirmed: consent,
+        signal: AbortSignal.any([signal, controller.signal]),
+      }),
+    );
+    if (result && !controller.signal.aborted && !signal.aborted) setFees(result);
+  }
+
   function preview() {
+    if (blocked) return;
     try {
-      const fields = { chainId, ...input, minGasLimit: standard ? input.minGasLimit : "" };
+      const fields = {
+        chainId,
+        ...input,
+        retryable: retryable ? fees : undefined,
+        minGasLimit: standard ? input.minGasLimit : "",
+      };
       setDraft(routes ? buildBridgeDeposit({ ...fields, destination }) : buildBridgeWithdrawal(fields));
     } catch (cause) {
       setError(message(cause));
@@ -197,6 +294,104 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
             onChange={(amount) => edit({ amount })}
             placeholder="0.0"
           />
+          {token && !offline && (
+            <div className="grid min-w-0 gap-3 rounded-lg border border-line bg-inset p-4 text-[13px]">
+              <h3 className="font-medium">Optional network checks</h3>
+              <div className="grid min-w-0 gap-1 break-all text-xs text-muted-foreground">
+                <code>{rpcUrls[1]}</code>
+                <code>{rpcUrls[l2]}</code>
+              </div>
+              <label className="flex items-start gap-2 leading-relaxed">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={consent}
+                  onChange={(e) => {
+                    setConsent(e.target.checked);
+                    if (!e.target.checked) {
+                      checkController.current?.abort();
+                      if (verification.pending) verification.reset();
+                      if (estimate.pending || estimate.result) resetFees();
+                    }
+                  }}
+                />
+                <span>
+                  Allow read-only checks on both networks for this pair.{" "}
+                  {retryable && "Fee estimates also share the sender, recipient and amount."}
+                </span>
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!consent || verification.pending || estimate.pending}
+                onClick={checkPair}
+              >
+                {verification.pending ? "Checking pair…" : "Verify token pair"}
+              </Button>
+              {verification.result && (
+                <p role="status" className="text-accent">
+                  Token mapping and decimals matched at last check.
+                </p>
+              )}
+              <ErrorNote>{verification.error}</ErrorNote>
+              {retryable && (
+                <>
+                  <Field
+                    label="L1 sender for estimate"
+                    value={sender}
+                    onChange={(value) => {
+                      setSender(value);
+                      resetFees();
+                    }}
+                    placeholder="0x…"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!consent || estimate.pending || verification.pending || !!verification.error}
+                    onClick={estimateTicket}
+                  >
+                    {estimate.pending ? "Estimating…" : "Estimate retryable fees"}
+                  </Button>
+                  <ErrorNote>{estimate.error}</ErrorNote>
+                </>
+              )}
+            </div>
+          )}
+          {retryable && (
+            <fieldset className="grid min-w-0 gap-4 rounded-lg border border-line p-4">
+              <legend className="px-1 font-medium">Retryable ticket</legend>
+              <p className={note}>
+                Fund L2 execution in ETH. Set L1 gas separately in Builder.{" "}
+                {offline
+                  ? "Enter current limits manually or enable online mode for an estimate."
+                  : "Review each limit before using it."}
+              </p>
+              {estimate.result && (
+                <p className="text-accent text-sm" role="status">
+                  Estimate applied. Refresh before signing with the same sender.
+                </p>
+              )}
+              <Field
+                label="L2 gas limit"
+                numeric
+                value={fees.gasLimit}
+                onChange={(v) => editFees("gasLimit", v)}
+              />
+              <Field
+                label="Max L2 fee per gas (Gwei)"
+                numeric
+                value={fees.maxFeeGwei}
+                onChange={(v) => editFees("maxFeeGwei", v)}
+              />
+              <Field
+                label="Max submission cost (wei)"
+                numeric
+                value={fees.maxSubmissionCostWei}
+                onChange={(v) => editFees("maxSubmissionCostWei", v)}
+              />
+            </fieldset>
+          )}
           {standard && (
             <>
               <Field
@@ -217,7 +412,7 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
               : "The selected L2 determines the Ethereum destination. Set the source in the network menu."}
           </p>
           <ErrorNote>{error}</ErrorNote>
-          <Button type="submit" size="lg">
+          <Button type="submit" size="lg" disabled={blocked}>
             Preview {action.toLowerCase()} <ArrowRight />
           </Button>
         </div>
@@ -235,9 +430,21 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
               {route.name} · {route.chainId}
             </Row>
             <Row
-              label={standard ? (routes ? "L1 bridge" : "L2 bridge") : selfDeposit ? "L1 Inbox" : "L2 ArbSys"}
+              label={
+                arbToken
+                  ? routes
+                    ? "L1 router"
+                    : "L2 router"
+                  : standard
+                    ? routes
+                      ? "L1 bridge"
+                      : "L2 bridge"
+                    : selfDeposit
+                      ? "L1 Inbox"
+                      : "L2 ArbSys"
+              }
             >
-              <code className="text-xs">{route.bridge}</code>
+              <code className="text-xs">{target}</code>
             </Row>
             {token && (
               <>
@@ -248,6 +455,20 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
                   <code className="text-xs">{token.l2}</code>
                 </Row>
                 <Row label="Token decimals">{token.decimals}</Row>
+                {routes && (
+                  <Row label="Approval spender">
+                    <code className="text-xs">{arbToken ? arbGateways.l1 : target}</code>
+                  </Row>
+                )}
+                <Row label="Pair check">
+                  {verification.result
+                    ? "Matched at last check"
+                    : verification.error
+                      ? "Failed"
+                      : verification.pending
+                        ? "Checking…"
+                        : "Unverified on-chain"}
+                </Row>
               </>
             )}
             {draft && (
@@ -262,6 +483,7 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
                 <Row label={action}>
                   {formatUnits(draft.units, draft.pair?.decimals ?? 18)} {localSymbol}
                 </Row>
+                {retryable && <Row label="Retryable fee cap">{formatEther(draft.tx.value)} ETH</Row>}
                 {standard && (
                   <>
                     <Row label={"Minimum " + level + " gas"}>{draft.minGasLimit}</Row>
@@ -284,10 +506,17 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
                 different owner or reject delivery.
               </p>
             )}
+            {retryable && (
+              <p>
+                Use a direct sender and recipient without contract code. Excess gas refunds go to the L2
+                recipient. This ticket has zero L2 call value. Contracts may receive refunds at an aliased
+                address. Low limits may require manual redemption.
+              </p>
+            )}
             {token && token.symbol !== token.l1Symbol && (
               <p>
-                This route uses legacy bridged {token.symbol} on L2. Native USDC on L2 has a different
-                contract.
+                This route uses legacy bridged {token.symbol} on L2. Do not substitute native USDC or a
+                different token contract.
               </p>
             )}
             {routes ? (
@@ -317,8 +546,8 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
                 <div className="grid gap-3 rounded-xl border border-line p-4">
                   <p className={note}>
                     Check the L1 allowance in Assets. If needed, approve {String(draft.units)} base units for
-                    this bridge in a separate transaction. Revoke any old allowance before replacing it.
-                    Return here after confirmation to prepare the deposit.
+                    {arbToken ? "the L1 token gateway" : "this bridge"} in a separate transaction. Revoke any
+                    old allowance before replacing it. Return here after confirmation to prepare the deposit.
                   </p>
                   <Button type="button" variant="outline" onClick={() => openBuilder(draft.approval!)}>
                     Open exact approval in builder

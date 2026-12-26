@@ -147,7 +147,7 @@ const feeReplies: Record<string, unknown> = {
 };
 
 describe("read client and fee suggestions", () => {
-  it.each([1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614, 130, 1301, 7777777, 999999999] as const)(
+  it.each([1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919] as const)(
     "uses the selected chain's endpoint, call fields and diagnostic contract on chain %i",
     async (chainId) => {
       const chain = chainRegistry[chainId];

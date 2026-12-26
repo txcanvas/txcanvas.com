@@ -125,6 +125,8 @@ const families = [
   { mainnet: 42161, testnet: 421614, color: "bg-sky-300" },
   { mainnet: 130, testnet: 1301, color: "bg-pink-400" },
   { mainnet: 7777777, testnet: 999999999, color: "bg-violet-400" },
+  { mainnet: 480, testnet: 4801, color: "bg-slate-200" },
+  { mainnet: 34443, testnet: 919, color: "bg-lime-300" },
 ] as const;
 
 function Network({ chainId, switchNetwork }: ChainPicker) {
@@ -166,7 +168,7 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
       >
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           {(["mainnet", "testnet"] as const).map((kind) => (
-            <div key={kind} className="grid min-w-0 gap-2">
+            <div key={kind} className="grid min-w-0 gap-1.5">
               <span
                 className={
                   kind === "mainnet"
@@ -188,7 +190,7 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
                       toggle(false);
                       if (id !== chainId) switchNetwork(id);
                     }}
-                    className="flex items-center gap-2 rounded-xl border border-line bg-inset p-3 text-left hover:border-accent aria-pressed:border-primary aria-pressed:bg-primary/10 max-sm:p-2"
+                    className="flex items-center gap-2 rounded-xl border border-line bg-inset px-3 py-1.5 text-left hover:border-accent aria-pressed:border-primary aria-pressed:bg-primary/10 max-sm:px-2"
                   >
                     <span
                       aria-hidden="true"
@@ -196,7 +198,7 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
                     />
                     <span className="flex-1">
                       <span className="block font-medium max-sm:text-xs">{networks[id].name}</span>
-                      <span className="mt-1 block text-xs text-muted-foreground">{id}</span>
+                      <span className="block text-[11px] leading-4 text-muted-foreground">{id}</span>
                     </span>
                     {id === chainId && <Check className="size-4 shrink-0 text-accent" />}
                   </button>
@@ -330,7 +332,7 @@ function Guide() {
           <p>
             <strong>Swap</strong> compares direct and two-hop routes on supported mainnets. Check the path,
             spender, minimum output and expiry. <strong>Bridge</strong> prepares ETH and supported token
-            transfers between Ethereum and five L2 networks. For a withdrawal, open Track &amp; claim on
+            transfers between Ethereum and seven L2 networks. For a withdrawal, open Track &amp; claim on
             Ethereum and check the original L2 hash. Review each proof or claim in Builder.
           </p>
           <p>

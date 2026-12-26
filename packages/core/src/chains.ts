@@ -11,6 +11,10 @@ import {
   unichainSepolia,
   zora,
   zoraSepolia,
+  worldchain,
+  worldchainSepolia,
+  mode,
+  modeTestnet,
 } from "viem/chains";
 
 export const chainRegistry = {
@@ -26,6 +30,10 @@ export const chainRegistry = {
   [zora.id]: zora,
   [unichainSepolia.id]: unichainSepolia,
   [zoraSepolia.id]: zoraSepolia,
+  [worldchain.id]: worldchain,
+  [mode.id]: mode,
+  [worldchainSepolia.id]: worldchainSepolia,
+  [modeTestnet.id]: modeTestnet,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -39,11 +47,15 @@ export const supportedChains = [
   arbitrum,
   unichain,
   zora,
+  worldchain,
+  mode,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
   unichainSepolia,
   zoraSepolia,
+  worldchainSepolia,
+  modeTestnet,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -68,4 +80,8 @@ export const rpcDefaults = {
   [zora.id]: "https://rpc.zora.energy",
   [unichainSepolia.id]: "https://sepolia.unichain.org",
   [zoraSepolia.id]: "https://sepolia.rpc.zora.energy",
+  [worldchain.id]: "https://worldchain-mainnet.g.alchemy.com/public",
+  [mode.id]: "https://mainnet.mode.network",
+  [worldchainSepolia.id]: "https://worldchain-sepolia.g.alchemy.com/public",
+  [modeTestnet.id]: "https://sepolia.mode.network",
 } satisfies Record<DraftChainId, string>;
