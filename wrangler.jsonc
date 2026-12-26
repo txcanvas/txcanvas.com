@@ -1,12 +1,29 @@
 {
   "name": "txcanvas",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": false,
+  "main": "apps/watcher/out/worker.mjs",
+  "no_bundle": true,
+  "durable_objects": {
+    "bindings": [
+      { "name": "WATCHES", "class_name": "BridgeWatcher" }
+    ]
+  },
+  "migrations": [
+    { "tag": "bridge-watch-v1", "new_sqlite_classes": ["BridgeWatcher"] }
+  ],
+  "ratelimits": [
+    { "name": "REQUESTS", "namespace_id": "317401", "simple": { "limit": 120, "period": 60 } },
+    { "name": "STARTS", "namespace_id": "317402", "simple": { "limit": 10, "period": 60 } }
+  ],
   "preview_urls": false,
   "routes": [
     { "pattern": "txcanvas.com", "custom_domain": true }
   ],
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/bridge-watch"],
     "directory": "./apps/web/out",
     "not_found_handling": "404-page"
   }

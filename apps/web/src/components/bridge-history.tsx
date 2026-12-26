@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ArrowRight, History, Radio, ArrowUpRight } from "lucide-react";
+import { ArrowRight, BellRing, History, Radio, ArrowUpRight } from "lucide-react";
 import { formatUnits } from "viem";
 import {
   chainRegistry,
   historyRoutes,
   historyLimit,
+  rpcDefaults,
   isBridgeDepositSource,
   transferKey,
   type BridgeKind,
@@ -26,7 +27,7 @@ const kinds = {
   arbitrum: "Arbitrum Bridge",
   ETH: "ETH · Stargate",
   USDC: "USDC · Circle",
-  USDT0: "USDT0 · LayerZero",
+  USDT0: "USDT0 · USDT on Ethereum · LayerZero",
 } satisfies Record<BridgeKind, string>;
 const statusText = {
   pending: "Awaiting receipt",
@@ -184,6 +185,103 @@ function Hash({ id, hash }: { id: DraftChainId; hash: string }) {
   );
 }
 
+const descriptions = {
+  watching: "Watching for delivery",
+  delivered: "Payment reported · recheck receipt",
+  failed: "Tracking stopped · review execution",
+  unavailable: "Tracking unavailable · check manually",
+};
+
+function PushStatus() {
+  const history = useBridgeHistory();
+  const { rows, busy, warning, enrolled, refresh, stop } = history.push;
+  const [error, setError] = useState("");
+  if (!enrolled && !rows.length && !warning && !busy) return null;
+  return (
+    <section
+      aria-label="Background watches"
+      className="grid min-w-0 gap-3 rounded-xl border border-line bg-inset p-3"
+    >
+      <h3 className="flex items-center gap-2 font-medium">
+        <BellRing size={16} /> Background watches
+      </h3>
+      <ErrorNote>{warning || error}</ErrorNote>
+      {rows.length > 0 && (
+        <div className="grid max-h-80 min-w-0 gap-3 overflow-y-auto">
+          {rows.map(({ transfer, state, expires, checked, scan, push }) => {
+            const key = transferKey(transfer);
+            const delivered = state === "delivered";
+            return (
+              <div key={key} className="grid min-w-0 gap-1 border-t border-line pt-2">
+                <p className="text-sm">
+                  {networks[transfer.source].short} → {networks[transfer.destination].short} ·{" "}
+                  {shorten(transfer.hash)}
+                </p>
+                <p className={delivered ? "text-sm text-emerald-300" : "text-sm text-accent"}>
+                  {descriptions[state]}
+                </p>
+                <p className={note}>
+                  {checked && <>Checked {new Date(checked).toLocaleString("en-GB")} · </>}
+                  Expires {new Date(expires).toLocaleString("en-GB")}
+                  {scan && " · LayerZero Scan"}
+                </p>
+                {push && (
+                  <p className={note}>
+                    {push === "accepted"
+                      ? "Push service accepted the alert."
+                      : push === "pending"
+                        ? "Sending push alert…"
+                        : "Push delivery unavailable."}
+                  </p>
+                )}
+                {delivered && <code className="break-all text-xs">{transfer.destinationHash}</code>}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      try {
+                        history.save(transfer, delivered);
+                        setError("");
+                        revealDetails();
+                      } catch (err) {
+                        setError(message(err));
+                      }
+                    }}
+                  >
+                    {delivered ? "Use receipt hint" : "Review transfer"}
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => void stop(key)}>
+                    {state === "watching" ? "Stop push" : "Remove result"}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className={note} role="status">
+        {busy
+          ? "Updating push settings…"
+          : rows.length
+            ? "These server checks are independent of this tab. Confirm delivery locally with Check now. A receipt hint replaces the linked hash and stops any local check."
+            : "No watches confirmed. Refresh to check the server."}
+      </p>
+      {enrolled && (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>
+            Refresh push status
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void stop()}>
+            Stop all push
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 type Props = { switchNetwork: (id: DraftChainId) => void; review: (transfer: BridgeTransfer) => void };
 function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
   const { chainId, offline } = useNetwork();
@@ -197,6 +295,9 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
   const [consent, setConsent] = useState(false);
   const [scan, setScan] = useState(false);
   const [background, setBackground] = useState(false);
+  const [server, setServer] = useState(false);
+  const watched = history.push.rows.some((w) => transferKey(w.transfer) === key);
+  const atCapacity = history.push.rows.filter((w) => w.state === "watching").length >= 3;
   const [error, setError] = useState("");
   const changed = target.trim() !== (transfer.destinationHash ?? "");
   const limit = history.entries.filter((e) => e.activity).length >= maxTrackers;
@@ -205,6 +306,7 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
     if (changed) return;
     history.check(transfer, consent, auto, scan, background);
     setBackground(false);
+    setServer(false);
     setConsent(false);
     setScan(false);
   }
@@ -212,7 +314,7 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
     <div className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold tracking-tight">{kinds[kind]}</h2>
-        <Button variant="outline" size="sm" onClick={() => history.remove(key)}>
+        <Button variant="outline" size="sm" disabled={history.push.busy} onClick={() => history.remove(key)}>
           Remove transfer
         </Button>
       </div>
@@ -259,7 +361,7 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
           {destinationHash ? <Hash id={destination} hash={destinationHash} /> : "No receipt linked"}
         </dd>
       </dl>
-      {!activity && (
+      {!activity && !watched && !history.push.busy && (
         <details className="grid min-w-0 gap-3">
           <summary>
             {transfer.destinationHash ? "Change linked receipt" : "Link a destination receipt"}
@@ -315,7 +417,7 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
       ) : chainId !== destination ? (
         <div className="grid gap-2">
           <p className={note}>
-            Switch to the destination to check this transfer. Changing networks stops all tracking and clears
+            Switch to the destination to check this transfer. Changing networks stops tab checks and clears
             transaction forms.
           </p>
           <Button onClick={() => switchNetwork(destination)}>Switch to {networks[destination].short}</Button>
@@ -373,13 +475,63 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={!consent || changed || limit} onClick={() => start(false)}>
+            <Button
+              variant="outline"
+              disabled={!consent || changed || limit || history.push.busy}
+              onClick={() => start(false)}
+            >
               Check now
             </Button>
-            <Button disabled={!consent || changed || limit} onClick={() => start(true)}>
+            <Button disabled={!consent || changed || limit || history.push.busy} onClick={() => start(true)}>
               Start auto-tracking
             </Button>
           </div>
+          {!watched && report?.status !== "delivered" && (
+            <section className="grid min-w-0 gap-3 rounded-xl border border-line bg-inset p-3">
+              <h3 className="flex items-center gap-2 font-medium">
+                <BellRing size={16} /> Push after closing
+              </h3>
+              <p className={note}>
+                TxCanvas can check this transfer for up to 14 days, even after closing the page or switching
+                networks. A verified payment triggers a private notification. Browser settings may delay or
+                block delivery.
+              </p>
+              {rpcUrls[source] !== rpcDefaults[source] || rpcUrls[destination] !== rpcDefaults[destination] ? (
+                <p className={note}>Background push requires the default RPCs for both networks.</p>
+              ) : !history.remember ? (
+                <p className={note}>Enable Remember on this device first.</p>
+              ) : atCapacity ? (
+                <p className={note}>Stop one of your three background watches to add another.</p>
+              ) : (
+                <>
+                  <label className={"flex items-start gap-2 " + note}>
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      disabled={history.push.busy}
+                      checked={server}
+                      onChange={(e) => setServer(e.target.checked)}
+                    />
+                    Allow TxCanvas to store this route, hashes and push endpoint and run the receipt checks
+                    above. Save a control token in this browser. Stop push before clearing site data.
+                  </label>
+                  <Button
+                    variant="outline"
+                    disabled={history.push.busy || changed || !server || !consent}
+                    onClick={() => {
+                      void history.startPush(transfer, scan, consent && server);
+                      setServer(false);
+                      setScan(false);
+                      setConsent(false);
+                    }}
+                  >
+                    Start background push
+                  </Button>
+                </>
+              )}
+              <ErrorNote>{history.push.warning}</ErrorNote>
+            </section>
+          )}
         </>
       )}
       {chainId === destination && !offline && (withdrawal || direct) && (
@@ -424,6 +576,7 @@ export function BridgeHistory(props: Props) {
         </div>
         {confirm && (
           <Button
+            disabled={history.push.busy}
             onClick={() => {
               history.clear();
               setConfirm(false);
@@ -437,19 +590,25 @@ export function BridgeHistory(props: Props) {
           here.
         </p>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={remember} onChange={(e) => history.toggle(e.target.checked)} />
+          <input
+            type="checkbox"
+            disabled={history.push.busy}
+            checked={remember}
+            onChange={(e) => history.toggle(e.target.checked)}
+          />
           Remember on this device
         </label>
         <p className={note}>
           Saves routes, dates and hashes, including verified destination hashes. Anyone with browser access
-          can see them. Turn off to erase saved history. Results and permissions expire on reload.
+          can see them. Turn off to stop push and erase saved history. Tab checks and permissions expire on
+          reload.
         </p>
         <ErrorNote>{warning}</ErrorNote>
         <div className="grid min-w-0 gap-2 rounded-xl border border-line bg-inset p-3">
           <h3 className="font-medium">Delivery alerts</h3>
           <p className={note}>
             An in-app alert appears once per transfer after a verified payment. Optional browser notifications
-            hide amounts, addresses and hashes. They only work while this tab is open.
+            hide amounts, addresses and hashes. For closed tabs, set up push on each transfer separately.
           </p>
           <Button
             variant="outline"
@@ -473,6 +632,7 @@ export function BridgeHistory(props: Props) {
             </p>
           )}
         </div>
+        <PushStatus />
         {entries.length > 0 && (
           <div className="grid max-h-72 min-w-0 gap-2 overflow-y-auto" aria-label="Transfers" role="group">
             {entries.map((e) => {

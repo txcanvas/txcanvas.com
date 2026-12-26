@@ -59,6 +59,8 @@ const rpc = [
   process.env.NEXT_PUBLIC_TAIKO_HOODI_RPC_URL || "https://rpc.hoodi.taiko.xyz",
   process.env.NEXT_PUBLIC_ZKSYNC_TESTNET_RPC_URL || "https://rpc.zksync-era-testnet.zksync.dev",
   process.env.NEXT_PUBLIC_SETTLUS_SEPOLIA_RPC_URL || "https://settlus-septestnet.g.alchemy.com/public",
+  process.env.NEXT_PUBLIC_HEMI_RPC_URL || "https://rpc.hemi.network/rpc",
+  process.env.NEXT_PUBLIC_HEMI_SEPOLIA_RPC_URL || "https://testnet.rpc.hemi.network/rpc",
   process.env.NEXT_PUBLIC_SHAPE_RPC_URL || "https://mainnet.shape.network",
   process.env.NEXT_PUBLIC_ROBINHOOD_RPC_URL || "https://rpc.mainnet.chain.robinhood.com",
   process.env.NEXT_PUBLIC_MORPH_HOODI_RPC_URL || "https://rpc-hoodi-bgw.morph.network",

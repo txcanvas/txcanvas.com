@@ -6,6 +6,7 @@ import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://txcanvas.com"),
+  manifest: "/manifest.webmanifest",
   title: "TxCanvas — EVM Transaction Workbench",
   description:
     "Build transfers, swaps, bridges and contract calls on Ethereum and nineteen L2 networks. Review and export unsigned EVM transactions.",

@@ -7,7 +7,7 @@ To follow a transfer from another wallet or an unconfirmed submission, select it
 ## Local data
 
 - Up to 50 recent transfers stay in this tab. When full, adding another drops the oldest inactive entry. Remove individual entries or use **Clear history** to stop all checks and erase the list.
-- **Remember on this device** saves route identifiers, source hashes and linked destination hashes (including automatically verified receipts) and dates in plain browser storage. Anyone with access can use those hashes to look up the transactions. Turning it off removes the saved copy and leaves the current tab open. A change in another tab pauses saving here.
+- **Remember on this device** saves route identifiers, source hashes and linked destination hashes (including automatically verified receipts) and dates in plain browser storage. Anyone with access can use those hashes to look up the transactions. Turning it off stops this device's background watches before removing the saved copy. A change in another tab pauses saving here.
 - The saved list excludes amounts, recipients, calldata, signed transactions, approvals, consents and check results. Reloading starts on Ethereum Sepolia. Every restored entry starts unchecked.
 - The optional destination hash is a lookup hint. Check the full transaction hash and destination, even for a previously saved record. For a replacement or retry use **Change linked receipt**. Removing a record has no effect on the blockchains.
 
@@ -15,7 +15,7 @@ To follow a transfer from another wallet or an unconfirmed submission, select it
 
 1. Select the entry and switch to its destination. On mainnet, open the network menu and explicitly enable the online session. Review both RPC endpoints and authorize receipt checks for that transfer. Circle receives the burn domain and hash on direct USDC routes. Sharing the source hash with LayerZero Scan is a separate choice.
 2. Choose **Check now** or **Start auto-tracking**. Automatic checks start immediately. They run 60 seconds after the previous check finishes. Hidden tabs pause new checks unless you explicitly allow background checks for that transfer. Checks continue across tools. Use **Manage tracking** to return to the list.
-3. Up to three lookups run at once. Each tracker stops on verified delivery, a completed L1 claim, failure or expiry, three consecutive lookup errors, or 120 attempts. Stop it manually at any time. Network and mode changes cancel all checks. No permission survives a reload.
+3. Up to three lookups run at once. Each tracker stops on verified delivery, a completed L1 claim, failure or expiry, three consecutive lookup errors, or 120 attempts. Stop it manually at any time. Network and mode changes cancel all tab checks. Reloading resets tab permissions.
 4. Review the last check time and transaction details. **Payment unverified** can mean a consumed nonce with missing delivery evidence. A provider error, an unsupported transaction, or a missing receipt does not establish loss. Check independent explorer data and finality before relying on a result. Never send another source transfer solely because a payment is unverified.
 
 ## Arrival alerts
@@ -24,7 +24,23 @@ A matching destination receipt triggers an in-app alert once per tracked transfe
 
 Choose **Enable browser notifications** to request an optional OS notification in this tab. The notification is generic and excludes the network, asset, recipient, value and hashes. It may appear on a lock screen. If the browser blocks notifications or lacks a compatible [Notifications API](https://developer.mozilla.org/en-US/docs/Web/API/Notifications_API), the in-app alert still works. **Turn off browser notifications** stops this tab's alerts to the OS. The browser manages its own site permission.
 
-Allowing checks in a hidden tab is separate from notification permission. It only applies to the auto-tracker you start with that option. Timers can be throttled or suspended, especially on mobile. There is no server watcher or push subscription. Keep the page open and check again after a long absence.
+Allowing checks in a hidden tab is separate from notification permission. It only applies to the auto-tracker you start with that option. Timers can be throttled or suspended, especially on mobile. For these checks, keep the page open.
+
+## Background push
+
+1. Use **Remember on this device** and select a transfer. Go online on its destination and review both RPC endpoints. Enable the receipt checks. For direct ETH or USDT/USDT0, choose separately whether to use LayerZero Scan.
+2. Under the transfer, agree to let TxCanvas store its public details and run checks on the server. Choose **Start background push**, grant notification permission and wait until the watch appears under **Background watches**. A watch continues when the site closes, even if you go offline in the workbench or switch networks. Other transfers stay local. You can track up to three at once.
+3. The server uses the same receipt checks as the browser. It checks after about five seconds, then every minute for the first hour, every five minutes until six hours and every half hour thereafter. Provider failures delay checks. Eight consecutive errors end a watch. Claims, proofs, retries and mints remain manual. A delivery alert requires matching destination evidence.
+4. A generic system notice opens Bridge history in a new page without putting identifiers in the URL. Open **Background watches** to refresh the status. **Use receipt hint** links the discovered hash for a fresh, separately authorized local **Check now**. A recorded push acceptance means only that a provider accepted the message. Confirm finality independently.
+5. **Stop push**, **Stop all push** or removing the transfer stops the corresponding watch. Clear history to stop all watches and erase the local list. Wait for confirmation before clearing site data. A message already in transit may still arrive. If a stop fails, retry while the device credential is available.
+
+### Storage and availability
+
+Each watch expires within 14 days. Completed results remain available for up to 24 hours within that period. The service stores the route, hashes, dates, provider choices, scheduling state and push endpoint. It deletes the endpoint from the record when no more pushes are needed and removes records on cancellation or expiry. Cloudflare storage recovery windows can outlast deletion. No signed payloads, wallet permissions, addresses or amounts are saved by this service. Public hashes can reveal the transactions.
+
+An opaque device credential in local storage controls these watches. Anyone with it can view and manage them. Losing it can leave a watch running until expiry. On this browser, opening history refreshes existing push status without starting new RPC work. Disabling notifications in browser settings can prevent delivery without stopping server checks.
+
+Push needs HTTPS, service workers, Web Locks and [Web Push](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe). The server supports Google FCM, Mozilla and Apple endpoints. On [iOS and iPadOS](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), open the site from the Home Screen. Browser suspension, Focus modes, permissions, offline devices, rate limits or unsupported providers can delay or prevent a notice. A push expires at the provider after one hour. Check history if you miss a notification.
 
 ## What counts as delivery
 

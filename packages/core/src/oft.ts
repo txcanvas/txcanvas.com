@@ -1,9 +1,9 @@
-import { encodeFunctionData, getAddress, padHex, parseAbi, type Address } from "viem";
+import { encodeFunctionData, erc20Abi, getAddress, padHex, parseAbi, type Address } from "viem";
 import type { DraftChainId } from "./chains";
 import { amountInUnits, parseAddress, type Transaction } from "./transaction";
 
-// Native USDT0 deployments only. LayerZero EIDs and EVM chain IDs are separate.
-// See docs/oft.md for the registry and the twenty supported direct routes.
+// Ethereum USDT adapter and native L2 USDT0 deployments. LayerZero EIDs and EVM chain IDs are separate.
+// See docs/oft.md for the registry and the supported direct routes.
 function deployment(chainId: DraftChainId, eid: number, token: Address, oft: Address) {
   return Object.freeze({ chainId, eid, token: getAddress(token), oft: getAddress(oft) });
 }
@@ -38,6 +38,12 @@ export const oftChains = Object.freeze([
     30322,
     "0xe7cd86e13ac4309349f30b3435a9d337750fc82d",
     "0xcb768e263fb1c62214e7cab4aa8d036d76dc59cc",
+  ),
+  deployment(
+    1,
+    30101,
+    "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+    "0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee",
   ),
 ]);
 export type OftChain = (typeof oftChains)[number];
@@ -86,8 +92,10 @@ export function buildOftParams(input: OftInput & { minimum?: string }) {
   return { source, destination, amount, minimum, recipient, refund, sendParam };
 }
 
-/** Send directly through the source OFT. These five deployments need no separate approval. */
-export function buildOftSend(input: OftInput & { minimum: string; nativeFeeWei: string }) {
+/** Only Ethereum locks USDT in an adapter and needs a separate ERC-20 approval. */
+export function buildOftSend(
+  input: OftInput & { minimum: string; nativeFeeWei: string },
+): ReturnType<typeof buildOftParams> & { nativeFeeWei: bigint; tx: Transaction; approval?: Transaction } {
   if (typeof input.minimum !== "string") throw new Error("Enter an explicit minimum received.");
   const params = buildOftParams(input);
   const nativeFeeWei = amountInUnits(input.nativeFeeWei, 0, "LayerZero messaging fee in wei");
@@ -102,5 +110,15 @@ export function buildOftSend(input: OftInput & { minimum: string; nativeFeeWei: 
       args: [params.sendParam, [nativeFeeWei, 0n], params.refund],
     }),
   };
-  return { ...params, nativeFeeWei, tx };
+  if (params.source.chainId !== 1) return { ...params, nativeFeeWei, tx };
+  const approval: Transaction = {
+    to: params.source.token,
+    value: 0n,
+    data: encodeFunctionData({
+      abi: erc20Abi,
+      functionName: "approve",
+      args: [params.source.oft, params.amount],
+    }),
+  };
+  return { ...params, nativeFeeWei, tx, approval };
 }

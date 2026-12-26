@@ -48,6 +48,7 @@ test.afterEach(async ({ page }) => {
 for (const [source, destination] of [
   ["OP Mainnet", "Ethereum Mainnet"],
   ["Base Sepolia", "Ethereum Sepolia"],
+  ["Hemi Sepolia", "Ethereum Sepolia"],
 ]) {
   test(
     source + " prepares the paired L1 withdrawal and hands off the exact bridge call",
@@ -78,6 +79,53 @@ for (const [source, destination] of [
     },
   );
 }
+
+for (const approval of [true, false]) {
+  test(
+    "Ethereum USDT prepares a separate " + (approval ? "exact approval" : "adapter transfer"),
+    async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      const requests = await openBridge(page, baseURL!, "Ethereum Mainnet");
+      await button(page, "Direct USDT0").click();
+      await page.getByLabel("USDT0 destination").selectOption("2818");
+      await page.getByLabel("Destination recipient").fill(recipient);
+      await page.getByLabel("Source fee refund address").fill(recipient);
+      await page.getByLabel("Send amount (USDT)").fill("1.000001");
+      await expect(page.getByLabel("Minimum received (USDT0)")).toHaveValue("1.000001");
+      await page.getByLabel("Messaging fee (wei)").fill("1000000");
+      await button(page, "Preview USDT transfer").click();
+      await expect(page.getByText(/The Ethereum adapter locks USDT/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await button(page, approval ? "Open exact approval in builder" : "Open transfer in builder").click();
+      const adapter = "6c96de32cea08842dcc4058c14d3aaad7fa41dee";
+      const token = "dac17f958d2ee523a2206206994597c13d831ec7";
+      expect((await page.getByLabel("Destination address").inputValue()).toLowerCase()).toBe(
+        "0x" + (approval ? token : adapter),
+      );
+      await expect(page.getByLabel("Value", { exact: true })).toHaveValue(approval ? "0" : "0.000000000001");
+      const data = (await page.getByLabel("Calldata", { exact: true }).inputValue()).toLowerCase();
+      if (approval) expect(data).toBe("0x095ea7b3" + adapter.padStart(64, "0") + word(1_000_001));
+      else expect(data).toContain(word(30322) + addressWord + word(1_000_001) + word(1_000_001));
+      expect(requests).toEqual([]);
+    },
+  );
+}
+
+test("the Hemi deposit uses the paired cbBTC contract and excludes the OFT", async ({ page, baseURL }) => {
+  const requests = await openBridge(page, baseURL!, "Ethereum Mainnet");
+  await page.getByLabel("Destination network").selectOption("hemi");
+  await page.getByLabel("Bridge asset").selectOption("cbBTC");
+  await page.getByLabel("L2 recipient").fill(recipient);
+  await page.getByLabel("Deposit amount (cbBTC)").fill("0.00000001");
+  await button(page, "Preview deposit").click();
+  await button(page, "Open deposit in builder").click();
+  expect((await page.getByLabel("Destination address").inputValue()).toLowerCase()).toBe(
+    "0x5eaa10f99e7e6d177ef9f74e519e319aa49f191e",
+  );
+  const data = (await page.getByLabel("Calldata", { exact: true }).inputValue()).toLowerCase();
+  expect(data).toContain("1596be338b999e2376675c908168a7548c8b0525" + addressWord + word(1));
+  expect(requests).toEqual([]);
+});
 
 test("Arbitrum Inbox deposits exclude recipients and require a direct caller confirmation after each edit", async ({
   page,

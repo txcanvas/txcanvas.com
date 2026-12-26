@@ -1,12 +1,13 @@
 # Architecture
 
-TxCanvas exports a Next.js App Router site to `apps/web/out`. A maintainer [publishes the static files](release.md) through Wrangler to a Cloudflare Worker. The browser builds and inspects transactions, the wallet signs approved requests and a separate RPC client submits signed bytes after confirmation. The Worker serves assets without relaying transactions.
+TxCanvas exports a Next.js App Router site to `apps/web/out`. A maintainer [publishes the static files](release.md) through Wrangler to a Cloudflare Worker. The browser builds and inspects transactions, the wallet signs approved requests and a separate RPC client submits signed bytes after confirmation. The Worker serves assets and handles [opt-in background checks](bridge-history.md#background-push) without relaying transactions.
 
 ## Workspace boundaries
 
 | Location | Responsibility | Dependencies |
 | --- | --- | --- |
 | [apps/web](../apps/web) | Routes, tool forms, draft state, asynchronous results, wallet connection | React, Next.js, wagmi, workspace packages |
+| [apps/watcher](../apps/watcher) | Isolated per-device bridge checks, expiry and Web Push | Cloudflare Durable Objects, Web Crypto, core and SDK |
 | [packages/ui](../packages/ui) | Reusable interactive controls and styles | React, shadcn/ui patterns, Tailwind CSS 4 |
 | [packages/core](../packages/core) | Validation, ABI calls, asset and batch drafts, Safe export, file inspection, message hashing and verification | viem, no browser or RPC access |
 | [packages/sdk](../packages/sdk) | Chain-checked reads, diagnostics, wallet interaction, signed submission and receipt checks | viem and core transaction types |
@@ -86,7 +87,7 @@ The file contains the bytes before hashing. It cannot be broadcast with `eth_sen
 ### Validation limits
 
 - The nonce must be a nonnegative integer no larger than `Number.MAX_SAFE_INTEGER` for exact representation in viem.
-- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all forty networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
+- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) as an export policy on all forty-two networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
 - Each fee accepts up to nine decimal places in Gwei. The maximum fee must be positive, and the priority fee must be between zero and that maximum. The sum of `value` and `maxGasCost = gas × maxFeePerGas` must fit in `uint256`.
 
 ## Local file inspection
@@ -133,6 +134,7 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 | Taiko Mainnet (167000) | `https://rpc.mainnet.taiko.xyz` | `NEXT_PUBLIC_TAIKO_RPC_URL` |
 | ZKsync Era (324) | `https://mainnet.era.zksync.io` | `NEXT_PUBLIC_ZKSYNC_RPC_URL` |
 | Settlus (5371) | `https://settlus-mainnet.g.alchemy.com/public` | `NEXT_PUBLIC_SETTLUS_RPC_URL` |
+| Hemi (43111) | `https://rpc.hemi.network/rpc` | `NEXT_PUBLIC_HEMI_RPC_URL` |
 | Shape (360) | `https://mainnet.shape.network` | `NEXT_PUBLIC_SHAPE_RPC_URL` |
 | Robinhood Chain (4663) | `https://rpc.mainnet.chain.robinhood.com` | `NEXT_PUBLIC_ROBINHOOD_RPC_URL` |
 | Unichain Sepolia (1301) | `https://sepolia.unichain.org` | `NEXT_PUBLIC_UNICHAIN_SEPOLIA_RPC_URL` |
@@ -149,18 +151,21 @@ The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#fu
 | Taiko Hoodi (167013) | `https://rpc.hoodi.taiko.xyz` | `NEXT_PUBLIC_TAIKO_HOODI_RPC_URL` |
 | ZKsync Era Testnet (312) | `https://rpc.zksync-era-testnet.zksync.dev` | `NEXT_PUBLIC_ZKSYNC_TESTNET_RPC_URL` |
 | Settlus Sepolia (5373) | `https://settlus-septestnet.g.alchemy.com/public` | `NEXT_PUBLIC_SETTLUS_SEPOLIA_RPC_URL` |
+| Hemi Sepolia (743111) | `https://testnet.rpc.hemi.network/rpc` | `NEXT_PUBLIC_HEMI_SEPOLIA_RPC_URL` |
 | Shape Sepolia (11011) | `https://sepolia.shape.network` | `NEXT_PUBLIC_SHAPE_SEPOLIA_RPC_URL` |
 | Robinhood Chain Testnet (46630) | `https://rpc.testnet.chain.robinhood.com` | `NEXT_PUBLIC_ROBINHOOD_TESTNET_RPC_URL` |
+
+[Hemi](https://chainid.network/chain/43111/) and [Hemi Sepolia](https://chainid.network/chain/743111/) use ETH for gas. Check the [Hemi network status](https://hemistatus.com/en) if the explorer or RPC is unavailable.
 
 [Taiko](https://github.com/taikoxyz/taiko-mono/releases) uses Hoodi for its test network. [ZKsync Era](https://docs.zksync.io/zksync-network/zksync-era/network-details) uses the newer testnet ID 312. TxCanvas exports only type 2 transactions. Verify gas and pubdata costs and set the priority fee to zero on ZKsync. The Ethereum CREATE2 issuance preset is unavailable there. [Settlus](https://docs.settlus.org/technical-details/network-information) uses Ethereum mainnet and Sepolia as its parents.
 
 [Metal L2](https://docs.metall2.com/builders/tools/connect/networks), [Katana](https://docs.katana.network/katana/technical-reference/network-information/) and [Bokuto](https://docs.katana.network/katana/get-started/technical-reference-testnet/) use ETH. Check fee estimates with the selected network before signing. Metal deposits and withdrawals use the corresponding Ethereum parent. Katana's Agglayer bridge is outside the Standard Bridge profile.
 
-See the [Morph](https://docs.morph.network/docs/build-on-morph/developer-resources/contracts/), [Shape](https://docs.shape.network/technical-details/network-information) and [Robinhood Chain](https://docs.robinhood.com/chain/connecting/) network references. Public RPCs may rate-limit requests. Morph Hoodi, Metal L2 Testnet, Katana Bokuto and both Settlus networks have no pinned Multicall3 deployment here. Use basic simulation there.
+See the [Morph](https://docs.morph.network/docs/build-on-morph/developer-resources/contracts/), [Shape](https://docs.shape.network/technical-details/network-information) and [Robinhood Chain](https://docs.robinhood.com/chain/connecting/) network references. Public RPCs may rate-limit requests. Morph Hoodi, Metal L2 Testnet, Katana Bokuto, both Settlus networks and both Hemi networks have no pinned Multicall3 deployment here. Use basic simulation there.
 
 Check deployment details against the network guides for [OP](https://docs.optimism.io/op-mainnet/network-information/connecting-to-op), [Base](https://docs.base.org/get-started/connect-to-base) and [Arbitrum](https://docs.arbitrum.io/for-devs/dev-tools-and-resources/chain-info). Public RPCs are best effort and may rate limit requests, restrict browser access or omit advanced methods. Use a dedicated, browser-compatible endpoint for sustained use.
 
-All forty networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain, Mode, Ink and [Soneium](https://docs.soneium.org/docs/builders/overview), budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Check network-specific gas requirements on [MegaETH](https://docs.megaeth.com/developer-docs/tooling). Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
+All forty-two networks use ETH. The file's maximum gas cost is gas limit times max fee per gas. On [OP](https://docs.optimism.io/op-stack/transactions/fees), [Base](https://docs.base.org/specifications/transaction-fees), Unichain, Zora, World Chain, Mode, Ink, Shape, Metal L2, Settlus, Hemi and [Soneium](https://docs.soneium.org/docs/builders/overview), budget separately for L1 data and any operator fees. [Arbitrum gas estimates](https://docs.arbitrum.io/arbitrum-essentials/how-to-estimate-gas) already include an allowance for L1 data. Check network-specific gas requirements on [MegaETH](https://docs.megaeth.com/developer-docs/tooling). Use a fresh estimate even for a plain ETH transfer. A fixed gas limit copied from another chain may be insufficient. Verify fees on the source chain and budget separately for any destination or withdrawal steps.
 
 Use a browser-accessible endpoint that allows requests from the site origin. The URL appears in client code. Keep credentials out of public variables and rebuild after changes. `createReadClient` verifies `eth_chainId` against the selected chain before sending addresses or calldata. The RPC target is independent of the wallet network. The read client disables off-chain lookups, HTTP redirects and automatic retries. Errors omit raw provider messages and request details.
 

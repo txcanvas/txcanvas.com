@@ -30,9 +30,7 @@ const messenger = "0x4200000000000000000000000000000000000007";
 const bridge = "0x4200000000000000000000000000000000000010";
 type Deployment = { portal: Address; messenger: Address; bridge: Address };
 
-const relayAbi = parseAbi([
-  "function relayMessage(uint256,address,address,uint256,uint256,bytes) payable",
-]);
+const relayAbi = parseAbi(["function relayMessage(uint256,address,address,uint256,uint256,bytes) payable"]);
 const bridgeAbi = parseAbi([
   "function finalizeBridgeETH(address,address,uint256,bytes) payable",
   "function finalizeBridgeERC20(address,address,address,address,uint256,bytes)",
@@ -109,15 +107,9 @@ function reviewMessage(input: WithdrawalInput, receipt: TransactionReceipt, l1: 
     );
     return log.logIndex;
   };
-  const passed = matchingLog(
-    passer,
-    "MessagePassed(uint256,address,address,uint256,uint256,bytes,bytes32)",
-  );
+  const passed = matchingLog(passer, "MessagePassed(uint256,address,address,uint256,uint256,bytes,bytes32)");
   const [message] = getWithdrawals({ logs: [passed] });
-  requireCheck(
-    message && same(message.sender, messenger) && same(message.target, l1.messenger),
-    malformed,
-  );
+  requireCheck(message && same(message.sender, messenger) && same(message.target, l1.messenger), malformed);
   const { nonce, sender, target, value, gasLimit, data, withdrawalHash } = message;
   const withdrawal = [nonce, sender, target, value, gasLimit, data] as const;
   requireCheck(
@@ -401,8 +393,7 @@ async function existingProof(snapshot: Snapshot, withdrawalHash: Hex) {
     } catch (error) {
       active(input);
       const revert =
-        error instanceof BaseError &&
-        error.walk((cause) => cause instanceof ContractFunctionRevertedError);
+        error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionRevertedError);
       if (!(revert instanceof ContractFunctionRevertedError)) throw error;
       if (!waiting && (await validGame(snapshot, game))) waiting = address;
     }
@@ -483,26 +474,25 @@ async function gameForReceipt(snapshot: Snapshot, origin: { number: bigint; time
   }
 }
 
+type Proposal = { index: bigint; number: bigint; root: Hex; timestamp?: bigint; gameType?: number };
 async function prove(
-  snapshot: Snapshot,
-  origin: { number: bigint; timestamp: bigint },
+  snapshot: Omit<Snapshot, "registry">,
+  proposal: Proposal,
   message: ReturnType<typeof reviewMessage>,
 ) {
   const { input, portal, blockNumber } = snapshot;
-  const game = await gameForReceipt(snapshot, origin);
-  if (!game) return;
   const slot = getWithdrawalHashStorageSlot({ withdrawalHash: message.details.messageHash });
   const [block, proof] = await Promise.all([
-    input.l2.getBlock({ blockNumber: game.number }),
-    input.l2.getProof({ address: passer, storageKeys: [slot], blockNumber: game.number }),
+    input.l2.getBlock({ blockNumber: proposal.number }),
+    input.l2.getProof({ address: passer, storageKeys: [slot], blockNumber: proposal.number }),
   ]);
   active(input);
   const entry = proof.storageProof[0];
   requireCheck(
-    block.number === game.number &&
+    block.number === proposal.number &&
       hash(block.hash) &&
       hash(block.stateRoot) &&
-      (game.timestamp === undefined || game.timestamp === block.timestamp) &&
+      (proposal.timestamp === undefined || proposal.timestamp === block.timestamp) &&
       same(proof.address, passer) &&
       proof.storageProof.length === 1 &&
       entry.value === 1n &&
@@ -511,30 +501,133 @@ async function prove(
     "The L2 RPC did not prove this withdrawal at the selected block.",
   );
   const output = [zeroHash, block.stateRoot, proof.storageHash, block.hash] as const;
-  const root = keccak256(
-    encodeAbiParameters(parseAbiParameters("bytes32,bytes32,bytes32,bytes32"), output),
-  );
+  const root = keccak256(encodeAbiParameters(parseAbiParameters("bytes32,bytes32,bytes32,bytes32"), output));
   requireCheck(
-    same(root, game.root),
+    same(root, proposal.root),
     "The L2 output root does not match the L1 proposal. Check both RPCs.",
   );
   const nodes = storageNodes(proof.storageHash, slot, entry.proof);
   const data = encodeFunctionData({
     abi: portalAbi,
     functionName: "proveWithdrawalTransaction",
-    args: [message.withdrawal, game.index, output, nodes],
+    args: [message.withdrawal, proposal.index, output, nodes],
   });
-  // Read-only preflight against the exact portal, game and L1 snapshot. Never send or sign.
+  // Read-only preflight against the exact portal, proposal and L1 snapshot. Never send or sign.
   const check = await input.l1.call({ to: portal, data, blockNumber });
   active(input);
   requireCheck(!check.data || check.data === "0x", "The portal returned an unexpected proof response.");
+  if (proposal.gameType !== undefined)
+    message.evidence.push({ label: "Game type", value: String(proposal.gameType) });
   message.evidence.push(
-    { label: "Game type", value: String(game.gameType) },
-    { label: "Game index", value: String(game.index) },
-    { label: "Output block", value: String(game.number) },
+    { label: proposal.gameType === undefined ? "Output index" : "Game index", value: String(proposal.index) },
+    { label: "Output block", value: String(proposal.number) },
     { label: "Output root", value: root },
   );
   return { to: portal, data, value: 0n };
+}
+
+// Hemi pins an L2OutputOracle. Never infer the portal version from a failed game lookup.
+const oraclePortalAbi = parseAbi([
+  "function l2Oracle() view returns (address)",
+  "function provenWithdrawals(bytes32) view returns (bytes32,uint128,uint128)",
+  "function finalizeWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes))",
+]);
+const oracleAbi = parseAbi([
+  "function nextOutputIndex() view returns (uint256)",
+  "function getL2Output(uint256) view returns ((bytes32,uint128,uint128))",
+  "function FINALIZATION_PERIOD_SECONDS() view returns (uint256)",
+]);
+
+async function inspectOracle(
+  snapshot: Omit<Snapshot, "registry">,
+  oracle: Address,
+  origin: bigint,
+  message: ReturnType<typeof reviewMessage>,
+): Promise<WithdrawalReport> {
+  const { input, portal, blockNumber, timestamp } = snapshot;
+  const { l1 } = input;
+  const config = { address: portal, abi: oraclePortalAbi, blockNumber };
+  const outputs = { address: oracle, abi: oracleAbi, blockNumber };
+  const { details, evidence } = message;
+  const report = { ...details, evidence };
+  requireCheck(!input.proofSubmitter, "This portal records a single proof per withdrawal.");
+  const configured = await l1.readContract({ ...config, functionName: "l2Oracle" });
+  active(input);
+  requireCheck(same(configured, oracle), "The portal output oracle has changed. Verify the deployment.");
+  evidence.push({ label: "L2 output oracle", value: oracle });
+  const [count, [provenRoot, provenAt, index]] = await Promise.all([
+    l1.readContract({ ...outputs, functionName: "nextOutputIndex" }),
+    l1.readContract({ ...config, functionName: "provenWithdrawals", args: [details.messageHash] }),
+  ]);
+  active(input);
+  const waiting = {
+    ...report,
+    status: "waiting",
+    detail: "Waiting for a covering L2 output proposal.",
+  } as const;
+  if (count === 0n || (provenAt && index >= count)) return waiting;
+  const output = async (id: bigint) => {
+    const [root, proposedAt, number] = await l1.readContract({
+      ...outputs,
+      functionName: "getL2Output",
+      args: [id],
+    });
+    active(input);
+    requireCheck(
+      hash(root) && root !== zeroHash && proposedAt > 0n && proposedAt <= timestamp,
+      "Invalid L2 output proposal.",
+    );
+    return { index: id, root, proposedAt, number };
+  };
+  if (provenAt) {
+    const proposal = await output(index);
+    // Re-prove only if the current root replaced the root accepted by the portal.
+    if (same(provenRoot, proposal.root)) {
+      requireCheck(
+        provenAt <= timestamp && proposal.number >= origin,
+        "The recorded proof does not cover this withdrawal.",
+      );
+      const delay = await l1.readContract({ ...outputs, functionName: "FINALIZATION_PERIOD_SECONDS" });
+      active(input);
+      const after = (provenAt > proposal.proposedAt ? provenAt : proposal.proposedAt) + delay;
+      evidence.push(
+        { label: "Output index", value: String(index) },
+        { label: "Output root", value: provenRoot },
+        { label: "Finalize after (Unix seconds)", value: String(after) },
+      );
+      if (timestamp <= after)
+        return {
+          ...report,
+          status: "proven",
+          detail: "Wait for both the output and the withdrawal proof to mature.",
+        };
+      const data = encodeFunctionData({
+        abi: oraclePortalAbi,
+        functionName: "finalizeWithdrawalTransaction",
+        args: [message.withdrawal],
+      });
+      const check = await l1.call({ to: portal, data, blockNumber });
+      active(input);
+      requireCheck(!check.data || check.data === "0x", "The portal returned an unexpected claim response.");
+      return {
+        ...report,
+        status: "ready-to-claim",
+        detail:
+          "The proof and output are mature. The portal call simulated successfully. Check the recipient after finalizing.",
+        action: { kind: "claim", tx: { to: portal, value: 0n, data } },
+      };
+    }
+  }
+  const latest = await output(count - 1n);
+  if (latest.number < origin) return waiting;
+  const tx = await prove(snapshot, latest, message);
+  return {
+    ...report,
+    status: "ready-to-prove",
+    detail:
+      "The L2 storage proof matches the oracle output and passed the portal check. Claim separately after the proof matures.",
+    action: { kind: "prove", tx },
+  };
 }
 
 async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
@@ -617,6 +710,13 @@ async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
     };
   }
   active(input);
+  if (deployment.outputOracle)
+    return inspectOracle(
+      { input, portal: deployment.portal, blockNumber: head.number, timestamp: head.timestamp },
+      deployment.outputOracle,
+      origin.number,
+      message,
+    );
   const registry = await l1.readContract({ ...config, functionName: "anchorStateRegistry" });
   const snapshot = {
     input,
@@ -650,7 +750,8 @@ async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
     };
   }
   active(input);
-  const tx = await prove(snapshot, origin, message);
+  const game = await gameForReceipt(snapshot, origin);
+  const tx = game && (await prove(snapshot, game, message));
   return tx
     ? {
         ...result,

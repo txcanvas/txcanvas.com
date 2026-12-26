@@ -40,6 +40,7 @@ const messenger = "0x4200000000000000000000000000000000000007";
 const bridge = "0x4200000000000000000000000000000000000010";
 const padded = (address: Address) => padHex(address, { size: 32 });
 const l1Abi = parseAbi([
+  "function finalizeWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes))",
   "function proveWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes),uint256,(bytes32,bytes32,bytes32,bytes32),bytes[])",
   "function finalizeWithdrawalTransactionExternalProof((uint256,address,address,uint256,uint256,bytes),address)",
 ]);
@@ -218,6 +219,91 @@ function fixture(
     amount,
   };
 }
+
+function hemi(chainId: 43111 | 743111 = 43111) {
+  const f = fixture(chainId, chainId === 43111 ? { token: "cbBTC" } : {});
+  Object.assign(f.replies, {
+    l2Oracle: f.deployment.outputOracle,
+    provenWithdrawals: [zeroHash, 0n, 0n],
+    nextOutputIndex: 3n,
+    getL2Output: [f.root, 20n, 60n],
+    FINALIZATION_PERIOD_SECONDS: 40n,
+  });
+  return f;
+}
+
+describe("Hemi output oracle withdrawal review", () => {
+  it.each([43111, 743111] as const)("proves and claims on the paired portal for %d", async (chainId) => {
+    const f = hemi(chainId);
+    const proof = await trackOptimism(f.input);
+    expect(proof).toMatchObject({
+      status: "ready-to-prove",
+      symbol: chainId === 43111 ? "cbBTC" : "ETH",
+      action: { kind: "prove", tx: { to: f.deployment.portal, value: 0n } },
+    });
+    expect(decodeFunctionData({ abi: l1Abi, data: proof.action!.tx.data }).args).toEqual([
+      f.withdrawal,
+      2n,
+      f.output,
+      [f.leaf],
+    ]);
+    expect(f.l1.readContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: f.deployment.outputOracle,
+        functionName: "getL2Output",
+        args: [2n],
+        blockNumber: 10n,
+      }),
+    );
+    f.replies.provenWithdrawals = [f.root, 60n, 2n];
+    expect(await trackOptimism(f.input)).toMatchObject({ status: "proven" });
+    f.replies.provenWithdrawals = [f.root, 59n, 2n];
+    const claim = await trackOptimism(f.input);
+    expect(claim).toMatchObject({
+      status: "ready-to-claim",
+      action: { kind: "claim", tx: { to: f.deployment.portal, value: 0n } },
+    });
+    const tx = claim.action!.tx;
+    expect(decodeCall(tx.data).signature).toBe(
+      "finalizeWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes))",
+    );
+    expect(decodeFunctionData({ abi: l1Abi, data: tx.data }).args).toEqual([f.withdrawal]);
+    expect(f.l1.call).toHaveBeenLastCalledWith({ to: tx.to, data: tx.data, blockNumber: 10n });
+    expect(f.l1.readContract.mock.calls.map(([req]) => req.functionName)).not.toContain(
+      "anchorStateRegistry",
+    );
+  });
+
+  it("waits for outputs and permits a new proof only after a root replacement", async () => {
+    const f = hemi();
+    f.replies.nextOutputIndex = 0n;
+    expect((await trackOptimism(f.input)).status).toBe("waiting");
+    f.replies.nextOutputIndex = 2n;
+    f.replies.getL2Output = [f.root, 25n, 49n];
+    expect((await trackOptimism(f.input)).status).toBe("waiting");
+    f.replies.provenWithdrawals = [txHash, 30n, 2n];
+    expect((await trackOptimism(f.input)).status).toBe("waiting");
+    expect(f.l2.getProof).not.toHaveBeenCalled();
+    f.replies.nextOutputIndex = 3n;
+    f.replies.getL2Output = [f.root, 80n, 60n];
+    expect((await trackOptimism(f.input)).status).toBe("ready-to-prove");
+    f.replies.provenWithdrawals = [f.root, 30n, 2n];
+    expect((await trackOptimism(f.input)).status).toBe("proven");
+  });
+
+  it("rejects another oracle, a bad root, or a reverted claim simulation", async () => {
+    const f = hemi();
+    f.replies.l2Oracle = sender;
+    await expect(trackOptimism(f.input)).rejects.toThrow(/oracle/);
+    f.replies.l2Oracle = f.deployment.outputOracle;
+    f.replies.getL2Output = [txHash, 30n, 60n];
+    await expect(trackOptimism(f.input)).rejects.toThrow(/output root/);
+    f.replies.getL2Output = [f.root, 30n, 60n];
+    f.replies.provenWithdrawals = [f.root, 35n, 2n];
+    f.l1.call.mockRejectedValueOnce(new Error("reverted"));
+    await expect(trackOptimism(f.input)).rejects.toThrow(/verify/);
+  });
+});
 
 describe("Standard Bridge withdrawal review", () => {
   it.each([

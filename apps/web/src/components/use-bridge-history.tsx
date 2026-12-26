@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   bridgeTransfer,
   historyLimit,
@@ -9,6 +17,7 @@ import {
 import { checkBridgeTransfer, type TransferStatus } from "@txcanvas/sdk";
 import { CircleCheck, X } from "lucide-react";
 import { useDeliveryAlerts } from "./use-delivery-alerts";
+import { useBridgePush } from "./use-bridge-push";
 import { message, networks, rpcUrls } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
 
@@ -29,6 +38,7 @@ function useTransferLog() {
   const { chainId, offline, signal: session } = useNetwork();
   const alerts = useDeliveryAlerts();
   const [open, setOpen] = useState(false);
+  const push = useBridgePush(open);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState("");
   const [remember, setRemember] = useState(false);
@@ -102,7 +112,8 @@ function useTransferLog() {
       alerts.close(key);
       const others = latest.current.filter((e) => transferKey(e.transfer) !== key);
       if (others.length >= historyLimit) {
-        const oldest = [...others].reverse().find((e) => !e.activity);
+        const oldest = [...others].reverse().find((e) => !e.activity && !push.has(transferKey(e.transfer)));
+        if (!oldest) throw new Error("Remove an old push result or transfer to make room.");
         if (oldest) {
           alerts.forget(transferKey(oldest.transfer));
           others.splice(others.indexOf(oldest), 1);
@@ -119,7 +130,8 @@ function useTransferLog() {
     alerts.close(key);
     update(key, { unread: false });
   }
-  function remove(key: string) {
+  async function remove(key: string) {
+    if (push.needsStop() && !(await push.stop(key))) return;
     alerts.forget(key);
     stop(key);
     replace(
@@ -128,7 +140,8 @@ function useTransferLog() {
     );
     if (key === selected) setSelected("");
   }
-  function clear() {
+  async function clear() {
+    if (push.needsStop() && !(await push.stop())) return;
     for (const op of operations.current.values()) op.controller.abort();
     for (const entry of latest.current) alerts.forget(transferKey(entry.transfer));
     alerts.disable();
@@ -207,7 +220,7 @@ function useTransferLog() {
           // Only a fully verified payment may replace a linked failure or
           // become a saved hint. Never persist the result or the consent.
           const proof = bridgeTransfer({ ...transfer, destinationHash: report.destinationHash });
-          const announce = alerts.announce(key);
+          const announce = alerts.announce(key, push.has(key));
           replace(
             latest.current.map((e) =>
               transferKey(e.transfer) !== key
@@ -248,8 +261,19 @@ function useTransferLog() {
     remember,
     warning,
     alerts,
+    push,
+    startPush(transfer: BridgeTransfer, scan: boolean, confirmed: boolean) {
+      return push.start(
+        transfer,
+        scan,
+        confirmed,
+        () => persistent.current && latest.current.some((e) => e.transfer === transfer && !e.activity),
+      );
+    },
     dismiss,
-    toggle: (on: boolean) => store(latest.current, on),
+    toggle: async (on: boolean) => {
+      if (on || !push.needsStop() || (await push.stop())) store(latest.current, on);
+    },
     save,
     remove,
     clear,
@@ -260,6 +284,16 @@ function useTransferLog() {
 
 export function TrackingIndicator({ show }: { show: () => void }) {
   const { entries, setOpen, setSelected, dismiss } = useBridgeHistory();
+  const openHistory = useEffectEvent(() => {
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    setOpen(true);
+    show();
+  });
+  useEffect(() => {
+    if (window.location.hash !== "#bridge-history") return;
+    const handle = window.requestAnimationFrame(() => openHistory());
+    return () => window.cancelAnimationFrame(handle);
+  }, []);
   const active = entries.filter((e) => e.activity);
   const arrivals = entries.filter((e) => e.unread && e.report?.status === "delivered");
   const latest = arrivals.sort((a, b) => (b.checked ?? 0) - (a.checked ?? 0))[0];

@@ -108,6 +108,8 @@ for (const [name, chainId, offline] of [
   ["Taiko Hoodi", 167013, false],
   ["ZKsync Era Testnet", 312, false],
   ["Settlus Sepolia", 5373, false],
+  ["Hemi", 43111, true],
+  ["Hemi Sepolia", 743111, false],
   ["Shape", 360, true],
   ["Robinhood Chain", 4663, true],
   ["Morph Hoodi", 2910, false],

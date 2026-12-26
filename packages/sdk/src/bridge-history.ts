@@ -60,7 +60,7 @@ export async function checkBridgeTransfer(request: Lookup): Promise<TransferStat
       detail,
       recipient,
       amount: received,
-      symbol: kind,
+      symbol: kind === "USDT0" && destination === 1 ? "USDT" : kind,
       decimals: kind === "ETH" ? 18 : 6,
       destinationHash: result.destinationHash,
     };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ArrowRightLeft, Clock3 } from "lucide-react";
 import { formatUnits } from "viem";
 import {
@@ -46,7 +46,7 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
           <p>
             Choose a mainnet for swaps. Supported networks include Ethereum, OP, Base, Arbitrum One, Unichain,
             Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph, Robinhood Chain, Katana, Metal L2,
-            Taiko Mainnet and ZKsync Era.
+            Taiko Mainnet, ZKsync Era and Hemi.
           </p>
           <p className={note}>
             {session.name} pools are unsupported. On a mainnet, enter a manual quote offline or enable online
@@ -225,7 +225,13 @@ function routeLabel(router: SwapRouter, via?: SwapSymbol, fee?: V3Fee, stable?: 
 function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: OpenBuilder }) {
   const session = useNetwork();
   const { chainId, offline } = session;
-  const { name, tokens, routers, defaultReceive, quoter } = swapMarket(chainId, protocol);
+  const { name, tokens, routers, defaultReceive, quoter } = useMemo(() => {
+    const market = swapMarket(chainId, protocol);
+    // Keep the default pair first. Alphabetize the remaining symbols in all three selectors.
+    const [pay, receive, ...others] = market.tokens;
+    others.sort((a, b) => a.symbol.localeCompare(b.symbol, "en"));
+    return { ...market, tokens: [pay, receive, ...others] };
+  }, [chainId, protocol]);
   const v3 = protocol === "v3";
   const [input, setInput] = useState<SwapInput>({
     chainId,
@@ -507,6 +513,12 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
               underlying lending and bridge risks.
             </p>
           )}
+          {chainId === 43111 && path.includes("cbBTC") && (
+            <p className={note}>
+              On Hemi this is the Ethereum bridge version of cbBTC. The OFT version has a separate contract
+              and balance.
+            </p>
+          )}
           {chainId === 324 && (
             <p className={note}>
               ZKsync Era supports EIP-1559 transactions. Set the priority fee to zero when reviewing the
@@ -547,7 +559,7 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
           {path.includes("USDG") && (
             <p className={note}>USDG is Global Dollar. Check the 6-decimal contract on {name}.</p>
           )}
-          {path.some((symbol) => ["sDAI", "syrupUSDC", "syrupUSDT"].includes(symbol)) && (
+          {path.some((symbol) => ["sDAI", "syrupUSDC", "syrupUSDT", "STCUSD", "USDmY"].includes(symbol)) && (
             <p className={note}>
               These vault shares can trade at a different rate from the underlying asset.
             </p>

@@ -33,10 +33,13 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
   const build = native ? buildStargateSend : buildOftSend;
   const decimals = native ? 18 : 6;
   const { chainId: source, offline, endpoint, signal } = useNetwork();
+  const sendSymbol = !native && source === 1 ? "USDT" : asset;
+  const receiveSymbol = !native && destination === 1 ? "USDT" : asset;
   const from = chains.find((x) => x.chainId === source)!;
   const to = chains.find((x) => x.chainId === destination)!;
   const [input, setInput] = useState(empty);
   const [draft, setDraft] = useState<ReturnType<typeof build>>();
+  const approval = draft && "approval" in draft ? draft.approval : undefined;
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const quote = useRequest<{ at: number; minimum: string; nativeFeeWei: string }>();
@@ -97,7 +100,7 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
         }}
       >
         <div className="panel-head">
-          <h2>Send {asset}</h2>
+          <h2>Send {sendSymbol}</h2>
           <span className={note}>{native ? "Stargate V2 · Taxi" : "LayerZero OFT"}</span>
         </div>
         <div className="panel-body grid grid-cols-1 gap-5">
@@ -137,7 +140,7 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
             onChange={(refund) => edit({ refund })}
           />
           <Field
-            label={"Send amount (" + asset + ")"}
+            label={"Send amount (" + sendSymbol + ")"}
             numeric
             value={input.amount}
             onChange={(amount) => edit({ amount, minimum: amount, nativeFeeWei: "" })}
@@ -171,7 +174,7 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
             </div>
           )}
           <Field
-            label={"Minimum received (" + asset + ")"}
+            label={"Minimum received (" + receiveSymbol + ")"}
             numeric
             value={input.minimum}
             onChange={(minimum) => edit({ minimum })}
@@ -192,11 +195,11 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
           </p>
           <ErrorNote>{error}</ErrorNote>
           <Button type="submit" size="lg" disabled={quote.pending}>
-            Preview {asset} transfer <ArrowRight />
+            Preview {sendSymbol} transfer <ArrowRight />
           </Button>
         </div>
       </form>
-      <section className="panel" aria-label={asset + " transfer"} aria-live="polite">
+      <section className="panel" aria-label={sendSymbol + " transfer"} aria-live="polite">
         <div className="panel-head">
           <h2>
             {networks[source].name} → {networks[destination].name}
@@ -219,16 +222,19 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
               </>
             ) : "oft" in from && "oft" in to ? (
               <>
+                <Row label="Delivery">
+                  {sendSymbol} → {receiveSymbol}
+                </Row>
                 <Row label="Source token">
                   <code className="text-xs">{from.token}</code>
                 </Row>
-                <Row label="Send contract">
+                <Row label={source === 1 ? "USDT adapter and spender" : "Send contract"}>
                   <code className="text-xs">{from.oft}</code>
                 </Row>
                 <Row label="Target token">
                   <code className="text-xs">{to.token}</code>
                 </Row>
-                <Row label="Target OFT">
+                <Row label={destination === 1 ? "Ethereum USDT adapter" : "Target OFT"}>
                   <code className="text-xs">{to.oft}</code>
                 </Row>
               </>
@@ -238,10 +244,10 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
                 <Row label="Recipient">{draft.recipient}</Row>
                 <Row label="Refund on source">{draft.refund}</Row>
                 <Row label="Send">
-                  {formatUnits(draft.amount, decimals)} {asset}
+                  {formatUnits(draft.amount, decimals)} {sendSymbol}
                 </Row>
                 <Row label="Minimum received">
-                  {formatUnits(draft.minimum, decimals)} {asset}
+                  {formatUnits(draft.minimum, decimals)} {receiveSymbol}
                 </Row>
                 {native && quote.result && draft.minimum !== draft.amount && (
                   <Row label={draft.minimum < draft.amount ? "Quoted pool fee" : "Quoted reward"}>
@@ -265,7 +271,11 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
           <p className="rounded-lg bg-amber-300/10 p-4 text-[13px] leading-relaxed text-amber-200">
             {native
               ? "Verify that the destination recipient can accept native ETH and the source refund address is yours. No token approval or wrapping is required. A contract rejecting ETH may require a delivery retry."
-              : "Verify both USDT0 contracts and control of the recipient and refund addresses. This direct route uses the source OFT without a token approval."}{" "}
+              : source === 1
+                ? "The Ethereum adapter locks USDT and mints USDT0 on the destination. Check your allowance in Assets. Revoke an existing allowance before replacing it. Confirm the exact approval if needed, then refresh the quote before sending."
+                : destination === 1
+                  ? "The source OFT burns USDT0 and the Ethereum adapter releases USDT to the recipient. No token approval is required."
+                  : "Verify both USDT0 contracts and control of the recipient and refund addresses. This direct route uses the source OFT without a token approval."}{" "}
             Save the source hash and check destination delivery before retrying.
           </p>
           {draft && (
@@ -275,6 +285,25 @@ export function OftTransfer({ asset, destination, select, openBuilder }: Props) 
                   The transaction value includes the ETH transfer and messaging fee. Set source gas separately
                   in Builder.
                 </p>
+              )}
+              {approval && (
+                <div className="grid min-w-0 gap-3 rounded-lg border border-line p-4">
+                  <h3>Approve {formatUnits(draft.amount, decimals)} USDT if needed</h3>
+                  <p className={note}>
+                    This separate transaction authorizes the adapter to spend the exact amount. It does not
+                    send the transfer.
+                  </p>
+                  <CodeOutput text={approval.data} label="Copy USDT approval calldata" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      if (current()) openBuilder(approval);
+                    }}
+                  >
+                    Open exact approval in builder <ArrowRight />
+                  </Button>
+                </div>
               )}
               <CodeOutput
                 text={draft.tx.data}

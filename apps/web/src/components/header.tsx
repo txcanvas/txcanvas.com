@@ -137,6 +137,7 @@ const families = [
   { mainnet: 167000, testnet: 167013, color: "bg-pink-500" },
   { mainnet: 324, testnet: 312, color: "bg-blue-300" },
   { mainnet: 5371, testnet: 5373, color: "bg-cyan-300" },
+  { mainnet: 43111, testnet: 743111, color: "bg-orange-400" },
   { mainnet: 360, testnet: 11011, color: "bg-zinc-300" },
   { mainnet: 4663, testnet: 46630, color: "bg-green-300" },
 ] as const;
@@ -344,9 +345,14 @@ function Guide() {
           <p>
             <strong>Swap</strong> compares direct and two-hop routes on supported mainnets. Check the path,
             spender, minimum output and expiry. <strong>Bridge</strong> prepares ETH and supported token
-            transfers between Ethereum and ten L2 networks. Direct ETH, USDC and USDT0 connect supported L2s
+            transfers between Ethereum and 13 L2 networks. Direct ETH, USDC and USDT/USDT0 routes run
             via Stargate V2, Circle CCTP and LayerZero OFT. For a standard withdrawal, open Track &amp; claim
             on Ethereum and check the original L2 hash. Review each proof or claim in Builder.
+          </p>
+          <p>
+            <strong>Bridge history</strong> checks receipts in this tab. For alerts after closing the site,
+            save history on this device and enable background push for each transfer. Stop these independent
+            checks in Bridge history before clearing site data.
           </p>
           <p>
             <strong>Issue token</strong> builds a fixed-supply ERC-20 deployment. Verify the factory, supply

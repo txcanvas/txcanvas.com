@@ -39,7 +39,8 @@ export const protocolParameters: Readonly<Record<string, readonly string[]>> = {
     "Extra data",
   ],
   "proveWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes),uint256,(bytes32,bytes32,bytes32,bytes32),bytes[])":
-    ["Withdrawal", "Game index", "Output root proof", "Withdrawal proof"],
+    ["Withdrawal", "Game or output index", "Output root proof", "Withdrawal proof"],
+  "finalizeWithdrawalTransaction((uint256,address,address,uint256,uint256,bytes))": ["Withdrawal"],
   "finalizeWithdrawalTransactionExternalProof((uint256,address,address,uint256,uint256,bytes),address)": [
     "Withdrawal",
     "Proof submitter",

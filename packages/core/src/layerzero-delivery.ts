@@ -127,6 +127,8 @@ function account(bytes: Hex) {
   check(/^0x0{24}[a-f0-9]{40}$/.test(bytes), "Invalid EVM address in LayerZero message.");
   return parseAddress(sliceHex(bytes, 12));
 }
+// Ethereum USDT moves to or from the adapter. Native L2 USDT0 burns or mints.
+const tokenCounterparty = (side: Side) => (side.chainId === 1 ? side.app : zeroAddress);
 function tokenMovement(
   log: ReturnType<ReturnType<typeof receipt>>,
   from: Address,
@@ -140,7 +142,7 @@ function tokenMovement(
       log.topics[0] === padded(from) &&
       log.topics[1] === padded(to) &&
       log.data === toHex(units, { size: 32 }),
-    "The USDT0 mint or burn does not match the packet.",
+    "The token transfer does not match the packet.",
   );
 }
 
@@ -237,7 +239,13 @@ export function extractLayerZeroTransfer(input: Route & { logs: readonly Log[] }
     "LayerZero packet, GUID, amounts or pathway do not match.",
   );
   if (source.token)
-    tokenMovement(event(source.token, "transfer", 2), sender, zeroAddress, amount, encoded.index);
+    tokenMovement(
+      event(source.token, "transfer", 2),
+      sender,
+      tokenCounterparty(source),
+      amount,
+      encoded.index,
+    );
   return transfer;
 }
 
@@ -280,7 +288,7 @@ export function verifyLayerZeroDelivery(input: { transfer: LayerZeroTransfer; lo
   const paid = event(dst.pool ?? dst.app, "received", 2);
   const cached = dst.pool ? event(dst.pool, "cached", 0) : undefined;
   const alert = event(dst.endpoint, "alert", 2);
-  const mint = dst.token ? event(dst.token, "transfer", 2) : undefined;
+  const payout = dst.token ? event(dst.token, "transfer", 2) : undefined;
   if (delivered) {
     const expected = encodeAbiParameters(parseAbiParameters("(uint32,bytes32,uint64),address"), [
       origin,
@@ -297,7 +305,7 @@ export function verifyLayerZeroDelivery(input: { transfer: LayerZeroTransfer; lo
       !paid &&
         !cached &&
         !delivered &&
-        !mint &&
+        !payout &&
         value === 0n &&
         alert.topics[0] === padded(dst.app) &&
         alert.data === encodeAbiParameters(params, [origin, guid, gas, value, t.message, extra, reason]),
@@ -325,7 +333,7 @@ export function verifyLayerZeroDelivery(input: { transfer: LayerZeroTransfer; lo
       paid.data === encodeAbiParameters(parseAbiParameters("uint32,uint256"), [source.eid, received]),
     "Missing or inconsistent destination OFT payment.",
   );
-  if (dst.token) tokenMovement(mint, zeroAddress, recipient, received, paid.index);
+  if (dst.token) tokenMovement(payout, tokenCounterparty(dst), recipient, received, paid.index);
   return { kind: "delivered", retry: !delivered } as const;
 }
 

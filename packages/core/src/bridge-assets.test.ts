@@ -26,6 +26,7 @@ describe("canonical token bridges", () => {
     "ink",
     "soneium",
     "metal",
+    "hemi",
   ] as const) {
     const route = BRIDGE_ROUTES[1][destination];
     it.each(bridgeTokenPairs(route.chainId))(route.name + " round trips $symbol in raw units", (pair) => {
@@ -62,6 +63,19 @@ describe("canonical token bridges", () => {
       ]);
     });
   }
+
+  it("pins each of the 335 Ethereum pairs to unique assets per L2", () => {
+    const routes = Object.values(BRIDGE_ROUTES[1]);
+    let count = 0;
+    for (const route of routes) {
+      const pairs = bridgeTokenPairs(route.chainId);
+      count += pairs.length;
+      for (const field of ["symbol", "l1", "l2"] as const)
+        expect(new Set(pairs.map((token) => token[field].toLowerCase())).size).toBe(pairs.length);
+    }
+    expect(count).toBe(335);
+    expect(bridgeTokenPairs(743111)).toHaveLength(0);
+  });
 
   it("does not mistake native USDC for a bridged asset, round a fractional unit or reuse a token across chains", () => {
     const request = { ...fields, chainId: 1, destination: "base", token: "USDbC" } as const;
@@ -134,6 +148,8 @@ describe("canonical token bridges", () => {
   });
 
   it.each([
+    [1, "hemi", 43111, "0x5eaa10f99e7e6d177ef9f74e519e319aa49f191e"],
+    [11155111, "hemi", 743111, "0xc94b1bee63a3e101fe5f71c80f912b4f4b055925"],
     [1, "metal", 1750, "0x6d0f65d59b55b0fec5d2d15365154dcadc140bf3"],
     [11155111, "metal", 1740, "0x21530aadf4dcfb9c477171400e40d4ef615868be"],
     [1, "settlus", 5371, "0xfd4918e51d1e5aa2195c42654cf769b152c9d9c0"],

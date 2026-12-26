@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
 import { formatUnits } from "viem";
-import { BRIDGE_ROUTES, isBridgeDepositSource, type DraftChainId, type Transaction } from "@txcanvas/core";
+import {
+  BRIDGE_ROUTES,
+  isBridgeDepositSource,
+  opDeployments,
+  type DraftChainId,
+  type Transaction,
+} from "@txcanvas/core";
 import { trackWithdrawal, type WithdrawalReport } from "@txcanvas/sdk";
 import { Button } from "@txcanvas/ui/button";
 import { networks, rpcUrls } from "@/lib/ethereum";
@@ -50,6 +56,7 @@ export function WithdrawalTracker({ initial, source, select, openBuilder }: Prop
   const route = routes.find((entry) => entry.chainId === source);
   if (!route) return <ErrorNote>Choose the Ethereum parent of the withdrawal.</ErrorNote>;
   const standard = route.protocol === "standard";
+  const externalProof = standard && !opDeployments[source]?.outputOracle;
 
   function reset() {
     controller.current?.abort();
@@ -69,7 +76,7 @@ export function WithdrawalTracker({ initial, source, select, openBuilder }: Prop
           parent: chainId,
           source,
           hash,
-          proofSubmitter: submitter,
+          proofSubmitter: externalProof ? submitter : undefined,
           parentUrl: parent.endpoint,
           sourceUrl: rpcUrls[source],
           offline,
@@ -150,7 +157,7 @@ export function WithdrawalTracker({ initial, source, select, openBuilder }: Prop
                   setHash(value);
                 }}
               />
-              {standard && (
+              {externalProof && (
                 <details className="grid min-w-0 gap-3 text-sm">
                   <summary className="cursor-pointer text-muted-foreground">Find a specific proof</summary>
                   <div className="mt-3 grid gap-2">

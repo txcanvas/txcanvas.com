@@ -71,10 +71,10 @@ export function useDeliveryAlerts() {
     }
   }
 
-  function announce(key: string) {
+  function announce(key: string, hasPush = false) {
     if (sent.current.has(key)) return false;
     sent.current.add(key);
-    if (allowed.current) {
+    if (allowed.current && !hasPush) {
       try {
         if (Notification.permission !== "granted") {
           disable();

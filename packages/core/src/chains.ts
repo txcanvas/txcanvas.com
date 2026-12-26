@@ -2,6 +2,8 @@ import { defineChain } from "viem";
 import {
   arbitrum,
   arbitrumSepolia,
+  hemi,
+  hemiSepolia,
   base,
   baseSepolia,
   mainnet,
@@ -121,9 +123,11 @@ export const chainRegistry = {
   [taiko.id]: taiko,
   [zksync.id]: zksync,
   [settlus.id]: settlus,
+  [hemi.id]: hemi,
   [taikoHoodi.id]: taikoHoodi,
   [zksyncEraTestnet.id]: zksyncEraTestnet,
   [settlusSepolia.id]: settlusSepolia,
+  [hemiSepolia.id]: hemiSepolia,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -151,6 +155,7 @@ export const supportedChains = [
   taiko,
   zksync,
   settlus,
+  hemi,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -170,6 +175,7 @@ export const supportedChains = [
   taikoHoodi,
   zksyncEraTestnet,
   settlusSepolia,
+  hemiSepolia,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -222,4 +228,6 @@ export const rpcDefaults = {
   [taikoHoodi.id]: "https://rpc.hoodi.taiko.xyz",
   [zksyncEraTestnet.id]: "https://rpc.zksync-era-testnet.zksync.dev",
   [settlusSepolia.id]: "https://settlus-septestnet.g.alchemy.com/public",
+  [hemi.id]: "https://rpc.hemi.network/rpc",
+  [hemiSepolia.id]: "https://testnet.rpc.hemi.network/rpc",
 } satisfies Record<DraftChainId, string>;

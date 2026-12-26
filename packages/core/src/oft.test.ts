@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeFunctionData, padHex, parseAbi, zeroAddress } from "viem";
+import { decodeFunctionData, erc20Abi, padHex, parseAbi, zeroAddress } from "viem";
 import { buildOftParams, buildOftSend, oftChains } from "./oft";
 import { decodeCall } from "./calldata";
 
@@ -20,7 +20,7 @@ const abi = parseAbi([
 ]);
 
 describe("USDT0 direct OFT sends", () => {
-  it("pins native deployments and endpoint IDs separately from the EVM chain IDs", () => {
+  it("pins native and adapter deployments and endpoint IDs separately from the EVM chain IDs", () => {
     expect(
       oftChains.map(({ chainId, eid, token, oft }) => [chainId, eid, token.toLowerCase(), oft.toLowerCase()]),
     ).toEqual([
@@ -49,10 +49,11 @@ describe("USDT0 direct OFT sends", () => {
         "0xe7cd86e13ac4309349f30b3435a9d337750fc82d",
         "0xcb768e263fb1c62214e7cab4aa8d036d76dc59cc",
       ],
+      [1, 30101, "0xdac17f958d2ee523a2206206994597c13d831ec7", "0x6c96de32cea08842dcc4058c14d3aaad7fa41dee"],
     ]);
   });
 
-  it("encodes a direct native-fee send for every direction with no approval, hook or command", () => {
+  it("encodes a direct native-fee send with an exact approval only on Ethereum", () => {
     for (const source of oftChains) {
       for (const destination of oftChains) {
         const request = { ...input, source: source.chainId, destination: destination.chainId };
@@ -61,7 +62,13 @@ describe("USDT0 direct OFT sends", () => {
           continue;
         }
         const draft = buildOftSend(request);
-        expect(draft).not.toHaveProperty("approval");
+        if (source.chainId === 1) {
+          expect(draft.approval).toMatchObject({ to: source.token, value: 0n });
+          expect(decodeFunctionData({ abi: erc20Abi, data: draft.approval!.data })).toEqual({
+            functionName: "approve",
+            args: [source.oft, 123000001n],
+          });
+        } else expect(draft).not.toHaveProperty("approval");
         expect(draft.tx.to).toBe(source.oft);
         expect(draft.tx.value).toBe(9007199254740993n);
         expect(decodeCall(draft.tx.data).signature).toBe(signature);
@@ -90,7 +97,7 @@ describe("USDT0 direct OFT sends", () => {
   });
 
   it("rejects unsupported routes, unsafe recipients and invalid refunds", () => {
-    for (const id of [1, 130, 8453, 11155111, 421614] as const) {
+    for (const id of [130, 8453, 11155111, 421614] as const) {
       expect(() => buildOftSend({ ...input, source: id })).toThrow();
       expect(() => buildOftSend({ ...input, destination: id })).toThrow();
     }

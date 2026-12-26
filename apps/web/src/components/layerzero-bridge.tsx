@@ -46,7 +46,7 @@ export function LayerZeroBridge(props: Props) {
                 select({ asset, source: destination, destination: source, receiving: step });
             }}
           >
-            {step ? "Verify & retry" : "Send " + asset}
+            {step ? "Verify & retry" : "Send " + (asset === "USDT0" && chainId === 1 ? "USDT" : asset)}
           </Button>
         ))}
       </div>
@@ -70,7 +70,8 @@ function Delivery({ initial, asset, route, select, openBuilder }: Props) {
   >();
   const result = query.result;
   const action = result?.action;
-  const units = (amount: bigint) => formatUnits(amount, native ? 18 : 6) + " " + asset;
+  const symbol = (id: DraftChainId) => (!native && id === 1 ? "USDT" : asset);
+  const units = (amount: bigint, id: DraftChainId) => formatUnits(amount, native ? 18 : 6) + " " + symbol(id);
   function clear() {
     query.reset();
     setReviewed(false);
@@ -118,7 +119,7 @@ function Delivery({ initial, asset, route, select, openBuilder }: Props) {
         }}
       >
         <div className="panel-head">
-          <h2>Verify {asset} arrival</h2>
+          <h2>Verify {symbol(destination)} arrival</h2>
         </div>
         <div className="panel-body grid grid-cols-1 gap-5">
           <label className="grid min-w-0 gap-2 font-medium">
@@ -231,10 +232,10 @@ function Delivery({ initial, asset, route, select, openBuilder }: Props) {
               <dl className="grid min-w-0 grid-cols-1 gap-3">
                 {result.sender && <Row label="From">{result.sender}</Row>}
                 {result.recipient && <Row label="Recipient">{result.recipient}</Row>}
-                {result.amount !== undefined && <Row label="Sent">{units(result.amount)}</Row>}
+                {result.amount !== undefined && <Row label="Sent">{units(result.amount, source)}</Row>}
                 {result.received !== undefined && (
                   <Row label={result.status === "delivered" ? "Paid" : "Expected"}>
-                    {units(result.received)}
+                    {units(result.received, destination)}
                   </Row>
                 )}
                 {result.guid && <Row label="Message GUID">{result.guid}</Row>}

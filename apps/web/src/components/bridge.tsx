@@ -423,6 +423,12 @@ function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
               </select>
             </label>
           )}
+          {l2 === 43111 && token?.symbol === "cbBTC" && (
+            <p className={note}>
+              Use Hemi Standard Bridge cbBTC at <code className="break-all">{token.l2}</code>. The separate
+              OFT version has a different contract.
+            </p>
+          )}
           {selfDeposit ? (
             <div className="grid gap-2 rounded-lg border border-line p-4">
               <h3 className="font-medium">Deposit to your own account</h3>

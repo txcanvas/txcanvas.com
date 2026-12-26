@@ -399,7 +399,9 @@ async function inspect(input: Request): Promise<LayerZeroDelivery> {
       detail:
         asset === "ETH"
           ? "The destination pool reported a successful ETH payout. No matching payment remains cached."
-          : "The destination OFT and USDT0 mint events match the transfer.",
+          : transfer.destination.chainId === 1
+            ? "The Ethereum adapter released the matching USDT to the recipient."
+            : "The destination OFT and USDT0 mint events match the transfer.",
     };
   }
   if (evidence?.kind === "cached") {

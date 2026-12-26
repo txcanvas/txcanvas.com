@@ -103,9 +103,9 @@ describe("native USDT0 quotes", () => {
     expect(JSON.stringify(reads)).not.toContain(refund.slice(2));
   });
 
-  it("can quote each direction on the five native OFTs", async () => {
-    for (const source of [10, 57073, 42161, 4326, 2818] as const) {
-      for (const destination of [10, 57073, 42161, 4326, 2818] as const) {
+  it("can quote each direction including the Ethereum lockbox", async () => {
+    for (const source of [1, 10, 57073, 42161, 4326, 2818] as const) {
+      for (const destination of [1, 10, 57073, 42161, 4326, 2818] as const) {
         if (source === destination) continue;
         mock(responses(source, destination));
         await expect(quoteOft({ ...input, source, destination })).resolves.toMatchObject({
@@ -121,7 +121,7 @@ describe("native USDT0 quotes", () => {
       { offline: true },
       { confirmed: false },
       { signal: AbortSignal.abort() },
-      { source: 1 },
+      { source: 8453 },
       { destination: 10 },
       { amount: "0.0000001" },
       { refund: "bad" },

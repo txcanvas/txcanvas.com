@@ -67,8 +67,20 @@ function fixture(asset: "ETH" | "USDT0", source: DraftChainId = 10, destination:
     padHex(sender),
   );
   const erc20 = "Transfer(address,address,uint256)";
-  const burn = src.token ? [log(src.token, erc20, word(amount), padHex(sender), zeroHash)] : [];
-  const mint = dst.token ? [log(dst.token, erc20, word(received), zeroHash, padHex(recipient))] : [];
+  const burn = src.token
+    ? [log(src.token, erc20, word(amount), padHex(sender), source === 1 ? padHex(src.app) : zeroHash)]
+    : [];
+  const mint = dst.token
+    ? [
+        log(
+          dst.token,
+          erc20,
+          word(received),
+          destination === 1 ? padHex(dst.app) : zeroHash,
+          padHex(recipient),
+        ),
+      ]
+    : [];
   const paid = log(
     dst.pool ?? dst.app,
     "OFTReceived(bytes32,uint32,address,uint256)",
@@ -214,6 +226,19 @@ describe("direct LayerZero transfer evidence", () => {
     ])
       expect(() => extractLayerZeroTransfer({ ...f.route, logs })).toThrow();
     expect(() => extractLayerZeroTransfer({ ...f.route, logs: f.logs, destination: 8453 })).toThrow();
+  });
+
+  it("requires USDT custody by the exact Ethereum adapter in both directions", () => {
+    const into = fixture("USDT0", 1, 10);
+    const out = fixture("USDT0", 10, 1);
+    const [locked, ...rest] = into.logs;
+    const [released] = out.mint;
+    for (const wrong of [zeroHash, padHex(sender), padHex(into.src.token!)]) {
+      const lock = { ...locked, topics: [locked.topics[0], padHex(sender), wrong] };
+      const unlock = { ...released, topics: [released.topics[0], wrong, padHex(recipient)] };
+      expect(() => extractLayerZeroTransfer({ ...into.route, logs: [lock, ...rest] })).toThrow();
+      expect(() => out.verify(unlock, out.paid, out.delivered)).toThrow();
+    }
   });
 
   it("requires the exact USDT0 burn, mint, OFT receipt and delivery", () => {

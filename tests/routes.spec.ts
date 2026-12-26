@@ -630,6 +630,12 @@ test("Morph routes bridged USDT.e into USDT0 through native USDC offline", async
 
 for (const [network, receive, wrapped, router] of [
   [
+    "Hemi",
+    "USDC.e",
+    opWeth,
+    "0x864ddc9b50b9a0df676d826c9b9ede9f8913a160",
+  ],
+  [
     "Taiko Mainnet",
     "USDC.e",
     "0xa51894664a773981c6c112c43ce576f315d5b1b6",
@@ -658,6 +664,15 @@ for (const [network, receive, wrapped, router] of [
       await expect(page.getByText(/USDC.e is bridged/)).toBeVisible();
     } else {
       await expect(page.getByText(/ZKsync Era supports EIP-1559/)).toBeVisible();
+    }
+    if (network === "Hemi") {
+      const payToken = page.getByRole("combobox", { name: "Pay token" });
+      await expect(payToken.getByRole("option")).toHaveCount(25);
+      await expect(payToken.getByRole("option").nth(2)).toHaveText("AAVE");
+      await payToken.selectOption("cbBTC");
+      await expect(page.getByText(/OFT version has a separate contract/)).toBeVisible();
+      await expect(page.getByText(/0x1596be338b999e2376675c908168a7548c8b0525/i)).toBeVisible();
+      await payToken.selectOption("WETH");
     }
     await page.getByLabel("Pay WETH").fill("0.1");
     await page.getByLabel("Recipient of " + receive).fill(recipient);

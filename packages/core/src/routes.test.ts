@@ -261,7 +261,7 @@ describe("extended mainnet routes", () => {
   const wrapped = "0x4200000000000000000000000000000000000006";
   const chains = [
     1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326, 2818, 4663, 747474, 1750, 480, 167000,
-    324,
+    324, 43111,
   ] as const;
 
   it("uses native USDC on Unichain and bridged USDzC on Zora", () => {
@@ -293,7 +293,8 @@ describe("extended mainnet routes", () => {
 
   it("keeps each market unique and encodes exact input and allowance for every listed token", () => {
     for (const chainId of chains) {
-      const { tokens } = swapMarket(chainId);
+      const { tokens, defaultReceive, protocol } = swapMarket(chainId);
+      expect(tokens.slice(0, 2).map((t) => t.symbol)).toEqual([protocol === "v3" ? "WETH" : "ETH", defaultReceive]);
       expect(new Set(tokens.map((t) => t.pathToken)).size).toBe(tokens.length);
       expect(new Set(tokens.map((t) => t.symbol)).size).toBe(tokens.length);
       for (const item of tokens) {
@@ -309,11 +310,30 @@ describe("extended mainnet routes", () => {
     }
   });
 
-  it("rejects Ethereum UNI's unlimited uint96 allowance and values beyond that bound", () => {
-    for (const amount of ["79228162514.264337593543950335", "79228162514.264337593543950336"]) {
-      expect(() => buildSwapQuery({ ...input, amount, pay: "UNI" })).toThrow(/range/);
-    }
+  it.each([
+    [43111, "hemiBTC", 8, "0xaa40c0c7644e0b2b224509571e10ad20d9c4ef28"],
+    [43111, "cbBTC", 8, "0x1596be338b999e2376675c908168a7548c8b0525"],
+    [43111, "HEMI", 18, "0x99e3de3817f6081b2568208337ef83295b7f591d"],
+    [4326, "WSOL", 9, "0x9a96e366f6b2ed5850a38b58d355a80afd998411"],
+    [4326, "MegaSIR", 12, "0x9367a0c482703d8d9bda995b03f8e71056a72500"],
+    [8453, "SPOT", 9, "0x8f2e6758c4d6570344bd5007dec6301cd57590a0"],
+    [10, "0xBTC", 8, "0xe0bb0d3de8c10976511e5030ca403dbf4c25165b"],
+  ] as const)("pins the %i %s deployment and base units", (chainId, pay, decimals, address) => {
+    const trade = { ...input, chainId, pay, receive: "WETH", protocol: "v3", amount: "1" } as const;
+    const quote = buildSwapQuote(trade, "Uniswap V3", "0.1", startedAt);
+    expect(quote.amountIn).toBe(10n ** BigInt(decimals));
+    expect(quote.approval?.to.toLowerCase()).toBe(address);
+    expect(quote.tx.value).toBe(0n);
   });
+
+  it.each(["UNI", "COMP", "GTC", "FORTH", "BTRST"] as const)(
+    "rejects Ethereum %s's unlimited uint96 allowance and values beyond that bound",
+    (pay) => {
+      for (const amount of ["79228162514.264337593543950335", "79228162514.264337593543950336"]) {
+        expect(() => buildSwapQuery({ ...input, amount, pay })).toThrow(/range/);
+      }
+    },
+  );
 
   it("wraps and unwraps without routing or granting allowances on every supported mainnet", () => {
     const otherWeth = new Map<number, string>([
@@ -391,6 +411,13 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
 
   it.each([
     [
+      43111,
+      "USDC.e",
+      "0xad11a8beb98bbf61dbb1aa0f6d6f2ecd87b35afa",
+      "0x864ddc9b50b9a0df676d826c9b9ede9f8913a160",
+      "0xcba55304013187d49d4012f4d7e4b63a04405cd5",
+    ],
+    [
       167000,
       "USDC.e",
       "0x07d83526730c7438048d55a4fc0b850e2aab6f0b",
@@ -432,7 +459,7 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
 
   it("offers a WETH route on every verified V3 deployment without sending native ETH", () => {
     const chains = [
-      1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326, 4663, 167000, 324,
+      1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326, 4663, 167000, 324, 43111,
     ] as const;
     for (const chainId of chains) {
       const route = { ...input, chainId, protocol: "v3", pay: "WETH" } as const;

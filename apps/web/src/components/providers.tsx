@@ -48,6 +48,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
         167013: http(rpcUrls[167013]),
         312: http(rpcUrls[312]),
         5373: http(rpcUrls[5373]),
+        43111: http(rpcUrls[43111]),
+        743111: http(rpcUrls[743111]),
         360: http(rpcUrls[360]),
         4663: http(rpcUrls[4663]),
         2910: http(rpcUrls[2910]),

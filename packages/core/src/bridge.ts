@@ -8,7 +8,7 @@ import {
 } from "./arb-bridge";
 import { encodeCall } from "./calldata";
 import { buildAssetCall } from "./assets";
-import { opDeployments, bridgeTokenPairs, standardDeposit } from "./bridge-deployments";
+import { opDeployments, bridgeTokenPairs, standardDeposit, uint96Tokens } from "./bridge-deployments";
 export { opDeployments, bridgeTokenPairs, type BridgeTokenPair } from "./bridge-deployments";
 import { amountInUnits, parseAddress, type DraftChainId, type Transaction } from "./transaction";
 
@@ -31,6 +31,7 @@ export const BRIDGE_ROUTES = {
     mode: standardDeposit(34443, "Mode Mainnet"),
     ink: standardDeposit(57073, "Ink"),
     metal: standardDeposit(1750, "Metal L2"),
+    hemi: standardDeposit(43111, "Hemi"),
     settlus: standardDeposit(5371, "Settlus"),
     shape: standardDeposit(360, "Shape"),
     soneium: standardDeposit(1868, "Soneium"),
@@ -50,6 +51,7 @@ export const BRIDGE_ROUTES = {
     mode: standardDeposit(919, "Mode Sepolia"),
     ink: standardDeposit(763373, "Ink Sepolia"),
     metal: standardDeposit(1740, "Metal L2 Testnet"),
+    hemi: standardDeposit(743111, "Hemi Sepolia"),
     settlus: standardDeposit(5373, "Settlus Sepolia"),
     shape: standardDeposit(11011, "Shape Sepolia"),
     soneium: standardDeposit(1946, "Soneium Minato"),
@@ -110,7 +112,11 @@ const reserved = new Set(
     arbSys,
     "0x4200000000000000000000000000000000000007", // L2 messengers
     "0x4200000000000000000000000000000000000016", // L2 message passers
-    ...Object.values(opDeployments).flatMap(({ portal, messenger }) => [portal, messenger]),
+    ...Object.values(opDeployments).flatMap(({ portal, messenger, outputOracle }) => [
+      portal,
+      messenger,
+      ...(outputOracle ? [outputOracle] : []),
+    ]),
     // Arbitrum bridges and outboxes
     "0x8315177aB297bA92A06054cE80a67Ed4DBd7ed3a",
     "0x38f918D0E9F1b721EDaA41302E399fa1B79333a9",
@@ -131,7 +137,7 @@ function buildBridgeCall(input: BridgeInput, route: Route, deposit: boolean) {
   if (
     pair &&
     (units === maxUint256 ||
-      (["UNI", "GTC", "COMP", "FORTH", "BTRST"].includes(pair.l1Symbol) && units >= (1n << 96n) - 1n))
+      (uint96Tokens.some((symbol) => pair.l1Symbol === symbol) && units >= (1n << 96n) - 1n))
   ) {
     throw new Error("Choose a smaller amount to keep the bridge approval exact.");
   }

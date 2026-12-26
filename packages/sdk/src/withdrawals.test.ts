@@ -39,6 +39,7 @@ describe("two-network withdrawal consent", () => {
       { hash: "0x1234" },
       { hash: "0x" + "0".repeat(64) },
       { proofSubmitter: "not an address" },
+      { source: 43111, proofSubmitter: "0x" + "1".repeat(40) },
       { source: 42161, proofSubmitter: "0x" + "1".repeat(40) },
     ] as const)
       await expect(trackWithdrawal({ ...request, ...override })).rejects.toThrow();
@@ -57,6 +58,7 @@ describe("two-network withdrawal consent", () => {
   it.each([
     [130, "0x82"],
     [42161, "0xa4b1"],
+    [43111, "0xa867"],
   ] as const)("sends the hash only to the chosen L2 on %d", async (source, id) => {
     const calls = mockRpc("0x1", id);
     const report = await trackWithdrawal({ ...request, source });

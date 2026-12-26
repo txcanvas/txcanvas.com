@@ -61,7 +61,9 @@ function validateAction(source: DraftChainId, report: WithdrawalReport) {
     kind === "prove"
       ? "proveWithdrawalTransaction"
       : portal
-        ? "finalizeWithdrawalTransactionExternalProof"
+        ? opDeployments[source]?.outputOracle
+          ? "finalizeWithdrawalTransaction"
+          : "finalizeWithdrawalTransactionExternalProof"
         : "executeTransaction";
   if (
     !target ||
@@ -87,6 +89,8 @@ export async function trackWithdrawal(request: ClaimRequest): Promise<Withdrawal
   const hash = request.hash.trim();
   if (!isHash(hash) || /^0x0+$/i.test(hash)) throw new Error("Enter a 32-byte L2 transaction hash.");
   const proofSubmitter = request.proofSubmitter?.trim() ? parseAddress(request.proofSubmitter) : undefined;
+  if (proofSubmitter && opDeployments[source]?.outputOracle)
+    throw new Error("Hemi does not use a proof submitter.");
   if (proofSubmitter && route.protocol === "arbitrum")
     throw new Error("Arbitrum does not use a proof submitter.");
   try {
