@@ -628,6 +628,54 @@ test("Morph routes bridged USDT.e into USDT0 through native USDC offline", async
   expect(requests).toEqual([]);
 });
 
+for (const [network, receive, wrapped, router] of [
+  [
+    "Taiko Mainnet",
+    "USDC.e",
+    "0xa51894664a773981c6c112c43ce576f315d5b1b6",
+    "0xdd489c75be1039ec7d843a6ac2fd658350b067cf",
+  ],
+  [
+    "ZKsync Era",
+    "USDC",
+    "0x5aea5775959fbc2557cc8789bc1bf90a239d9a91",
+    "0x99c56385dabce3e81d8499d0b8d0257abc07e8a3",
+  ],
+] as const) {
+  test(network + " prepares V3-only WETH swaps offline", async ({ page, baseURL }) => {
+    const { requests } = await setup(page, baseURL!);
+    await changeChain(page, "Sepolia", network);
+    await button(page, "Swap").click();
+    await expect(button(page, "V2 trade")).toBeHidden();
+    await expect(button(page, "V3 trade")).toHaveAttribute("aria-pressed", "true");
+    await expect(button(page, "Velodrome")).toBeHidden();
+    await expect(page.getByRole("combobox", { name: "Swap path" })).toBeHidden();
+    await expect(page.getByRole("combobox", { name: "Pay token" })).toHaveValue("WETH");
+    await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue(receive);
+    await expect(page.getByRole("option", { name: "ETH", exact: true })).toHaveCount(0);
+    await expect(page.getByText(new RegExp(wrapped, "i"))).toBeVisible();
+    if (receive === "USDC.e") {
+      await expect(page.getByText(/USDC.e is bridged/)).toBeVisible();
+    } else {
+      await expect(page.getByText(/ZKsync Era supports EIP-1559/)).toBeVisible();
+    }
+    await page.getByLabel("Pay WETH").fill("0.1");
+    await page.getByLabel("Recipient of " + receive).fill(recipient);
+    await page.getByLabel("External quote (" + receive + ")").fill("1.000001");
+    await button(page, "Preview swap").click();
+    await expect(page.getByText("0.995001 " + receive, { exact: true })).toBeVisible();
+    await expect(button(page, "Open exact approval in builder")).toBeVisible();
+    await button(page, "Open swap in builder").click();
+    await expect(page.getByLabel("Destination address")).toHaveValue(new RegExp(router, "i"));
+    await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
+    const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+    expect(data.startsWith("0x5ae401dc")).toBe(true);
+    expect(data).toContain("04e45aaf" + address(wrapped));
+    expect(requests).toEqual([]);
+    expect(await page.evaluate(() => Reflect.get(window, "walletCalls"))).toEqual([]);
+  });
+}
+
 test("Robinhood Chain uses USDG and separates V2 native inputs from V3 WETH", async ({ page, baseURL }) => {
   const { requests } = await setup(page, baseURL!);
   await changeChain(page, "Sepolia", "Robinhood Chain");

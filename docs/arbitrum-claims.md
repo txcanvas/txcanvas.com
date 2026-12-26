@@ -19,6 +19,19 @@ ETH withdrawals must call [ArbSys](https://github.com/OffchainLabs/nitro-precomp
 
 Anyone can execute a valid [child-to-parent message](https://docs.arbitrum.io/how-arbitrum-works/deep-dives/l2-to-l1-messaging). Another caller might execute it after your check. A duplicate attempt can revert and still cost gas. **Claimed** means the Outbox records the message index as spent at the displayed L1 block. Check the destination and transaction outcome independently.
 
+## Finding an Ethereum payment in History
+
+History uses the same source transaction, confirmed assertion, proof and payout checks as the claim tool. It does not expose a claim draft. Once the Outbox marks the index spent, History checks up to 1,000 recent parent-chain blocks for the [OutBoxTransactionExecuted event](https://github.com/OffchainLabs/nitro-contracts/blob/main/src/bridge/IOutbox.sol). The message position is in the event data. Other withdrawals between the same gateways can occur in that range.
+
+A historical check can make up to 22 archive reads of `isSpent` to narrow down the block where it changed, then read one more range of at most 1,000 blocks. Recurring checks can skip the historical search. Each range accepts at most 256 logs. Supplying a successful L1 execution hash bypasses the search. The selected Ethereum RPC receives these filters, block numbers, hashes and execution proof root. Each history check has a 45-second deadline.
+
+The transaction and receipt must match the canonical block and Outbox event. A direct [executeTransaction](https://github.com/OffchainLabs/nitro-contracts/blob/main/src/bridge/AbsOutbox.sol) must carry the proven message with zero attached ETH. The proof used at execution can differ from the latest one. History recomputes its root and checks the Outbox registry.
+
+- An ETH withdrawal must have the expected value and recipient. The Outbox reverts if the [Bridge value call](https://github.com/OffchainLabs/nitro-contracts/blob/main/src/bridge/Bridge.sol) fails. A contract recipient can subsequently forward the funds.
+- A token payment requires the matching transfer from the L1 gateway followed by [WithdrawalFinalized](https://github.com/OffchainLabs/token-bridge-contracts/blob/main/contracts/tokenbridge/ethereum/gateway/L1ArbitrumGateway.sol) with the correct exit number, token, sender, recipient and amount.
+
+A spent flag alone or an execution relayed through another contract leaves payment unverified. Checks describe RPC evidence at the selected snapshot. They cannot establish consensus finality.
+
 ## Contract addresses
 
 The [Arbitrum chain registry](https://docs.arbitrum.io/chain-info) and [official SDK](https://github.com/OffchainLabs/arbitrum-sdk/blob/main/packages/sdk/src/lib/dataEntities/networks.ts) identify these Ethereum deployments.

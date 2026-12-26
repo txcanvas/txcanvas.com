@@ -89,6 +89,14 @@ function setup(sepolia = false) {
     signal: new AbortController().signal,
   };
   const entries: ReturnType<typeof tx>[] = [];
+  const lookup = {
+    head: 50n,
+    scheduledAt: 10n,
+    logs: [] as ReturnType<typeof tx>["receipt"]["logs"],
+    probes: 0,
+    windows: 0,
+    wrongRevert: false,
+  };
   const send = vi.fn(async (url: string, init: RequestInit) => {
     const { method, id, params } = JSON.parse(String(init.body));
     const isSource = url === sourceUrl;
@@ -100,7 +108,31 @@ function setup(sepolia = false) {
     else if (method === "eth_getBlockByNumber")
       result = matching.find((item) => item.result.blockNumber === params[0])?.block;
     else if (method === "eth_getTransactionByHash") result = item?.result;
-    else throw new Error("Unexpected deposit request");
+    else if (method === "eth_blockNumber" && !isSource) result = toHex(lookup.head);
+    else if (method === "eth_getLogs" && !isSource) {
+      lookup.windows++;
+      const [filter] = params;
+      expect(filter.address.toLowerCase()).toBe(retryable);
+      expect(filter.topics).toEqual(lookup.logs[0].topics.slice(0, 2));
+      expect(BigInt(filter.toBlock) - BigInt(filter.fromBlock)).toBeLessThan(1000n);
+      result = lookup.logs.filter(
+        (log) =>
+          BigInt(log.blockNumber) >= BigInt(filter.fromBlock) &&
+          BigInt(log.blockNumber) <= BigInt(filter.toBlock),
+      );
+    } else if (method === "eth_call" && !isSource) {
+      lookup.probes++;
+      expect(params[0].data).toBe(
+        concatHex([toFunctionSelector("getTimeout(bytes32)"), lookup.logs[0].topics[1]]),
+      );
+      if (BigInt(params[1]) >= lookup.scheduledAt)
+        return Response.json({
+          jsonrpc: "2.0",
+          id,
+          error: { code: 3, data: lookup.wrongRevert ? "0x" : toFunctionSelector("NoTicketWithID()") },
+        });
+      result = word(1_800_000_000n);
+    } else throw new Error("Unexpected deposit request");
     return Response.json({ jsonrpc: "2.0", id, result });
   });
   vi.stubGlobal("fetch", send);
@@ -237,7 +269,36 @@ function setup(sepolia = false) {
     entries.push(sent, created, paid);
     return { id, sent, created, paid };
   }
-  return { send, input, entries, eth, token };
+  function retried(failed = false) {
+    const { created, paid } = token();
+    const log = created.receipt.logs.pop()!;
+    const manual = tx(10, word(80n), "0x2", sender, retryable, "0x", 0n, [log]);
+    manual.block.transactions.push(retry);
+    paid.receipt.transactionIndex = paid.result.transactionIndex = "0x1";
+    for (const mint of paid.receipt.logs) mint.transactionIndex = "0x1";
+    entries.splice(2, 0, manual);
+    lookup.logs = manual.receipt.logs;
+    if (failed) {
+      const reverted = tx(
+        9,
+        word(42n),
+        "0x68",
+        paid.receipt.from,
+        paid.receipt.to,
+        paid.result.input,
+        0n,
+        [],
+      );
+      created.block.transactions.push(word(42n));
+      reverted.receipt.transactionIndex = reverted.result.transactionIndex = "0x1";
+      reverted.receipt.status = "0x0";
+      reverted.result.ticketId = paid.result.ticketId;
+      created.receipt.logs.push({ ...log, topics: [...log.topics.slice(0, 2), word(42n), zeroHash] });
+      entries.push(reverted);
+    }
+    return { manual, paid };
+  }
+  return { send, input, entries, eth, token, lookup, retried };
 }
 
 afterEach(() => {
@@ -326,6 +387,45 @@ describe("Arbitrum Nitro deposit discovery", () => {
       for (const log of entry.receipt.logs) log.transactionIndex = toHex(i);
     }
     await expect(verifyArbDeposit(input)).rejects.toThrow(/retry transaction/);
+  });
+  it.each([true, false])(
+    "locates a later retry, including after a failed auto attempt (%s)",
+    async (failed) => {
+      const { input, retried, lookup } = setup();
+      retried(failed);
+      await expect(verifyArbDeposit(input)).resolves.toMatchObject({
+        status: failed ? "failed" : "executed",
+      });
+      expect(lookup.windows).toBe(0);
+      await expect(verifyArbDeposit({ ...input, discover: true, historical: false })).resolves.toMatchObject({
+        status: "delivered",
+        destinationHash: retry,
+      });
+      expect(lookup.windows).toBe(1);
+      expect(lookup.probes).toBe(0);
+    },
+  );
+  it("bounds old retry searches and rejects unknown revert data and stale schedule metadata", async () => {
+    const { input, retried, lookup } = setup();
+    retried();
+    input.discover = true;
+    lookup.head = 310_000_000n;
+    await expect(verifyArbDeposit({ ...input, historical: false })).resolves.toMatchObject({
+      status: "executed",
+    });
+    expect(lookup.probes).toBe(0);
+    await expect(verifyArbDeposit(input)).resolves.toMatchObject({
+      status: "delivered",
+      destinationHash: retry,
+    });
+    expect(lookup.probes).toBeGreaterThan(1);
+    expect(lookup.probes).toBeLessThanOrEqual(22);
+    expect(lookup.windows).toBe(3);
+    lookup.wrongRevert = true;
+    await expect(verifyArbDeposit(input)).rejects.toThrow(/historical ticket/);
+    lookup.head = 20n;
+    lookup.logs = [{ ...lookup.logs[0], blockHash: word(333n) }];
+    await expect(verifyArbDeposit(input)).rejects.toThrow(/differs/);
   });
   it("requires a matching ticket for later redemption outside the original schedule", async () => {
     const { input, token } = setup();

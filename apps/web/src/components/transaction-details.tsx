@@ -32,8 +32,10 @@ export function Layer2FeeNote({ chainId }: { chainId: DraftChainId }) {
         ? "Arbitrum gas estimates include the L1 data component. Use a fresh Arbitrum estimate even for ETH transfers. The data cost can change."
         : chainId === 4326 || chainId === 6343
           ? "Use a fresh MegaETH fee estimate. Gas and resource limits are chain-specific. Verify the full cost before signing."
-          : [2818, 2910, 4663, 46630, 747474, 737373].includes(chainId)
-            ? "Use a fresh estimate on this network. Verify the total cost in your wallet, including any settlement fees."
+          : [2818, 2910, 4663, 46630, 747474, 737373, 167000, 167013, 324, 312].includes(chainId)
+            ? chainId === 324 || chainId === 312
+              ? "Use a fresh estimate on this network. Check ZKsync gas and pubdata costs and set the priority fee to zero. Only type 2 transactions are supported."
+              : "Use a fresh estimate on this network. Verify the total cost in your wallet, including any settlement fees."
             : chainId === 59144 || chainId === 59141
               ? "Use a fresh Linea fee estimate and confirm the total in your wallet. Fees can change before submission."
               : "Gas figures cover L2 execution only. Allow extra ETH for L1 data and any operator fee. Check the total in your wallet."}

@@ -102,6 +102,12 @@ for (const [name, chainId, offline] of [
   ["Katana", 747474, true],
   ["Metal L2 Testnet", 1740, false],
   ["Katana Bokuto", 737373, false],
+  ["Taiko Mainnet", 167000, true],
+  ["ZKsync Era", 324, true],
+  ["Settlus", 5371, true],
+  ["Taiko Hoodi", 167013, false],
+  ["ZKsync Era Testnet", 312, false],
+  ["Settlus Sepolia", 5373, false],
   ["Shape", 360, true],
   ["Robinhood Chain", 4663, true],
   ["Morph Hoodi", 2910, false],
@@ -129,7 +135,7 @@ for (const [name, chainId, offline] of [
         ? "Arbitrum gas estimates"
         : name.startsWith("MegaETH")
           ? "Use a fresh MegaETH fee estimate"
-          : /^(Morph|Robinhood|Katana)/.test(name)
+          : /^(Morph|Robinhood|Katana|Taiko|ZKsync)/.test(name)
             ? "Use a fresh estimate on this network"
             : name.startsWith("Linea")
               ? "Use a fresh Linea fee estimate"

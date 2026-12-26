@@ -44,6 +44,7 @@ export * from "./standard-delivery";
 export * from "./delivery-discovery";
 export * from "./bridge-history";
 export * from "./arb-deposit";
+export { verifyArbWithdrawal } from "./arb-withdrawal";
 export * from "./withdrawals";
 export * from "./routes";
 

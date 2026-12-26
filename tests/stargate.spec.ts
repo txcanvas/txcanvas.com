@@ -25,7 +25,7 @@ async function open(page: Page, online = false) {
   }
   await btn(page, "Bridge").click();
   await btn(page, "Direct ETH").click();
-  await expect(page.getByLabel("ETH destination").locator("option")).toHaveCount(5);
+  await expect(page.getByLabel("ETH destination").locator("option")).toHaveCount(6);
   await page.getByLabel("ETH destination").selectOption("8453");
   await page.getByLabel("Destination recipient").fill(recipient);
   await page.getByLabel("Source fee refund address").fill(refund);

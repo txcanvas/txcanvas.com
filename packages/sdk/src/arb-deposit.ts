@@ -1,10 +1,4 @@
-import {
-  arbGateways,
-  arbTokenPairs,
-  buildArbTokenDeposit,
-  parseAddress,
-  type DraftChainId,
-} from "@txcanvas/core";
+import { arbGateways, arbTokenPairs, buildArbTokenDeposit, parseAddress } from "@txcanvas/core";
 import {
   concatHex,
   decodeAbiParameters,
@@ -13,35 +7,26 @@ import {
   encodeFunctionData,
   formatUnits,
   getAddress,
-  isHash,
-  isHex,
   keccak256,
   padHex,
   parseAbi,
   parseAbiParameters,
   sliceHex,
-  toEventSelector,
   toFunctionSelector,
+  toEventSelector,
+  isHash,
   toHex,
   toRlp,
   zeroHash,
   type Address,
   type Hex,
 } from "viem";
+import { request, record, type Read } from "./delivery-discovery-rpc";
 import { rpcQuantity } from "./diagnostics";
-import { receiptRpc, record, type Read } from "./delivery-discovery-rpc";
+import { checkArbLog, locateArbEvent } from "./arb-discovery";
+import { arbReaders, check, receipt, same, type ArbRequest, type Receipt } from "./arb-receipts";
 
-type Request = {
-  source: DraftChainId;
-  destination: DraftChainId;
-  hash: string;
-  destinationHash?: string;
-  sourceUrl: string;
-  destinationUrl: string;
-  offline: boolean;
-  confirmed: boolean;
-  signal: AbortSignal;
-};
+type Request = ArbRequest & { discover?: boolean };
 export type ArbDeposit = {
   status: "pending" | "delivered" | "failed" | "executed";
   detail: string;
@@ -74,122 +59,6 @@ const alias = (account: Address) =>
   getAddress(
     toHex(BigInt.asUintN(160, BigInt(account) + 0x1111000000000000000000000000000000001111n), { size: 20 }),
   );
-const same = (a: unknown, b: string) => typeof a === "string" && a.toLowerCase() === b.toLowerCase();
-function check(ok: unknown, detail: string): asserts ok {
-  if (!ok) throw new Error(detail);
-}
-function hashOf(value: string) {
-  const hash = value.trim().toLowerCase();
-  check(isHash(hash) && hash !== zeroHash, "Enter a nonzero 32-byte Arbitrum deposit or transaction hash.");
-  return hash;
-}
-
-async function receipt(read: Read, hash: Hex) {
-  const tx = await read("eth_getTransactionReceipt", [hash]);
-  if (tx === null) return;
-  check(
-    record(tx) &&
-      tx.transactionHash === hash &&
-      (tx.status === "0x1" || tx.status === "0x0") &&
-      typeof tx.blockHash === "string" &&
-      isHash(tx.blockHash) &&
-      tx.blockHash !== zeroHash &&
-      typeof tx.blockNumber === "string" &&
-      rpcQuantity(tx.blockNumber) > 0n &&
-      typeof tx.transactionIndex === "string" &&
-      rpcQuantity(tx.transactionIndex) < 1_000_000n &&
-      typeof tx.from === "string" &&
-      typeof tx.to === "string" &&
-      Array.isArray(tx.logs) &&
-      tx.logs.length <= 256,
-    "Invalid Arbitrum deposit receipt.",
-  );
-  const block = await read("eth_getBlockByNumber", [tx.blockNumber, false]);
-  check(
-    record(block) &&
-      block.hash === tx.blockHash &&
-      block.number === tx.blockNumber &&
-      Array.isArray(block.transactions) &&
-      block.transactions[Number(tx.transactionIndex)] === hash,
-    "The Arbitrum deposit receipt is not in the current block.",
-  );
-  let previous = -1n;
-  const logs = tx.logs.map((log) => {
-    check(
-      record(log) &&
-        log.removed === false &&
-        log.blockHash === tx.blockHash &&
-        log.blockNumber === tx.blockNumber &&
-        log.transactionHash === hash &&
-        log.transactionIndex === tx.transactionIndex &&
-        typeof log.address === "string" &&
-        /^0x[a-fA-F0-9]{40}$/.test(log.address) &&
-        Array.isArray(log.topics) &&
-        log.topics.length <= 4 &&
-        log.topics.every(isHash) &&
-        isHex(log.data, { strict: true, even: true }) &&
-        log.data.length <= 32770,
-      "Invalid Arbitrum deposit event.",
-    );
-    const index = rpcQuantity(log.logIndex);
-    check(index > previous, "The Arbitrum deposit event order is inconsistent.");
-    previous = index;
-    return {
-      address: log.address,
-      topics: log.topics.map((t: Hex) => t.toLowerCase() as Hex),
-      data: log.data.toLowerCase() as Hex,
-      index,
-    };
-  });
-  function event(address: Address, signature: string, indexed: number) {
-    const selector = toEventSelector(signature);
-    const matches = logs.filter((log) => same(log.address, address) && log.topics[0] === selector);
-    check(
-      matches.length <= 1 && (!matches.length || matches[0].topics.length === indexed + 1),
-      "Ambiguous Arbitrum deposit events.",
-    );
-    return matches[0] as (typeof matches)[number] | undefined;
-  }
-  const from = parseAddress(tx.from),
-    to = parseAddress(tx.to);
-  const { blockHash, blockNumber, transactionIndex, type: txType } = tx;
-  async function transaction() {
-    const result = await read("eth_getTransactionByHash", [hash]);
-    check(
-      record(result) &&
-        result.hash === hash &&
-        result.blockHash === blockHash &&
-        result.blockNumber === blockNumber &&
-        result.transactionIndex === transactionIndex &&
-        result.type === txType &&
-        same(result.from, from) &&
-        same(result.to, to) &&
-        isHex(result.input, { strict: true, even: true }) &&
-        result.input.length <= 32770,
-      "Arbitrum transaction and receipt do not match.",
-    );
-    return {
-      data: result.input.toLowerCase() as Hex,
-      value: rpcQuantity(result.value),
-      type: result.type,
-      ticketId: result.ticketId,
-      requestId: result.requestId,
-    };
-  }
-  return {
-    event,
-    transaction,
-    to,
-    from,
-    type: tx.type,
-    success: tx.status === "0x1",
-    blockNumber: rpcQuantity(tx.blockNumber),
-    blockHash,
-    transactionIndex: rpcQuantity(transactionIndex),
-  };
-}
-type Receipt = NonNullable<Awaited<ReturnType<typeof receipt>>>;
-
 // Nitro transaction IDs include the type byte. Only the request number is
 // always padded to 32 bytes. Numeric RLP zero is the empty byte string.
 function transactionId(type: "0x64" | "0x69", fields: (Hex | bigint)[]) {
@@ -365,7 +234,89 @@ function ticket(sent: Receipt, msg: Message) {
   return { id, pair, sender, recipient, amount, data, request };
 }
 
-async function tokenDeposit(sent: Receipt, msg: Message, read: Read, target?: Hex): Promise<ArbDeposit> {
+const scheduleEvent = "RedeemScheduled(bytes32,bytes32,uint64,uint64,address,uint256,uint256)";
+function readSchedule(source: Receipt, id: Hex) {
+  const log = source.event(precompile, scheduleEvent, 3);
+  if (log) {
+    const fields = parseAbiParameters("uint64,address,uint256,uint256");
+    check(
+      log.topics[1] === id &&
+        log.topics[2] !== zeroHash &&
+        log.topics[2] !== id &&
+        log.data.length === 258 &&
+        BigInt(log.topics[3]) < 1n << 64n &&
+        encodeAbiParameters(fields, decodeAbiParameters(fields, log.data)) === log.data,
+      "Mismatched Arbitrum automatic redemption.",
+    );
+  }
+  return log;
+}
+
+// After creation getTimeout returns a timestamp for a live ticket. The
+// specific NoTicketWithID revert also covers cancellation or expiry. Only a
+// separately verified retry and token mint can establish payment.
+async function findRetry(input: Request, read: Read, id: Hex, creation: Receipt, automatic?: Hex) {
+  const head = rpcQuantity(await read("eth_blockNumber"));
+  const data = concatHex([toFunctionSelector("getTimeout(bytes32)"), id]);
+  let next = 200;
+  async function disappeared(block: bigint) {
+    const query = {
+      jsonrpc: "2.0",
+      id: ++next,
+      method: "eth_call",
+      params: [{ to: precompile, data }, toHex(block)],
+    };
+    const reply = await request(input.destinationUrl, input.signal, JSON.stringify(query));
+    check(record(reply) && reply.jsonrpc === "2.0" && reply.id === query.id, "Invalid ticket lookup.");
+    if ("error" in reply) {
+      check(
+        !("result" in reply) &&
+          record(reply.error) &&
+          (reply.error.code === 3 || reply.error.code === -32000 || reply.error.code === -32015) &&
+          reply.error.data === toFunctionSelector("NoTicketWithID()"),
+        "The RPC cannot verify the historical ticket. Supply its retry hash.",
+      );
+      return true;
+    }
+    check(
+      typeof reply.result === "string" &&
+        isHash(reply.result) &&
+        BigInt(reply.result) > 0n &&
+        BigInt(reply.result) < 1n << 64n,
+      "Invalid ticket timeout.",
+    );
+    return false;
+  }
+  const found = await locateArbEvent({
+    read,
+    address: precompile,
+    topics: [toEventSelector(scheduleEvent), id],
+    first: creation.blockNumber,
+    head,
+    transitioned: input.historical !== false ? disappeared : undefined,
+  });
+  if (!found || found.hash === id) return;
+  const source = await receipt(read, found.hash);
+  check(
+    source?.success &&
+      source.blockNumber >= creation.blockNumber &&
+      (source.blockNumber !== creation.blockNumber ||
+        (source.blockHash === creation.blockHash && source.transactionIndex > creation.transactionIndex)),
+    "Expected a successful redemption schedule after ticket creation.",
+  );
+  const schedule = readSchedule(source, id);
+  checkArbLog(found, source, schedule);
+  check(schedule && schedule.topics[2] !== automatic, "The retry schedule duplicates an earlier attempt.");
+  return { hash: schedule.topics[2], source };
+}
+
+async function tokenDeposit(
+  input: Request,
+  sent: Receipt,
+  msg: Message,
+  read: Read,
+  target?: Hex,
+): Promise<ArbDeposit> {
   const { id, pair, sender, recipient, amount, data, request } = ticket(sent, msg);
   const sourceTx = await sent.transaction();
   check(
@@ -395,24 +346,8 @@ async function tokenDeposit(sent: Receipt, msg: Message, read: Read, target?: He
     created && created.topics[1] === id && created.data === "0x",
     "Missing or mismatched retryable ticket creation.",
   );
-  const schedule = creation.event(
-    precompile,
-    "RedeemScheduled(bytes32,bytes32,uint64,uint64,address,uint256,uint256)",
-    3,
-  );
-  if (schedule) {
-    const fields = parseAbiParameters("uint64,address,uint256,uint256");
-    check(
-      schedule.index > created.index &&
-        schedule.topics[1] === id &&
-        schedule.topics[2] !== zeroHash &&
-        schedule.topics[2] !== id &&
-        schedule.data.length === 258 &&
-        BigInt(schedule.topics[3]) < 1n << 64n &&
-        encodeAbiParameters(fields, decodeAbiParameters(fields, schedule.data)) === schedule.data,
-      "Mismatched Arbitrum automatic redemption.",
-    );
-  }
+  const schedule = readSchedule(creation, id);
+  check(!schedule || schedule.index > created.index, "Unexpected retryable event order.");
   const chosen = target === id || !target ? schedule?.topics[2] : target;
   const executed: ArbDeposit = {
     ...info,
@@ -420,85 +355,88 @@ async function tokenDeposit(sent: Receipt, msg: Message, read: Read, target?: He
     detail:
       "The ticket was created. Provide a successful retry transaction hash to verify the token payment.",
   };
-  if (!chosen) return executed;
-  const payment = await receipt(read, chosen);
-  if (!payment) return executed;
-  check(
-    payment.type === "0x68" &&
-      payment.from === msg.poster &&
-      payment.to === arbGateways.l2 &&
-      (payment.blockNumber > creation.blockNumber ||
-        (payment.blockNumber === creation.blockNumber &&
-          payment.blockHash === creation.blockHash &&
-          payment.transactionIndex > creation.transactionIndex)),
-    "Expected a retry transaction for the L2 standard gateway.",
-  );
-  const tx = await payment.transaction();
-  check(
-    tx.type === "0x68" &&
-      tx.data === data &&
-      tx.value === 0n &&
-      (tx.ticketId === id || (tx.ticketId === undefined && schedule?.topics[2] === chosen)),
-    "The redemption is not linked to this ticket and gateway call.",
-  );
-  if (!payment.success)
+  const { blockNumber, blockHash, transactionIndex } = creation;
+  const first = chosen ? await retryResult(chosen) : executed;
+  if (input.discover !== true || (target && target !== id) || first.status === "delivered") return first;
+  const retry = await findRetry(input, read, id, creation, chosen);
+  return retry ? retryResult(retry.hash, retry.source) : first;
+
+  async function retryResult(chosen: Hex, scheduled?: Receipt): Promise<ArbDeposit> {
+    const payment = await receipt(read, chosen);
+    if (!payment) return executed;
+    if (scheduled)
+      check(
+        payment.blockNumber === scheduled.blockNumber &&
+          payment.blockHash === scheduled.blockHash &&
+          payment.transactionIndex > scheduled.transactionIndex,
+        "The retry does not follow its schedule in the same block.",
+      );
+    check(
+      payment.type === "0x68" &&
+        payment.from === msg.poster &&
+        payment.to === arbGateways.l2 &&
+        (payment.blockNumber > blockNumber ||
+          (payment.blockNumber === blockNumber &&
+            payment.blockHash === blockHash &&
+            payment.transactionIndex > transactionIndex)),
+      "Expected a retry transaction for the L2 standard gateway.",
+    );
+    const tx = await payment.transaction();
+    check(
+      tx.type === "0x68" &&
+        tx.data === data &&
+        tx.value === 0n &&
+        (tx.ticketId === id || (tx.ticketId === undefined && (scheduled || schedule?.topics[2] === chosen))),
+      "The redemption is not linked to this ticket and gateway call.",
+    );
+    if (!payment.success)
+      return {
+        ...info,
+        status: "failed",
+        detail:
+          "This redemption reverted. A later redemption may still succeed. Check its retry hash separately.",
+      };
+    const mint = payment.event(pair.l2, "Transfer(address,address,uint256)", 2);
+    const paid = payment.event(arbGateways.l2, "DepositFinalized(address,address,address,uint256)", 3);
+    if (!mint && !paid)
+      return {
+        ...executed,
+        detail:
+          "The gateway call executed without evidence of a token payment. Check for a forced withdrawal.",
+      };
+    check(
+      mint &&
+        paid &&
+        mint.index < paid.index &&
+        mint.topics[1] === zeroHash &&
+        same(mint.topics[2], padHex(recipient)) &&
+        mint.data === word(amount) &&
+        same(paid.topics[1], padHex(pair.l1)) &&
+        same(paid.topics[2], padHex(sender)) &&
+        same(paid.topics[3], padHex(recipient)) &&
+        paid.data === word(amount),
+      "The destination token mint and gateway event do not match this deposit.",
+    );
     return {
       ...info,
-      status: "failed",
-      detail:
-        "This redemption reverted. A later redemption may still succeed. Check its retry hash separately.",
+      status: "delivered",
+      destinationHash: chosen,
+      detail: "The retry transaction links the deposit to the destination gateway and the exact token mint.",
     };
-  const mint = payment.event(pair.l2, "Transfer(address,address,uint256)", 2);
-  const paid = payment.event(arbGateways.l2, "DepositFinalized(address,address,address,uint256)", 3);
-  if (!mint && !paid)
-    return {
-      ...executed,
-      detail: "The gateway call executed without evidence of a token payment. Check for a forced withdrawal.",
-    };
-  check(
-    mint &&
-      paid &&
-      mint.index < paid.index &&
-      mint.topics[1] === zeroHash &&
-      same(mint.topics[2], padHex(recipient)) &&
-      mint.data === word(amount) &&
-      same(paid.topics[1], padHex(pair.l1)) &&
-      same(paid.topics[2], padHex(sender)) &&
-      same(paid.topics[3], padHex(recipient)) &&
-      paid.data === word(amount),
-    "The destination token mint and gateway event do not match this deposit.",
-  );
-  return {
-    ...info,
-    status: "delivered",
-    destinationHash: chosen,
-    detail: "The retry transaction links the deposit to the destination gateway and the exact token mint.",
-  };
+  }
 }
 
 /** Read-only Nitro deposit verification for the two supported parent chains. */
-export async function verifyArbDeposit(input: Request): Promise<ArbDeposit> {
-  input.signal.throwIfAborted();
-  check(
-    input.offline === false && input.confirmed === true,
-    "Confirm the source and destination RPC checks.",
-  );
+export async function verifyArbDeposit(options: Request): Promise<ArbDeposit> {
+  // Keep later archive probes on the endpoint checked before the first read.
+  const input = { ...options };
   const { source, destination } = input;
   check(
     (destination === 42161 || destination === 421614) && networks[destination].parent === source,
     "Choose a supported Ethereum to Arbitrum deposit route.",
   );
   const network = networks[destination];
-  const hash = hashOf(input.hash),
-    target = input.destinationHash?.trim() ? hashOf(input.destinationHash) : undefined;
-  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(45_000)]);
-  const src = receiptRpc(input.sourceUrl, signal),
-    dst = receiptRpc(input.destinationUrl, signal);
-  const ids = await Promise.all([src.rpc("eth_chainId"), dst.rpc("eth_chainId")]);
-  check(
-    ids[0] === toHex(source) && ids[1] === toHex(destination),
-    "Unexpected Arbitrum deposit RPC networks.",
-  );
+  const { hash, target, signal, src, dst } = await arbReaders(input);
   const sent = await receipt(src.read, hash);
   if (!sent) return { status: "pending", detail: "No source transaction receipt is available yet." };
   check(
@@ -511,7 +449,7 @@ export async function verifyArbDeposit(input: Request): Promise<ArbDeposit> {
   const result =
     sent.to === network.inbox
       ? await ethDeposit(destination, sent, msg, dst.read, target)
-      : await tokenDeposit(sent, msg, dst.read, target);
+      : await tokenDeposit({ ...input, signal }, sent, msg, dst.read, target);
   signal.throwIfAborted();
   return result;
 }

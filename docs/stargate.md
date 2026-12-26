@@ -1,6 +1,6 @@
 # Native ETH transfers with Stargate V2
 
-TxCanvas prepares a direct [Stargate Taxi](https://stargateprotocol.gitbook.io/stargate/v2-developer-docs/integrate-with-stargate/how-to-swap) between two different L2 mainnets in the table below. Each endpoint uses a native ETH pool. The transaction is signed on the source network. The destination receives native ETH. No token approval, wrapping or separate mint transaction is required.
+TxCanvas prepares a direct [Stargate Taxi](https://stargateprotocol.gitbook.io/stargate/v2-developer-docs/integrate-with-stargate/how-to-swap) between two different mainnets in the table below. Each endpoint uses a native ETH pool. The transaction is signed on the source network. The destination receives native ETH. No token approval, wrapping or separate mint transaction is required.
 
 ## Supported deployments
 
@@ -8,6 +8,7 @@ The [Stargate V2 registry](https://stargateprotocol.gitbook.io/stargate/v2-devel
 
 | Network | Chain ID | EID | StargatePoolNative |
 | --- | ---: | ---: | --- |
+| [Ethereum](https://github.com/stargate-protocol/stargate-v2/blob/main/packages/stg-evm-v2/deployments/ethereum-mainnet/StargatePoolNative.json) | 1 | 30101 | `0x77b2043768d28E9C9aB44E1aBfC95944bcE57931` |
 | [OP Mainnet](https://github.com/stargate-protocol/stargate-v2/blob/main/packages/stg-evm-v2/deployments/optimism-mainnet/StargatePoolNative.json) | 10 | 30111 | `0xe8CDF27AcD73a434D661C84887215F7598e7d0d3` |
 | [Arbitrum One](https://github.com/stargate-protocol/stargate-v2/blob/main/packages/stg-evm-v2/deployments/arbitrum-mainnet/StargatePoolNative.json) | 42161 | 30110 | `0xA45B5130f36CDcA45667738e2a258AB09f4A5f7F` |
 | [Base](https://github.com/stargate-protocol/stargate-v2/blob/main/packages/stg-evm-v2/deployments/base-mainnet/StargatePoolNative.json) | 8453 | 30184 | `0xdc181Bd607330aeeBEF6ea62e03e5e1Fb4B6F7C7` |
@@ -16,6 +17,8 @@ The [Stargate V2 registry](https://stargateprotocol.gitbook.io/stargate/v2-devel
 | [Soneium](https://github.com/stargate-protocol/stargate-v2/blob/main/packages/stg-evm-v2/deployments/soneium-mainnet/StargatePoolNative.json) | 1868 | 30340 | `0x2F6F07CDcf3588944Bf4C42aC74ff24bF56e7590` |
 
 The list covers [native ETH pool assets](https://stargateprotocol.gitbook.io/stargate/v2-developer-docs/technical-reference/v2-supported-networks-and-assets). It excludes Hydra routes, wrapped ETH, non-ETH assets and networks affected by [LayerZero's support withdrawal](https://layerzero.network/blog/support-update-july-24-2026), including Mode. Network support can change. A deployment record cannot establish that a particular path currently has sufficient liquidity or that a pool is unpaused.
+
+Ethereum adds twelve directions to the thirty L2-to-L2 routes. Choose **Direct ETH** for the pool transfer. **Deposit** and **Withdraw** remain separate canonical bridges with different settlement and fee rules. Check the [Ethereum TokenMessaging deployment](https://github.com/stargate-protocol/stargate-v2/blob/main/packages/stg-evm-v2/deployments/ethereum-mainnet/TokenMessaging.json) and [LayerZero endpoint](https://docs.layerzero.network/v2/deployments/chains/ethereum) before sending.
 
 ## Review the transfer
 

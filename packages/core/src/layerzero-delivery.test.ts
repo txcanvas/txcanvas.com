@@ -129,6 +129,7 @@ describe("direct LayerZero transfer evidence", () => {
     const common = "0x1a44076050125825900e736c501f859c50fe728c";
     const other = "0x6f475642a6e85809b1c36fa62763669b1b48dd5b";
     for (const [id, expected] of [
+      [1, common],
       [10, common],
       [42161, common],
       [8453, common],
@@ -148,7 +149,7 @@ describe("direct LayerZero transfer evidence", () => {
         }).source.endpoint.toLowerCase(),
       ).toBe(expected);
     }
-    for (const id of [1, 11155111, 10, 1946, 2818] as const) {
+    for (const id of [11155111, 10, 1946, 2818] as const) {
       expect(() => layerZeroRoute({ source: 10, destination: id, asset: "ETH" })).toThrow();
     }
   });

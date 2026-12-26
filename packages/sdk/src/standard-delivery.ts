@@ -4,6 +4,7 @@ import {
   standardPayout,
   parseAddress,
   type DraftChainId,
+  type StandardTransfer,
 } from "@txcanvas/core";
 import {
   BaseError,
@@ -12,6 +13,7 @@ import {
   http,
   isHash,
   isHex,
+  toEventSelector,
   toFunctionSelector,
   toHex,
   zeroHash,
@@ -21,6 +23,7 @@ import {
   type RpcTransactionReceipt,
 } from "viem";
 import { rpcQuantity } from "./diagnostics";
+import { findIndexedEvent, logWindow, receiptRpc } from "./delivery-discovery-rpc";
 
 type Request = {
   source: DraftChainId;
@@ -188,7 +191,60 @@ function reader(endpoint: string, signal: AbortSignal) {
   };
 }
 
-async function inspect(input: Request): Promise<StandardDelivery> {
+// A relay succeeds at most once. FailedRelayedMessage is repeatable, so for
+// an unsuccessful finalized withdrawal locate the portal's single event instead.
+async function locate(
+  input: Request,
+  transfer: StandardTransfer,
+  block: Hex,
+  historical: boolean,
+  success: boolean,
+  failedRelay: boolean,
+) {
+  const { route, relayHash, withdrawalHash } = transfer;
+  const address = success ? route.receivingMessenger : route.l1.portal;
+  const key = success ? relayHash : withdrawalHash;
+  check(key, "Expected a finalized withdrawal or successful relay.");
+  const event = success ? "RelayedMessage(bytes32)" : "WithdrawalFinalized(bytes32,bool)";
+  const expected = {
+    address,
+    topics: [toEventSelector(event), key],
+    data: success ? ("0x" as const) : toHex(failedRelay ? 1n : 0n, { size: 32 }),
+  };
+  const { rpc, read } = receiptRpc(input.destinationUrl, input.signal);
+  check(
+    (await rpc("eth_chainId")).toLowerCase() === toHex(input.destination),
+    "Unexpected destination network during Standard Bridge discovery.",
+  );
+  const head = BigInt(block);
+  const first = head > logWindow ? head - logWindow + 1n : 1n;
+  const recent = await findIndexedEvent(read, expected, first, head);
+  if (recent) return { ...recent, expected };
+  if (!historical || first === 1n) return;
+  const method = success ? "successfulMessages(bytes32)" : "finalizedWithdrawals(bytes32)";
+  const data = concatHex([toFunctionSelector(method), key]);
+  let lo = 1n,
+    hi = first - 1n;
+  // Historical calls only narrow the second log range. An empty response
+  // can predate deployment and is never accepted as current contract state.
+  for (let step = 0; step < 22 && hi - lo >= logWindow; step++) {
+    const mid = (lo + hi) / 2n;
+    const result = await read("eth_call", [{ to: address, data }, toHex(mid)]);
+    if (result === "0x" || result === zeroHash) lo = mid + 1n;
+    else if (result === toHex(1n, { size: 32 })) hi = mid;
+    else throw new Error("Invalid historical Standard Bridge status.");
+  }
+  if (hi - lo >= logWindow) return;
+  const older = await findIndexedEvent(read, expected, lo, hi);
+  if (older) return { ...older, expected };
+}
+
+type Candidate = NonNullable<Awaited<ReturnType<typeof locate>>> & {
+  sourceBlock: Hex;
+  transfer: StandardTransfer;
+};
+
+async function inspect(input: Request, historical?: boolean, candidate?: Candidate): Promise<StandardDelivery> {
   const { source, destination, signal } = input;
   signal.throwIfAborted();
   check(
@@ -215,6 +271,15 @@ async function inspect(input: Request): Promise<StandardDelivery> {
   const transfer = extractStandardTransfer(source, destination, origin.logs);
   const { depositHash, withdrawalHash, relayHash, sender, recipient, amount, symbol, decimals } = transfer;
   check(sender === origin.from, "The sender differs from the source transaction account.");
+  if (candidate) {
+    check(
+      candidate.sourceBlock === origin.tx.blockHash &&
+        candidate.transfer.relayHash === relayHash &&
+        candidate.transfer.withdrawalHash === withdrawalHash &&
+        candidate.transfer.depositHash === depositHash,
+      "The source transfer changed during Standard Bridge discovery.",
+    );
+  }
   const destinationHash = target ?? depositHash;
   const details = {
     sender,
@@ -226,6 +291,22 @@ async function inspect(input: Request): Promise<StandardDelivery> {
     destinationHash,
   };
   const result = destinationHash ? await dst.receipt(destinationHash) : null;
+  if (candidate) {
+    const { expected } = candidate;
+    const log = result?.logs.find((l) => l.logIndex !== null && BigInt(l.logIndex) === candidate.logIndex);
+    check(
+      result?.tx.status === "0x1" &&
+        result.hash === candidate.hash &&
+        result.tx.blockHash === candidate.blockHash &&
+        result.tx.blockNumber === toHex(candidate.blockNumber) &&
+        result.tx.transactionIndex === candidate.index &&
+        log?.address.toLowerCase() === expected.address.toLowerCase() &&
+        log.topics.length === expected.topics.length &&
+        expected.topics.every((topic, i) => log.topics[i].toLowerCase() === topic.toLowerCase()) &&
+        log.data.toLowerCase() === expected.data,
+      "The discovered Standard Bridge event no longer matches its receipt.",
+    );
+  }
   const block = await dst.head();
   check(
     !result || rpcQuantity(block) >= rpcQuantity(result.tx.blockNumber),
@@ -242,14 +323,33 @@ async function inspect(input: Request): Promise<StandardDelivery> {
     detail:
       "The messenger recorded a later or separate success. Enter its transaction hash to verify payment.",
   };
+  const discover = async (fallback: StandardDelivery): Promise<StandardDelivery> => {
+    if (historical === undefined || (target && !result)) return fallback;
+    const failedRelay =
+      !success && (await dst.state(route.receivingMessenger, "failedMessages", relayHash, block));
+    const found = await locate(input, transfer, block, historical, success, failedRelay);
+    if (!found) return fallback;
+    // Repeat the chain, source, canonical receipt, contract state and payout
+    // checks with discovery disabled. Never use a log as proof of payment.
+    const verified = await inspect({ ...input, destinationHash: found.hash }, undefined, {
+      ...found,
+      sourceBlock: origin.tx.blockHash,
+      transfer,
+    });
+    check(
+      verified.destinationHash === found.hash && verified.status === (success ? "delivered" : "failed"),
+      "The discovered Standard Bridge receipt conflicts with the current transfer.",
+    );
+    return verified;
+  };
   if (!result) {
-    if (success) return executed;
+    if (success) return discover(executed);
     if (finalized)
-      return {
+      return discover({
         ...details,
         status: "failed",
         detail: "The portal finalized without a successful relay. Check the finalization receipt.",
-      };
+      });
     return {
       ...details,
       status: "pending",
@@ -266,6 +366,7 @@ async function inspect(input: Request): Promise<StandardDelivery> {
       "Expected the derived L2 deposit from the aliased L1 messenger.",
     );
   } else if (replay) {
+    check(result.tx.type !== "0x7e", "Expected a direct messenger replay.");
     await dst.verifyReplay(result.tx, transfer.relay);
     check(
       await dst.state(route.receivingMessenger, "failedMessages", relayHash, block),
@@ -279,7 +380,7 @@ async function inspect(input: Request): Promise<StandardDelivery> {
   if (result.tx.status === "0x0") {
     check((derived || replay) && !result.logs.length, "Supply the successful finalization transaction hash.");
     return success
-      ? executed
+      ? discover(executed)
       : {
           ...details,
           status: "failed",
@@ -298,7 +399,7 @@ async function inspect(input: Request): Promise<StandardDelivery> {
         : "The matching ETH payment and relay succeeded in the destination receipt.",
     };
   }
-  if (success) return executed;
+  if (success) return discover(executed);
   if (payment === "relay-failed") {
     check(
       await dst.state(route.receivingMessenger, "failedMessages", relayHash, block),
@@ -315,11 +416,10 @@ async function inspect(input: Request): Promise<StandardDelivery> {
   };
 }
 
-/** One consented snapshot. Never submits a transaction or starts a timer. */
-export async function verifyStandardDelivery(input: Request): Promise<StandardDelivery> {
+async function verify(input: Request, historical?: boolean): Promise<StandardDelivery> {
   const snapshot = { ...input };
   try {
-    const report = await inspect(snapshot);
+    const report = await inspect(snapshot, historical);
     snapshot.signal.throwIfAborted();
     return report;
   } catch (error) {
@@ -329,4 +429,17 @@ export async function verifyStandardDelivery(input: Request): Promise<StandardDe
     }
     throw error;
   }
+}
+
+/** Check only the supplied or locally derived receipt. */
+export function verifyStandardDelivery(input: Request): Promise<StandardDelivery> {
+  return verify(input);
+}
+
+/** One consented history check. Recurring checks can skip historical state lookups. */
+export function verifyTrackedStandardDelivery(
+  input: Request & { historical?: boolean },
+): Promise<StandardDelivery> {
+  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(45_000)]);
+  return verify({ ...input, signal }, input.historical !== false);
 }

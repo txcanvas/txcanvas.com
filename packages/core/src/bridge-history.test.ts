@@ -53,7 +53,7 @@ describe("bridge history", () => {
       { kind: "test" },
       { destination: 10 },
       { source: "10" },
-      { source: 1 },
+      { source: 5371 },
       { hash: "0xabc" },
       { hash: zeroHash },
       { destinationHash: [] },

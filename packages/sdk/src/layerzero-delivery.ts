@@ -43,6 +43,7 @@ type Retry = "lzReceive" | "retryReceiveToken";
 export type LayerZeroDelivery = {
   status: "pending" | "delivered" | "executed" | "ready-to-retry";
   detail: string;
+  cached?: boolean;
   guid?: Hex;
   nonce?: bigint;
   sender?: Address;
@@ -417,6 +418,7 @@ async function inspect(input: Request): Promise<LayerZeroDelivery> {
     return {
       ...info,
       status: "pending",
+      cached:true,
       detail:
         "An ETH payment is cached. Provide the destination transaction that recorded the failed payout.",
     };

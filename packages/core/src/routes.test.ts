@@ -201,6 +201,7 @@ describe("chain-specific swap routes", () => {
   it("rejects testnets, unlisted tokens, unsupported routers and looping paths", () => {
     const testnets = [
       11155111, 11155420, 84532, 421614, 1301, 999999999, 4801, 919, 763373, 59141, 1946, 6343, 1740, 737373,
+      167013, 312,
     ] as const;
     for (const chainId of testnets) {
       expect(() => buildSwapQuery({ ...input, chainId })).toThrow(/mainnet/);
@@ -259,7 +260,8 @@ describe("Standard Bridge ETH deposits", () => {
 describe("extended mainnet routes", () => {
   const wrapped = "0x4200000000000000000000000000000000000006";
   const chains = [
-    1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326, 2818, 4663, 747474, 1750,
+    1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326, 2818, 4663, 747474, 1750, 480, 167000,
+    324,
   ] as const;
 
   it("uses native USDC on Unichain and bridged USDzC on Zora", () => {
@@ -321,6 +323,8 @@ describe("extended mainnet routes", () => {
       [2818, "0x5300000000000000000000000000000000000011"],
       [4663, "0x0bd7d308f8e1639fab988df18a8011f41eacad73"],
       [747474, "0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62"],
+      [167000, "0xa51894664a773981c6c112c43ce576f315d5b1b6"],
+      [324, "0x5aea5775959fbc2557cc8789bc1bf90a239d9a91"],
     ]);
     for (const chainId of chains) {
       const address = otherWeth.get(chainId) ?? wrapped;
@@ -385,8 +389,51 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
     expect(decodeCall(quote.approval!.data).args).toEqual([quote.tx.to, "125000000000000000"]);
   });
 
+  it.each([
+    [
+      167000,
+      "USDC.e",
+      "0x07d83526730c7438048d55a4fc0b850e2aab6f0b",
+      "0xdd489c75be1039ec7d843a6ac2fd658350b067cf",
+      "0x807f4e281b7a3b324825c64ca53c69f0b418de40",
+    ],
+    [
+      324,
+      "USDC",
+      "0x1d17cbcf0d6d143135ae902365d2e5e2a16538d4",
+      "0x99c56385dabce3e81d8499d0b8d0257abc07e8a3",
+      "0x8cb537fc92e26d8ebbb760e632c95484b6ea3e28",
+    ],
+  ] as const)(
+    "pins V3-only markets and rejects V2 paths on chain %i",
+    (chainId, receive, stable, router, quoter) => {
+      const trade = { ...input, chainId, pay: "WETH" } as const;
+      expect(hasV2(chainId)).toBe(false);
+      expect(swapMarket(chainId).protocol).toBe("v3");
+      const quote = buildSwapQuote(trade, "Uniswap V3", "1.000001", startedAt);
+      expect(quote.tx.to.toLowerCase()).toBe(router);
+      expect(buildSwapQuery(trade).quoter?.toLowerCase()).toBe(quoter);
+      expect(quote.receive.symbol).toBe(receive);
+      expect(quote.path[1].toLowerCase()).toBe(stable);
+      expect(quote.minimumOut).toBe(995001n);
+      expect(quote.tx.value).toBe(0n);
+      expect(quote.approval?.to).toBe(swapMarket(chainId).weth);
+      expect(decodeCall(quote.approval!.data).args).toEqual([quote.tx.to, "125000000000000000"]);
+      for (const recipient of [router, quoter, stable]) {
+        expect(() => buildSwapQuery({ ...trade, recipient })).toThrow(/recipient/);
+      }
+      expect(() => buildSwapQuery({ ...trade, pay: "ETH" })).toThrow(/asset/);
+      expect(() => buildSwapQuery({ ...trade, via: "USDT" })).toThrow(/direct/);
+      expect(() => buildSwapQuery({ ...trade, protocol: "v2" })).toThrow(/protocol/);
+      expect(() => buildSwapQuery({ ...trade, protocol: "velodrome" })).toThrow(/protocol/);
+      expect(() => buildSwapQuote(trade, "Uniswap V2", "1", startedAt)).toThrow(/router/);
+    },
+  );
+
   it("offers a WETH route on every verified V3 deployment without sending native ETH", () => {
-    const chains = [1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326, 4663] as const;
+    const chains = [
+      1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326, 4663, 167000, 324,
+    ] as const;
     for (const chainId of chains) {
       const route = { ...input, chainId, protocol: "v3", pay: "WETH" } as const;
       const quote = buildSwapQuote(route, "Uniswap V3", "1", startedAt);
@@ -466,6 +513,23 @@ describe("Mode Velodrome trades", () => {
 });
 
 describe("additional token deployments", () => {
+  it.each([
+    [42161, "RLC", "0.000000001", "0xe575586566b02a16338c199c23ca6d295d794e66"],
+    [8453, "cbXRP", "0.000001", "0xcb585250f852c6c6bf90434ab21a00f02833a4af"],
+    [4663, "cbBTC", "0.00000001", "0xcec185eb182c47d1ba1efc84e6959e18cd620be4"],
+    [130, "USDT0", "0.000001", "0x9151434b16b9763660705744891fa906f660ecc5"],
+  ] as const)("uses the local contract and exact base units for %i %s", (chainId, pay, amount, address) => {
+    const quote = buildSwapQuote({ ...input, chainId, pay, amount }, "Uniswap V2", "1", startedAt);
+    expect(quote.amountIn).toBe(1n);
+    expect(quote.approval?.to.toLowerCase()).toBe(address);
+    expect(decodeCall(quote.approval!.data).args).toEqual([quote.tx.to, "1"]);
+  });
+
+  it("keeps the Ethereum QNT token separate from similarly named assets on Robinhood Chain", () => {
+    expect(buildSwapQuery({ ...input, pay: "QNT" }).pay.symbol).toBe("QNT");
+    expect(() => buildSwapQuery({ ...input, chainId: 4663, pay: "QNT" })).toThrow(/asset/);
+  });
+
   it("keeps native and bridged USDC balances distinct on every market that supports both", () => {
     for (const [chainId, pay, address] of [
       [10, "USDC.e", "0x7f5c764cbc14f9669b88837ca1490cca17c31607"],

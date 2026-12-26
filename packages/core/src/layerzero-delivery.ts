@@ -39,6 +39,7 @@ type Log = { address: Address; data: Hex; topics: readonly Hex[]; removed?: bool
 // See docs/layerzero-delivery.md for the deployment records and event layouts.
 const common = getAddress("0x1a44076050125825900e736c501f859c50fE728c");
 const endpoints: Partial<Record<DraftChainId, Address>> = {
+  1: common,
   10: common,
   42161: common,
   8453: common,

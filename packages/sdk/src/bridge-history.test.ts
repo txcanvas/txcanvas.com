@@ -3,13 +3,15 @@ import { bridgeTransfer } from "@txcanvas/core";
 import { checkBridgeTransfer } from "./bridge-history";
 import { trackCctp } from "./cctp";
 import { trackWithdrawal } from "./withdrawals";
+import { verifyArbWithdrawal } from "./arb-withdrawal";
 import { verifyArbDeposit } from "./arb-deposit";
-import { verifyStandardDelivery } from "./standard-delivery";
+import { verifyTrackedStandardDelivery } from "./standard-delivery";
 
 vi.mock("./cctp", () => ({ trackCctp: vi.fn() }));
 vi.mock("./withdrawals", () => ({ trackWithdrawal: vi.fn() }));
+vi.mock("./arb-withdrawal", () => ({ verifyArbWithdrawal: vi.fn() }));
 vi.mock("./arb-deposit", () => ({ verifyArbDeposit: vi.fn() }));
-vi.mock("./standard-delivery", () => ({ verifyStandardDelivery: vi.fn() }));
+vi.mock("./standard-delivery", () => ({ verifyTrackedStandardDelivery: vi.fn() }));
 
 const hash = "0x" + "cd".repeat(32),
   receipt = ("0x" + "ab".repeat(32)) as `0x${string}`;
@@ -55,24 +57,42 @@ describe("read-only history snapshots", () => {
       expect.objectContaining({ discover: true, historical: false }),
     );
   });
-  it("drops transaction drafts and uses the L1 receipt verifier only for linked standard withdrawals", async () => {
+  it("drops drafts and discovers the final transaction for settled withdrawals", async () => {
     vi.mocked(trackWithdrawal).mockResolvedValue({
       status: "ready-to-claim",
       detail: "Ready",
       action: { kind: "claim", tx: { to: recipient, data: "0x", value: 0n } },
     });
+    vi.mocked(verifyArbWithdrawal).mockResolvedValueOnce({ status: "ready-to-claim", detail: "Ready" });
     for (const t of [request(10, 1, "standard"), request(42161, 1, "arbitrum")]) {
       const result = await checkBridgeTransfer(t);
       expect(result.status).toBe("ready-to-claim");
       expect(result).not.toHaveProperty("action");
     }
-    vi.mocked(verifyStandardDelivery).mockResolvedValue({
+    vi.mocked(verifyTrackedStandardDelivery).mockResolvedValue({
       status: "delivered",
       detail: "Matched",
       destinationHash: receipt,
     });
     expect((await checkBridgeTransfer(request(10, 1, "standard", receipt))).status).toBe("delivered");
-    expect(trackWithdrawal).toHaveBeenCalledTimes(2);
+    expect(trackWithdrawal).toHaveBeenCalledTimes(1);
+    vi.mocked(trackWithdrawal).mockResolvedValueOnce({ status: "claimed", detail: "Claimed" });
+    expect(await checkBridgeTransfer(request(10, 1, "standard"))).toMatchObject({
+      status: "delivered",
+      destinationHash: receipt,
+    });
+    expect(verifyTrackedStandardDelivery).toHaveBeenCalledWith(
+      expect.objectContaining({ historical: true, destinationHash: undefined }),
+    );
+    vi.mocked(verifyArbWithdrawal).mockResolvedValueOnce({
+      status: "delivered",
+      detail: "Paid",
+      destinationHash: receipt,
+    });
+    expect(await checkBridgeTransfer(request(42161, 1, "arbitrum"))).toMatchObject({
+      status: "delivered",
+      destinationHash: receipt,
+    });
   });
   it.each(["pending", "executed", "failed", "delivered"] as const)(
     "preserves Arbitrum deposit evidence for %s",

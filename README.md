@@ -2,7 +2,7 @@
 
 [TxCanvas](https://txcanvas.com/) is an EVM transaction workbench. Prepare transfers and contract calls, compare unsigned files, simulate asset changes and review transactions or messages before signing. All local tools work without a wallet.
 
-TxCanvas supports [Ethereum, OP, Base, Arbitrum, Unichain, Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph, Shape, Robinhood Chain, Metal L2 and Katana](docs/architecture.md#network-sessions-and-rpc) on mainnet and their test networks. **Ethereum Sepolia** (chain ID `11155111`) is the default. Every mainnet starts offline. To enable online actions, reopen the selected network, check the endpoint, acknowledge the risk and choose **Go online on mainnet**. The header shows **LIVE**. Use **Return to offline mode** to disconnect the workbench from mainnet. Leaving the network or reloading ends the opt-in. Changes to the network or mode clear the active form and leave the wallet network unchanged.
+TxCanvas supports [Ethereum, OP, Base, Arbitrum, Unichain, Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph, Shape, Robinhood Chain, Metal L2, Katana, Taiko, ZKsync Era and Settlus](docs/architecture.md#network-sessions-and-rpc) on mainnet and their test networks. **Ethereum Sepolia** (chain ID `11155111`) is the default. Every mainnet starts offline. To enable online actions, reopen the selected network, check the endpoint, acknowledge the risk and choose **Go online on mainnet**. The header shows **LIVE**. Use **Return to offline mode** to disconnect the workbench from mainnet. Leaving the network or reloading ends the opt-in. Changes to the network or mode clear the active form and leave the wallet network unchanged.
 
 ## Run locally
 
@@ -29,8 +29,8 @@ Open [localhost:3000](http://localhost:3000). The local tools work without a wal
 | Builder | Combine a destination, native value and raw calldata | Local |
 | Prepare signing file | Review a type 2 request and download unsigned JSON or HEX | Local on either chain |
 | Inspect | Review an unsigned file or compare two files across JSON and HEX | Local |
-| [Swap](docs/routes.md) | Wrap and unwrap ETH or compare direct and two-hop exact-input routes for ETH and selected tokens on sixteen mainnets | Manual quote offline, optional RPC quotes |
-| [Bridge](docs/bridge.md) | Prepare ETH and 242 Ethereum–L2 token pairs, [track delivery](docs/bridge-history.md), check withdrawals or transfer native ETH, USDC and USDT0 directly between supported L2s | Local drafts, optional route checks, fees, attestations and tracking |
+| [Swap](docs/routes.md) | Wrap and unwrap ETH or compare direct and two-hop exact-input routes for ETH and selected tokens on eighteen mainnets | Manual quote offline, optional RPC quotes |
+| [Bridge](docs/bridge.md) | Prepare ETH and 284 Ethereum–L2 token pairs, [track delivery](docs/bridge-history.md), check withdrawals or transfer native ETH, USDC and USDT0 directly between supported L2s | Local drafts, optional route checks, fees, attestations and tracking |
 | [Issue token](docs/issuance.md) | Create a fixed-supply ERC-20 deployment draft and predict its contract address | Local, optional code and nonce check |
 | [Multisig](docs/multisig.md) | Review a Safe proposal, verify owner signatures and assemble an execution draft | Local, optional RPC checks and owner signing |
 | [Governance](docs/governance.md) | Build Governor votes and proposals with one or more calls | Local |
@@ -47,7 +47,9 @@ For a transfer simulation, enter a funded Sepolia sender under **Simulation sett
 
 ### Recover a withdrawal
 
-For direct L2 transfers, open **Bridge** on the source network. [Direct ETH](docs/stargate.md) connects OP Mainnet, Arbitrum One, Base, Linea, Unichain and Soneium in 30 directions via native pools. The transaction value includes the amount and the messaging fee. [Direct USDC](docs/cctp.md) supports 56 L2-to-L2 directions, plus 16 directions between Ethereum and these L2s. Keep the burn transaction hash and use **Track & receive** on the destination. [Direct USDT0](docs/oft.md) supports 20 directions between OP Mainnet, Ink, Arbitrum One, MegaETH and Morph. For ETH and USDT0, **Track delivery** checks the LayerZero message with your consent. On the destination network, open [**Verify & retry**](docs/layerzero-delivery.md) to verify the payout or prepare a simulated retry. For USDC, supply the mint hash in **Track & receive** to verify the net amount. Never repeat the source transfer to fix destination delivery.
+[Bridge history](docs/bridge-history.md) finds destination receipts from the original source transaction, including older transfers when the RPC supports historical queries. Verified delivery triggers a local alert. You can opt in to browser notifications or allow checks while the tab is hidden. Closing the tab stops checking.
+
+For direct transfers, open **Bridge** on the source network. [Direct ETH](docs/stargate.md) connects Ethereum, OP Mainnet, Arbitrum One, Base, Linea, Unichain and Soneium in 42 directions via native pools. The transaction value includes the amount and the messaging fee. [Direct USDC](docs/cctp.md) supports 56 L2-to-L2 directions, plus 16 directions between Ethereum and these L2s. Keep the burn transaction hash and use **Track & receive** on the destination. [Direct USDT0](docs/oft.md) supports 20 directions between OP Mainnet, Ink, Arbitrum One, MegaETH and Morph. For ETH and USDT0, **Track delivery** checks the LayerZero message with your consent. On the destination network, open [**Verify & retry**](docs/layerzero-delivery.md) to verify the payout or prepare a simulated retry. For USDC, supply the mint hash in **Track & receive** to verify the net amount. Never repeat the source transfer to fix destination delivery.
 
 Open **Bridge → Track & claim** on the matching Ethereum network. Supply the original L2 hash, review the two RPCs and choose **Check status**. TxCanvas can prepare [Standard Bridge proofs and claims](docs/op-claims.md) and [Arbitrum ETH and standard token claims](docs/arbitrum-claims.md). Review every L1 draft in Builder. A proof or claim never signs or submits itself.
 
@@ -75,7 +77,7 @@ Use **Batch → Distribute** with one `recipient,amount` per row and a starting 
 
 ### Inspect and compare files
 
-Open **Inspect** and choose a local JSON or HEX file, or paste its contents. Use the full **Prepare signing file** export. The shorter draft from **Review transaction** lacks the nonce and fees. Inspect accepts unsigned type 2 files for all thirty-four supported networks with an empty access list, up to 4 MiB each. To try the comparison with sample data, choose **Use example** and then **Compare files**.
+Open **Inspect** and choose a local JSON or HEX file, or paste its contents. Use the full **Prepare signing file** export. The shorter draft from **Review transaction** lacks the nonce and fees. Inspect accepts unsigned type 2 files for all forty supported networks with an empty access list, up to 4 MiB each. To try the comparison with sample data, choose **Use example** and then **Compare files**.
 
 Check the file's chain ID, destination, value, calldata, nonce, gas limit and fee caps. Add a second file to compare the unsigned bytes and see which fields differ. For a quick check, compare the JSON and HEX downloads from the same preview. A chain mismatch raises a warning without switching networks. Inspection uses no wallet or RPC and adds nothing to session history.
 
@@ -85,7 +87,7 @@ In **Encoder**, **Decoder** or **Contract**, choose **Import ABI**. Open a local
 
 ### Network and privacy
 
-See [network IDs, RPCs and public build settings](docs/architecture.md#network-sessions-and-rpc). An RPC can see request metadata, addresses, calldata and submitted transactions. Every configured URL is public. Never embed keys or credentials. On OP, Base, Unichain, Zora, World Chain, Mode, Ink, Soneium, Shape and Metal L2, allow for L1 data and applicable operator fees beyond the displayed gas cost. Use fresh gas estimates on Arbitrum.
+See [network IDs, RPCs and public build settings](docs/architecture.md#network-sessions-and-rpc). An RPC can see request metadata, addresses, calldata and submitted transactions. Every configured URL is public. Never embed keys or credentials. On OP, Base, Unichain, Zora, World Chain, Mode, Ink, Soneium, Shape, Metal L2 and Settlus, allow for L1 data and applicable operator fees beyond the displayed gas cost. Use fresh gas estimates on Arbitrum.
 
 Connect an injected browser wallet or download an unsigned transaction for an external signer. Check [wallet compatibility](docs/wallets.md) before relying on a specific extension or device.
 

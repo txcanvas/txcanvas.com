@@ -4,7 +4,7 @@ The deployment target is [txcanvas.com](https://txcanvas.com/). The `txcanvas` C
 
 ## Configuration
 
-Use Node.js 24 and pnpm 9.15.9. Set public variables in the build environment **before** the build, including the header generation step. The default RPC origins are listed in the [network table with all thirty-four public build variables](architecture.md#network-sessions-and-rpc). Do not include credentials, secret keys or access tokens in public variables. A changed endpoint requires a new build. Check the generated connection policy for the configured RPC origins, https://iris-api.circle.com and https://scan.layerzero-api.com. Mainnet offline flows must contact neither.
+Use Node.js 24 and pnpm 9.15.9. Set public variables in the build environment **before** the build, including the header generation step. The default RPC origins are listed in the [network table with all forty public build variables](architecture.md#network-sessions-and-rpc). Do not include credentials, secret keys or access tokens in public variables. A changed endpoint requires a new build. The generated policy uses [CSP host sources](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#host-source) for the RPC allowlist. They inherit HTTPS from the production site and keep the header within the [Cloudflare line limit](https://developers.cloudflare.com/workers/static-assets/headers/). The build still requires HTTPS endpoints and prohibits wildcard hosts. Check the generated connection policy for the configured RPC origins, https://iris-api.circle.com and https://scan.layerzero-api.com. Mainnet offline flows must contact neither.
 
 ## Verify and publish
 

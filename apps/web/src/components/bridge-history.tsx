@@ -196,13 +196,15 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
   const [target, setTarget] = useState<string>(transfer.destinationHash ?? "");
   const [consent, setConsent] = useState(false);
   const [scan, setScan] = useState(false);
+  const [background, setBackground] = useState(false);
   const [error, setError] = useState("");
   const changed = target.trim() !== (transfer.destinationHash ?? "");
   const limit = history.entries.filter((e) => e.activity).length >= maxTrackers;
   const destinationHash = report?.destinationHash ?? transfer.destinationHash;
   function start(auto: boolean) {
     if (changed) return;
-    history.check(transfer, consent, auto, scan);
+    history.check(transfer, consent, auto, scan, background);
+    setBackground(false);
     setConsent(false);
     setScan(false);
   }
@@ -257,14 +259,14 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
           {destinationHash ? <Hash id={destination} hash={destinationHash} /> : "No receipt linked"}
         </dd>
       </dl>
-      {!(kind === "arbitrum" && withdrawal) && !activity && (
+      {!activity && (
         <details className="grid min-w-0 gap-3">
           <summary>
             {transfer.destinationHash ? "Change linked receipt" : "Link a destination receipt"}
           </summary>
           <p className={note}>
             {withdrawal
-              ? "Enter an L1 finalization or replay hash to verify payout. Clear it to track proof and claim progress."
+              ? "If automatic discovery misses a withdrawal, link its L1 finalization or replay here. Clear the field to resume discovery."
               : "Supply a destination or retry hash if discovery misses the payment. A linked hash still requires verification."}
           </p>
           <Field
@@ -303,7 +305,9 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
           </Button>
           <p className={note}>
             {activity === "tracking"
-              ? "Checks every 60 seconds while this tab is visible."
+              ? entry.background
+                ? "Checks every 60 seconds, including while hidden if the browser permits."
+                : "Checks every 60 seconds while this tab is visible."
               : "Checking receipts…"}{" "}
             {entry.scan && "LayerZero Scan enabled."}
           </p>
@@ -336,7 +340,8 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
                 onChange={(e) => setConsent(e.target.checked)}
               />
               Allow receipt checks on both networks. Providers receive hashes, addresses, log filters and
-              proof or simulation queries.
+              historical state, proof or simulation queries. Missing destination hashes are looked up
+              automatically.
               {kind === "USDC" && " Circle also receives the source domain and burn hash."}
             </label>
             {(kind === "ETH" || kind === "USDT0") && (
@@ -350,12 +355,21 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
                 Also share the source hash with LayerZero Scan for discovery.
               </label>
             )}
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={background}
+                onChange={(e) => setBackground(e.target.checked)}
+              />
+              Allow auto-tracking while this tab is hidden. The browser may delay checks.
+            </label>
             <p>
               {changed
                 ? "Save or undo the receipt change first."
                 : limit
                   ? "Stop a running check to start another."
-                  : "Auto-tracking checks now and every 60 seconds while visible, including in other tools. Stops on network or mode changes, completion, 3 consecutive errors or 120 checks. No automatic transactions."}
+                  : "Auto-tracking checks now and every 60 seconds across tools. Keep this tab open. Stops on network or mode changes, completion, 3 consecutive errors or 120 checks. No automatic transactions."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -427,10 +441,38 @@ export function BridgeHistory(props: Props) {
           Remember on this device
         </label>
         <p className={note}>
-          Saves only routes, hashes and dates. Anyone with browser access can see them. Turn off to erase
-          saved history. Results and permissions expire on reload.
+          Saves routes, dates and hashes, including verified destination hashes. Anyone with browser access
+          can see them. Turn off to erase saved history. Results and permissions expire on reload.
         </p>
         <ErrorNote>{warning}</ErrorNote>
+        <div className="grid min-w-0 gap-2 rounded-xl border border-line bg-inset p-3">
+          <h3 className="font-medium">Delivery alerts</h3>
+          <p className={note}>
+            An in-app alert appears once per transfer after a verified payment. Optional browser notifications
+            hide amounts, addresses and hashes. They only work while this tab is open.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-self-start whitespace-normal h-auto py-2"
+            disabled={history.alerts.pending}
+            onClick={() => {
+              if (history.alerts.enabled) history.alerts.disable();
+              else void history.alerts.enable();
+            }}
+          >
+            {history.alerts.enabled
+              ? "Turn off browser notifications"
+              : history.alerts.pending
+                ? "Waiting for permission…"
+                : "Enable browser notifications"}
+          </Button>
+          {history.alerts.note && (
+            <p role="status" className={note}>
+              {history.alerts.note}
+            </p>
+          )}
+        </div>
         {entries.length > 0 && (
           <div className="grid max-h-72 min-w-0 gap-2 overflow-y-auto" aria-label="Transfers" role="group">
             {entries.map((e) => {

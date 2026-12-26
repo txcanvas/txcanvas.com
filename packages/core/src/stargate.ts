@@ -15,6 +15,12 @@ function deployment(chainId: DraftChainId, eid: number, pool: Address, tokenMess
 
 export const stargateChains = Object.freeze([
   deployment(
+    1,
+    30101,
+    "0x77b2043768d28E9C9aB44E1aBfC95944bcE57931",
+    "0x6d6620eFa72948C5f68A3C8646d58C00d3f4A980",
+  ),
+  deployment(
     10,
     30111,
     "0xe8CDF27AcD73a434D661C84887215F7598e7d0d3",
@@ -60,6 +66,7 @@ const reserved = new Set(
     "0x1a44076050125825900e736c501f859c50fE728c",
     "0x6F475642a6e85809B1c36Fa62763669b1b48DD5B",
     "0x4bcb6a963a9563c33569d7a512d35754221f3a19",
+    "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2", // Ethereum WETH
     // Arbitrum and Linea WETH, Linea's L2 message service, legacy ETH sentinels.
     "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
     "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f",

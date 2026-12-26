@@ -301,14 +301,22 @@ describe("World Chain and Mode RPC reads", () => {
   });
 });
 
-describe("Ink and Linea swap reads", () => {
+describe("Direct V3 swap reads", () => {
   it("sends V3 reads only to QuoterV2 and scopes allowances to the chain's SwapRouter02", async () => {
     for (const [chainId, quoter, router] of [
       [57073, "0x96b572d2d880cf2fa2563651bd23ade6f5516652", "0x177778f19e89dd1012bdbe603f144088a95c4b53"],
       [59144, "0x42be4d6527829fefa1493e1fb9f3676d2425c3c1", "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a"],
+      [167000, "0x807f4e281b7a3b324825c64ca53c69f0b418de40", "0xdd489c75be1039ec7d843a6ac2fd658350b067cf"],
+      [324, "0x8cb537fc92e26d8ebbb760e632c95484b6ea3e28", "0x99c56385dabce3e81d8499d0b8d0257abc07e8a3"],
     ] as const) {
       const session = { ...mockSession(), chainId };
-      const trade = { ...input, chainId, protocol: "v3", fee: 500 } as const;
+      const trade = {
+        ...input,
+        chainId,
+        pay: chainId === 167000 ? "USDC.e" : "USDC",
+        protocol: "v3",
+        fee: 500,
+      } as const;
       const wrongChain = { ...session, chainId: 8453 as const };
       await expect(compareSwapQuotes(wrongChain, trade)).rejects.toThrow(/session/);
       expect(session.rpc.readContract).not.toHaveBeenCalled();
@@ -433,7 +441,7 @@ describe("Soneium and MegaETH swap reads", () => {
     const session = { ...mockSession(), chainId: 4326 as const };
     const trade = { ...input, pay: "ETH", chainId: 1868 } as const;
     await expect(compareSwapQuotes(session, trade)).rejects.toThrow(/session/);
-    for (const chainId of [1946, 6343, 2910, 46630, 360, 11011] as const) {
+    for (const chainId of [1946, 6343, 2910, 46630, 360, 11011, 312, 167013] as const) {
       await expect(compareSwapQuotes({ ...session, chainId }, { ...trade, chainId })).rejects.toThrow(
         /session/,
       );

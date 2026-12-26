@@ -21,6 +21,7 @@ const abi = parseAbi([
 describe("Stargate V2 native ETH Taxi", () => {
   it("pins the native pool addresses and LayerZero endpoint IDs", () => {
     expect(stargateChains.map(({ chainId, eid, pool }) => [chainId, eid, pool.toLowerCase()])).toEqual([
+      [1, 30101, "0x77b2043768d28e9c9ab44e1abfc95944bce57931"],
       [10, 30111, "0xe8cdf27acd73a434d661c84887215f7598e7d0d3"],
       [42161, 30110, "0xa45b5130f36cdca45667738e2a258ab09f4a5f7f"],
       [8453, 30184, "0xdc181bd607330aeebef6ea62e03e5e1fb4b6f7c7"],
@@ -30,7 +31,7 @@ describe("Stargate V2 native ETH Taxi", () => {
     ]);
   });
 
-  it("pays the source pool the exact amount plus native fee and selects Taxi in all 30 directions", () => {
+  it("pays the source pool the exact amount plus native fee and selects Taxi in all 42 directions", () => {
     for (const src of stargateChains) {
       for (const dst of stargateChains) {
         const request = { ...input, source: src.chainId, destination: dst.chainId };
@@ -106,7 +107,7 @@ describe("Stargate V2 native ETH Taxi", () => {
   });
 
   it("excludes unsupported, sunset, Hydra and testnet routes", () => {
-    for (const id of [1, 480, 34443, 7777777, 57073, 4326, 11155420, 84532] as const) {
+    for (const id of [11155111, 480, 34443, 7777777, 57073, 4326, 11155420, 84532] as const) {
       expect(() => buildStargateSend({ ...input, source: id })).toThrow();
       expect(() => buildStargateSend({ ...input, destination: id })).toThrow();
     }

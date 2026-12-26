@@ -1,4 +1,5 @@
 import {
+  chainRegistry,
   arbGateways,
   arbTokenPairs,
   buildArbTokenWithdrawal,
@@ -8,6 +9,12 @@ import {
 } from "@txcanvas/core";
 import {
   concatHex,
+  custom,
+  createPublicClient,
+  decodeFunctionData,
+  padHex,
+  type PublicClient,
+  type Chain,
   decodeEventLog,
   encodeAbiParameters,
   encodeFunctionData,
@@ -27,6 +34,9 @@ import {
   type Hex,
   type RpcTransactionReceipt,
 } from "viem";
+import { arbReaders, receipt, same, type ArbRequest } from "./arb-receipts";
+import { locateArbEvent, checkArbLog } from "./arb-discovery";
+import type { Read } from "./delivery-discovery-rpc";
 import { verifyArbPair } from "./arb-gas";
 import { rpcQuantity } from "./diagnostics";
 import type { WithdrawalInput, WithdrawalReport } from "./withdrawal-shared";
@@ -398,7 +408,11 @@ function proofRoot(messageHash: Hex, position: bigint, size: bigint, proof: read
   return current;
 }
 
-async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
+type Spent = { event: ReturnType<typeof withdrawalEvent>; blockNumber: bigint };
+async function inspect(
+  input: WithdrawalInput,
+  discover = false,
+): Promise<WithdrawalReport & { spent?: Spent }> {
   const { chainId, l1, l2, hash, signal } = input;
   active(signal);
   verify(chainId === 42161 || chainId === 421614, "Select Arbitrum One or Arbitrum Sepolia.");
@@ -491,7 +505,12 @@ async function inspect(input: WithdrawalInput): Promise<WithdrawalReport> {
   active(signal);
   verify(typeof spent === "boolean", "Unexpected Outbox status.");
   if (spent)
-    return { ...summary, status: "claimed", detail: "The L1 Outbox already marked this message as spent." };
+    return {
+      ...summary,
+      status: "claimed",
+      detail: "The L1 Outbox already marked this message as spent.",
+      ...(discover ? { spent: { event, blockNumber } } : {}),
+    };
   const data = encodeFunctionData({
     abi: outboxAbi,
     functionName: "executeTransaction",
@@ -526,6 +545,200 @@ export async function trackArbitrum(input: WithdrawalInput): Promise<WithdrawalR
     // Never surface a provider's payloads, URLs or revert messages.
     throw new VerificationError(
       "Unable to verify this Arbitrum withdrawal. Check the L2 hash and both RPCs' support for Nitro headers, assertion logs and Outbox proofs.",
+    );
+  }
+}
+type ArbWithdrawalHistory = Pick<
+  WithdrawalReport,
+  "detail" | "recipient" | "sender" | "amount" | "symbol" | "decimals"
+> & {
+  status: "pending" | "waiting" | "ready-to-claim" | "failed" | "executed" | "delivered";
+  destinationHash?: Hex;
+};
+
+function historyClient(chain: Chain, read: Read): PublicClient {
+  return createPublicClient({
+    chain,
+    ccipRead: false,
+    cacheTime: 0,
+    transport: custom(
+      { request: ({ method, params }: { method: string; params?: unknown[] }) => read(method, params) },
+      { retryCount: 0 },
+    ),
+  });
+}
+
+const executedEvent = "OutBoxTransactionExecuted(address,address,uint256,uint256)";
+const word = (value: bigint) => toHex(value, { size: 32 });
+
+async function verifyExecution(
+  read: Read,
+  outbox: Address,
+  spent: Spent,
+  target: Hex | undefined,
+  historical: boolean,
+): Promise<Pick<ArbWithdrawalHistory, "status" | "detail" | "destinationHash">> {
+  const { event, blockNumber: head } = spent;
+  const { destination, caller, position, token, sender, recipient, amount } = event;
+  const executed = {
+    status: "executed" as const,
+    detail: "The Outbox marked the message spent. Supply the direct L1 execution hash to check the payment.",
+  };
+  const found = target
+    ? undefined
+    : await locateArbEvent({
+        read,
+        address: outbox,
+        first: event.ethBlockNum,
+        head,
+        position: word(position),
+        topics: [toEventSelector(executedEvent), padHex(destination), padHex(caller), zeroHash],
+        transitioned: historical
+          ? async (block) => {
+              const data = encodeFunctionData({ abi: outboxAbi, functionName: "isSpent", args: [position] });
+              const result = await read("eth_call", [{ to: outbox, data }, toHex(block)]);
+              verify(result === zeroHash || result === word(1n), "Invalid historical Outbox status.");
+              return result !== zeroHash;
+            }
+          : undefined,
+      });
+  const hash = target ?? found?.hash;
+  if (!hash) return executed;
+  const claim = await receipt(read, hash);
+  verify(
+    claim && claim.success && claim.blockNumber >= event.ethBlockNum && claim.blockNumber <= head,
+    "Expected a successful Ethereum receipt at the withdrawal snapshot.",
+  );
+  const log = claim.event(outbox, executedEvent, 3);
+  verify(
+    log &&
+      same(log.topics[1], padHex(destination)) &&
+      same(log.topics[2], padHex(caller)) &&
+      log.topics[3] === zeroHash &&
+      log.data === word(position),
+    "The Outbox event does not match the withdrawal.",
+  );
+  if (found) checkArbLog(found, claim, log);
+  if (claim.to !== outbox)
+    return {
+      ...executed,
+      destinationHash: hash,
+      detail: "This transaction relayed the Outbox call. Verify the internal payout independently.",
+    };
+
+  // An older execution can legitimately use a different proof from today's
+  // confirmed assertion. Rebuild its root and check the Outbox registry.
+  const tx = await claim.transaction();
+  const { args, functionName } = decodeFunctionData({ abi: outboxAbi, data: tx.data });
+  verify(functionName === "executeTransaction" && tx.value === 0n, "Expected a direct Outbox execution.");
+  const [proof] = args;
+  verify(
+    proof.length <= 64 &&
+      position < 1n << BigInt(proof.length) &&
+      same(
+        tx.data,
+        encodeFunctionData({
+          abi: outboxAbi,
+          functionName: "executeTransaction",
+          args: [
+            proof,
+            position,
+            caller,
+            destination,
+            event.arbBlockNum,
+            event.ethBlockNum,
+            event.timestamp,
+            event.callvalue,
+            event.data,
+          ],
+        }),
+      ),
+    "The Outbox transaction does not match this proven message.",
+  );
+  const root = proofRoot(event.messageHash, position, 1n << BigInt(proof.length), proof);
+  const data = encodeFunctionData({ abi: outboxAbi, functionName: "roots", args: [root] });
+  const registered = await read("eth_call", [{ to: outbox, data }, toHex(head)]);
+  verify(
+    typeof registered === "string" && isHash(registered) && registered !== zeroHash,
+    "The execution proof has no registered Outbox root.",
+  );
+  if (token) {
+    const transfer = claim.event(token.pair.l1, "Transfer(address,address,uint256)", 2);
+    const finalized = claim.event(
+      arbGateways.l1,
+      "WithdrawalFinalized(address,address,address,uint256,uint256)",
+      3,
+    );
+    if (!transfer && !finalized)
+      return {
+        ...executed,
+        destinationHash: hash,
+        detail: "No matching Ethereum token release was recorded.",
+      };
+    verify(
+      transfer &&
+        finalized &&
+        log.index < transfer.index &&
+        transfer.index < finalized.index &&
+        same(transfer.topics[1], padHex(arbGateways.l1)) &&
+        same(transfer.topics[2], padHex(recipient)) &&
+        transfer.data === word(amount) &&
+        same(finalized.topics[1], padHex(sender)) &&
+        same(finalized.topics[2], padHex(recipient)) &&
+        finalized.topics[3] === word(token.exitNum) &&
+        same(
+          finalized.data,
+          encodeAbiParameters(parseAbiParameters("address,uint256"), [token.pair.l1, amount]),
+        ),
+      "The gateway release and finalization do not match the original withdrawal.",
+    );
+  }
+  return {
+    status: "delivered",
+    destinationHash: hash,
+    detail: token
+      ? "The Ethereum gateway released the exact token amount to the original recipient."
+      : "The direct Ethereum Outbox call successfully transferred the proven ETH value to the recipient.",
+  };
+}
+
+/** Read-only history projection. The claim builder is deliberately separate. */
+export async function verifyArbWithdrawal(input: ArbRequest): Promise<ArbWithdrawalHistory> {
+  const { source, destination } = input;
+  verify(
+    (source === 42161 || source === 421614) && networks[source].parent === destination,
+    "Choose a supported Arbitrum withdrawal route.",
+  );
+  const { hash, target, signal, src, dst } = await arbReaders(input);
+  const l1 = historyClient(chainRegistry[destination], dst.read),
+    l2 = historyClient(chainRegistry[source], src.read);
+  try {
+    const report = await inspect({ chainId: source, hash, l1, l2, signal }, true);
+    signal.throwIfAborted();
+    const { status, detail, sender, recipient, amount, symbol, decimals, spent } = report;
+    const summary = { sender, recipient, amount, symbol, decimals };
+    if (!spent) {
+      verify(
+        status === "pending" || status === "waiting" || status === "ready-to-claim" || status === "failed",
+        "Unexpected Arbitrum withdrawal status.",
+      );
+      verify(!target, "The supplied L1 transaction has no matching spent withdrawal.");
+      return { ...summary, status, detail };
+    }
+    const result = await verifyExecution(
+      dst.read,
+      networks[source].outbox,
+      spent,
+      target,
+      input.historical !== false,
+    );
+    signal.throwIfAborted();
+    return { ...summary, ...result };
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof VerificationError) throw error;
+    throw new VerificationError(
+      "Could not verify Arbitrum execution. Check both RPCs, archive support and the L1 execution hash.",
     );
   }
 }

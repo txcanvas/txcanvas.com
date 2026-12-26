@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatLog, toHex, zeroHash, type Hex, type RpcLog } from "viem";
+import { formatLog, toEventSelector, toHex, zeroHash, type Hex, type RpcLog } from "viem";
 import { extractStandardTransfer, standardPayout } from "@txcanvas/core";
 import { standardFixture } from "./standard-delivery-fixture";
-import { verifyStandardDelivery } from "./standard-delivery";
+import { verifyStandardDelivery, verifyTrackedStandardDelivery } from "./standard-delivery";
 
 type Fixture = ReturnType<typeof standardFixture>;
 const src = "https://origin.invalid/";
@@ -40,6 +40,187 @@ function mock(f: Fixture) {
   return fn;
 }
 afterEach(() => vi.unstubAllGlobals());
+
+function history(
+  direction: "deposit" | "withdrawal" = "withdrawal",
+  mode: "finalized" | "replayed" | "failed" = "finalized",
+  head = 81n,
+) {
+  const replay = mode === "replayed";
+  const f = standardFixture("USDC.e", direction, mode === "finalized" ? "delivered" : "failed");
+  const { destinationReceipt: paid } = standardFixture("USDC.e", direction);
+  const relay = paid.logs.find((l) => l.topics[1] === f.relayHash)!;
+  const payment = replay
+    ? {
+        ...paid,
+        from: f.recipient,
+        to: relay.address,
+        transactionHash: wrong,
+        transactionIndex: "0x1",
+        type: "0x2",
+        logs: paid.logs
+          .filter((l) => l.topics[1] !== f.withdrawalHash)
+          .map((l, i) => ({ ...l, transactionHash: wrong, transactionIndex: "0x1", logIndex: toHex(i + 21) })),
+      }
+    : f.destinationReceipt;
+  const key = mode === "failed" ? f.withdrawalHash : f.relayHash;
+  const event = payment.logs.find((l) => l.topics[1] === key)!;
+  const ranges: [bigint, bigint][] = [];
+  const probes: bigint[] = [];
+  const rpc = f.destinationRpc;
+  f.destinationRpc = (req) => {
+    const { method, params = [] } = req;
+    if (method === "eth_blockNumber") return toHex(head);
+    if (method === "eth_getLogs") {
+      const filter = params[0] as { fromBlock: Hex; toBlock: Hex; topics: Hex[]; address: string };
+      expect(filter.address.toLowerCase()).toEqual(event.address);
+      expect(filter.topics).toEqual(event.topics);
+      const from = BigInt(filter.fromBlock),
+        to = BigInt(filter.toBlock);
+      ranges.push([from, to]);
+      return from <= 80n && 80n <= to ? [event] : [];
+    }
+    if (method === "eth_call") {
+      const height = BigInt(params[1] as Hex);
+      if (height === head)
+        return replay ? toHex(1n, { size: 32 }) : rpc({ method, params: [params[0], "0x51"] });
+      const call = params[0] as { to: string; data: Hex };
+      expect(call.to.toLowerCase()).toEqual(event.address);
+      expect(call.data.endsWith(key.slice(2))).toBe(true);
+      probes.push(height);
+      return height >= 80n ? toHex(1n, { size: 32 }) : zeroHash;
+    }
+    if (replay) {
+      if (method === "eth_getTransactionReceipt" && params[0] === wrong) return payment;
+      if (method === "eth_getTransactionByHash" && params[0] === wrong)
+        return { ...payment, input: f.relay, value: "0x0", hash: wrong };
+      if (method === "eth_getBlockByNumber" && params[0] === payment.blockNumber)
+        return { hash: payment.blockHash, number: payment.blockNumber, transactions: [f.destinationHash, wrong] };
+    }
+    return rpc(req);
+  };
+  mock(f);
+  return { f, event, payment, ranges, probes, input: { ...request(f), destinationHash: undefined } };
+}
+
+describe("Standard Bridge history discovery", () => {
+  it("finds a finalization by its relay and independently verifies the exact escrow release", async () => {
+    const { input, f, ranges, probes } = history();
+    await expect(verifyTrackedStandardDelivery(input)).resolves.toMatchObject({
+      status: "delivered",
+      destinationHash: f.destinationHash,
+      amount: f.amount,
+      recipient: f.recipient,
+    });
+    expect(ranges).toEqual([[1n, 81n]]);
+    expect(probes).toEqual([]);
+    expect(f.calls.filter((r) => r.method === "eth_getTransactionReceipt")).toHaveLength(3);
+  });
+  it.each(["deposit", "withdrawal"] as const)("locates a successful %s replay", async (direction) => {
+    const { input, f, event } = history(direction, "replayed");
+    expect(event.topics[0]).toEqual(toEventSelector("RelayedMessage(bytes32)"));
+    await expect(verifyTrackedStandardDelivery(input)).resolves.toMatchObject({
+      status: "delivered",
+      destinationHash: wrong,
+    });
+    await expect(
+      verifyTrackedStandardDelivery({ ...input, destinationHash: f.destinationHash }),
+    ).resolves.toMatchObject({ status: "delivered", destinationHash: wrong });
+  });
+  it.each(["finalized", "failed"] as const)("bounds historical queries for a %s withdrawal", async (mode) => {
+    const { input, f, ranges, probes, event } = history("withdrawal", mode, 25_000_000n);
+    if (mode === "failed") expect(event.topics[0]).toBe(toEventSelector("WithdrawalFinalized(bytes32,bool)"));
+    await expect(verifyTrackedStandardDelivery({ ...input, historical: false })).resolves.toMatchObject({
+      status: mode === "failed" ? "failed" : "executed",
+      destinationHash: undefined,
+    });
+    expect(probes).toEqual([]);
+    expect(ranges).toEqual([[24_999_001n, 25_000_000n]]);
+    await expect(verifyTrackedStandardDelivery(input)).resolves.toMatchObject({
+      status: mode === "failed" ? "failed" : "delivered",
+      destinationHash: f.destinationHash,
+    });
+    expect(ranges).toHaveLength(3);
+    expect(ranges.every(([from, to]) => from >= 1n && to >= from && to - from < 1000n)).toBe(true);
+    expect(probes.length).toBeGreaterThan(0);
+    expect(probes.length).toBeLessThanOrEqual(22);
+  });
+  it("stops searching huge ranges after 22 probes and rejects invalid historical flags", async () => {
+    const { input, probes, ranges, f } = history("withdrawal", "finalized", 1n << 48n);
+    await expect(verifyTrackedStandardDelivery(input)).resolves.toMatchObject({ status: "executed" });
+    expect(probes).toHaveLength(22);
+    expect(ranges).toHaveLength(1);
+    const rpc = f.destinationRpc;
+    f.destinationRpc = (r) =>
+      r.method === "eth_call" && r.params?.[1] !== toHex(1n << 48n) ? "0x1" : rpc(r);
+    await expect(verifyTrackedStandardDelivery(input)).rejects.toThrow(/historical/);
+  });
+  it("rejects duplicate, removed, unrelated and stale log hints before accepting any receipt", async () => {
+    for (const corrupt of [
+      { removed: true },
+      { blockHash: wrong },
+      { transactionIndex: "0x1" },
+      { logIndex: "0x5" },
+      { blockNumber: "0x52" },
+      { topics: [wrong, wrong] },
+      { transactionHash: wrong },
+      { data: "0x00" },
+      undefined,
+    ]) {
+      const { input, f, event } = history();
+      const rpc = f.destinationRpc;
+      f.destinationRpc = (r) =>
+        r.method === "eth_getLogs" ? (corrupt ? [{ ...event, ...corrupt }] : [event, event]) : rpc(r);
+      await expect(verifyTrackedStandardDelivery(input)).rejects.toThrow();
+    }
+  });
+  it("rejects changed source blocks, false payouts and replays with unexpected calldata", async () => {
+    for (const change of ["source", "payment", "calldata"]) {
+      const { input, f, payment } = history("withdrawal", "replayed");
+      const rpc = f.destinationRpc;
+      f.destinationRpc = (r) => {
+        if (r.method === "eth_getLogs" && change === "source") {
+          f.sourceReceipt.blockHash = wrong;
+          for (const log of f.sourceReceipt.logs) log.blockHash = wrong;
+        }
+        if (change === "payment") payment.logs[0].data = wrong;
+        if (r.method === "eth_getTransactionByHash" && change === "calldata")
+          return { ...payment, hash: wrong, value: "0x0", input: "0x" };
+        return rpc(r);
+      };
+      await expect(verifyTrackedStandardDelivery(input)).rejects.toThrow();
+    }
+  });
+  it("does not search for a pending deposit or override a missing user-supplied receipt", async () => {
+    const { input, ranges } = history();
+    await verifyTrackedStandardDelivery({ ...input, destinationHash: wrong });
+    expect(ranges).toEqual([]);
+    const pending = standardFixture("ETH", "deposit", "pending");
+    mock(pending);
+    await expect(verifyTrackedStandardDelivery(request(pending))).resolves.toMatchObject({ status: "pending" });
+  });
+  it("checks consent and the reader network, then honors cancellation during discovery", async () => {
+    const { input, f, ranges } = history();
+    await expect(verifyTrackedStandardDelivery({ ...input, confirmed: false })).rejects.toThrow();
+    expect(f.calls).toEqual([]);
+    const rpc = f.destinationRpc;
+    let checked = false;
+    f.destinationRpc = (r) => {
+      if (r.method === "eth_chainId" && checked) return "0x2";
+      checked = true;
+      return rpc(r);
+    };
+    await expect(verifyTrackedStandardDelivery(input)).rejects.toThrow(/network/);
+    expect(ranges).toEqual([]);
+    const controller = new AbortController();
+    f.destinationRpc = (r) => {
+      if (r.method === "eth_getLogs") controller.abort();
+      return rpc(r);
+    };
+    await expect(verifyTrackedStandardDelivery({ ...input, signal: controller.signal })).rejects.toThrow();
+    expect(f.calls.filter((r) => r.method === "eth_getTransactionReceipt")).toHaveLength(2);
+  });
+});
 
 describe("Standard Bridge receipt verification", () => {
   for (const direction of ["deposit", "withdrawal"] as const)

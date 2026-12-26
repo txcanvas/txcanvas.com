@@ -24,6 +24,10 @@ import {
   megaeth,
   metalL2,
   katana,
+  taiko,
+  taikoHoodi,
+  zksync,
+  zksyncEraTestnet,
   morph as viemMorph,
   shape,
   robinhood,
@@ -47,6 +51,22 @@ const bokuto = defineChain({
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: ["https://rpc-bokuto.katanarpc.com"] } },
   blockExplorers: { default: { name: "Katana Bokuto Explorer", url: "https://bokuto.katanascan.com" } },
+  testnet: true,
+});
+const settlus = defineChain({
+  id: 5371,
+  name: "Settlus",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://settlus-mainnet.g.alchemy.com/public"] } },
+  blockExplorers: { default: { name: "Settlus Explorer", url: "https://mainnet.settlus.network" } },
+  testnet: false,
+});
+const settlusSepolia = defineChain({
+  id: 5373,
+  name: "Settlus Sepolia",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://settlus-septestnet.g.alchemy.com/public"] } },
+  blockExplorers: { default: { name: "Settlus Sepolia Explorer", url: "https://sepolia.settlus.network" } },
   testnet: true,
 });
 const morph = {
@@ -98,6 +118,12 @@ export const chainRegistry = {
   [katana.id]: katana,
   [metalTestnet.id]: metalTestnet,
   [bokuto.id]: bokuto,
+  [taiko.id]: taiko,
+  [zksync.id]: zksync,
+  [settlus.id]: settlus,
+  [taikoHoodi.id]: taikoHoodi,
+  [zksyncEraTestnet.id]: zksyncEraTestnet,
+  [settlusSepolia.id]: settlusSepolia,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -122,6 +148,9 @@ export const supportedChains = [
   robinhood,
   metalL2,
   katana,
+  taiko,
+  zksync,
+  settlus,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -138,6 +167,9 @@ export const supportedChains = [
   robinhoodTestnet,
   metalTestnet,
   bokuto,
+  taikoHoodi,
+  zksyncEraTestnet,
+  settlusSepolia,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -184,4 +216,10 @@ export const rpcDefaults = {
   [katana.id]: "https://rpc.katana.network",
   [metalTestnet.id]: "https://testnet.rpc.metall2.com",
   [bokuto.id]: "https://rpc-bokuto.katanarpc.com",
+  [taiko.id]: "https://rpc.mainnet.taiko.xyz",
+  [zksync.id]: "https://mainnet.era.zksync.io",
+  [settlus.id]: "https://settlus-mainnet.g.alchemy.com/public",
+  [taikoHoodi.id]: "https://rpc.hoodi.taiko.xyz",
+  [zksyncEraTestnet.id]: "https://rpc.zksync-era-testnet.zksync.dev",
+  [settlusSepolia.id]: "https://settlus-septestnet.g.alchemy.com/public",
 } satisfies Record<DraftChainId, string>;

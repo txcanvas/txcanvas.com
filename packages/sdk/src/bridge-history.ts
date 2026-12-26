@@ -2,7 +2,8 @@ import { bridgeTransfer, isBridgeDepositSource, type BridgeTransfer } from "@txc
 import type { Address, Hex } from "viem";
 import { trackCctp } from "./cctp";
 import { verifyTrackedDelivery } from "./delivery-discovery";
-import { verifyStandardDelivery } from "./standard-delivery";
+import { verifyArbWithdrawal } from "./arb-withdrawal";
+import { verifyTrackedStandardDelivery } from "./standard-delivery";
 import { verifyArbDeposit } from "./arb-deposit";
 import { trackWithdrawal, type WithdrawalReport } from "./withdrawals";
 
@@ -47,7 +48,12 @@ export async function checkBridgeTransfer(request: Lookup): Promise<TransferStat
     signal,
   };
   if (kind === "ETH" || kind === "USDT0") {
-    const result = await verifyTrackedDelivery({ ...common, asset: kind, scan: scan === true });
+    const result = await verifyTrackedDelivery({
+      ...common,
+      asset: kind,
+      scan: scan === true,
+      historical: historical !== false,
+    });
     const { status, detail, recipient, received } = result;
     return {
       status,
@@ -88,8 +94,8 @@ export async function checkBridgeTransfer(request: Lookup): Promise<TransferStat
       return { status: "ready", detail: "The attestation is ready. Review the mint in Track & receive." };
     return { status: "pending", detail: "Waiting for Circle confirmation or the destination receipt." };
   }
-  if (isBridgeDepositSource(destination) && (kind === "arbitrum" || !destinationHash)) {
-    const { status, detail, recipient, amount, symbol, decimals } = await trackWithdrawal({
+  if (isBridgeDepositSource(destination) && kind === "standard" && !destinationHash) {
+    const { status, detail, recipient, amount, symbol, decimals, messageHash } = await trackWithdrawal({
       source,
       parent: destination,
       sourceUrl,
@@ -99,10 +105,16 @@ export async function checkBridgeTransfer(request: Lookup): Promise<TransferStat
       confirmed,
       signal,
     });
-    return { status, detail, recipient, amount, symbol, decimals };
+    if (status !== "claimed" && !(status === "failed" && messageHash))
+      return { status, detail, recipient, amount, symbol, decimals };
   }
-  const verify = kind === "arbitrum" ? verifyArbDeposit : verifyStandardDelivery;
-  const result = await verify(common);
+  const params = { ...common, historical: historical !== false };
+  const result =
+    kind === "standard"
+      ? await verifyTrackedStandardDelivery(params)
+      : isBridgeDepositSource(destination)
+        ? await verifyArbWithdrawal(params)
+        : await verifyArbDeposit({ ...params, discover: true });
   const { status, detail, recipient, amount, symbol, decimals } = result;
   return { status, detail, recipient, amount, symbol, decimals, destinationHash: result.destinationHash };
 }

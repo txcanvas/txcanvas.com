@@ -32,6 +32,9 @@ function fixture(asset: "ETH" | "USDT0", state: Parameters<typeof deliveryFixtur
     logs: [paid] as unknown,
     chain: toHex(f.destination),
     head: "0x50",
+    history: false,
+    corrupt: false,
+    probes: 0,
   };
   let previous = false;
   const send = vi.fn(async (url: string, init: RequestInit) => {
@@ -52,8 +55,13 @@ function fixture(asset: "ETH" | "USDT0", state: Parameters<typeof deliveryFixtur
     }
     if (previous && method === "eth_getBlockByNumber")
       return reply({ number: old.blockNumber, hash: old.blockHash, transactions: [oldHash] });
+    if (options.history && method === "eth_call" && params[1] !== options.head) {
+      options.probes++;
+      if (options.corrupt) return reply("0x01");
+    }
     if (method === "eth_getLogs") {
       filters.push(params[0]);
+      if (options.history && BigInt(params[0].fromBlock) > 66n) return reply([]);
       return reply(options.logs);
     }
     return reply(f.destinationRpc(request));
@@ -117,6 +125,42 @@ describe("consented delivery discovery", () => {
     const other = fixture("USDT0", "delivered");
     expect((await verifyTrackedDelivery({ ...other.input, scan: true })).status).toBe("delivered");
     expect(other.filters).toHaveLength(1);
+  });
+  it.each([
+    ["ETH", "retried"],
+    ["USDT0", "delivered"],
+    ["ETH", "delivered"],
+    ["ETH", "cached"],
+  ] as const)(
+    "rediscovers old %s %s receipts only after bounded historical state queries",
+    async (asset, state) => {
+      const { input, filters, options, f } = fixture(asset, state);
+      options.history = true;
+      options.head = "0x32000000";
+      const result = await verifyTrackedDelivery({ ...input, historical: true });
+      expect(result).toMatchObject({
+        destinationHash: f.destinationHash,
+        status: state === "cached" ? "ready-to-retry" : "delivered",
+      });
+      if (state === "cached") expect(result.action?.kind).toBe("retryReceiveToken");
+      expect(filters).toHaveLength(2);
+      for (const range of filters)
+        expect(BigInt(range.toBlock) - BigInt(range.fromBlock)).toBeLessThan(1000n);
+      expect(BigInt(filters[1].fromBlock)).toBeLessThanOrEqual(66n);
+      expect(BigInt(filters[1].toBlock)).toBeGreaterThanOrEqual(66n);
+      expect(options.probes).toBeGreaterThan(0);
+      expect(options.probes).toBeLessThanOrEqual(66);
+    },
+  );
+  it("treats invalid historical data as a failed lookup and skips old windows for later polls", async () => {
+    const { input, options, filters } = fixture("USDT0", "delivered");
+    options.history = true;
+    options.corrupt = true;
+    options.head = "0x100000";
+    await expect(verifyTrackedDelivery({ ...input, historical: true })).rejects.toThrow(/historical/);
+    expect(filters).toHaveLength(1);
+    expect((await verifyTrackedDelivery({ ...input, historical: false })).status).toBe("executed");
+    expect(options.probes).toBe(1);
   });
   it("keeps a cleared message unconfirmed without matching payment logs and never scans open ranges", async () => {
     const { input, options, filters } = fixture("USDT0", "delivered");

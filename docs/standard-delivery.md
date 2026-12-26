@@ -4,10 +4,18 @@ Use **Bridge → Bridge history** for a direct [Standard Bridge](bridge.md) tran
 
 | Direction | What to provide | How TxCanvas locates the payment |
 | --- | --- | --- |
-| Ethereum → L2 | Ethereum deposit transaction hash | Derives the original L2 transaction hash locally from the portal log. An explicit hash can identify a later direct messenger replay. |
-| L2 → Ethereum | L2 withdrawal transaction hash and the Ethereum finalization transaction hash | Binds the portal's withdrawal hash to the original message. Use [Track & claim](op-claims.md) while the proof or finalization is outstanding. A proof transaction does not pay the recipient. |
+| Ethereum → L2 | Ethereum deposit transaction hash | Derives the original L2 transaction hash locally from the portal log. If the original relay failed, history can locate a later successful replay. |
+| L2 → Ethereum | L2 withdrawal transaction hash | Tracks proof and claim readiness, then looks for the Ethereum finalization or a later successful replay. Use [Track & claim](op-claims.md) to submit either step. A proof transaction does not pay the recipient. |
 
 An online check needs consent for both RPC providers. The source RPC sees the transaction hash and block queries. The receiving RPC sees a derived or supplied transaction hash, block and receipt queries, message or withdrawal hashes and read-only state calls. A direct replay also requires the transaction input. Each check verifies both chain IDs before sending the hashes. No explorer or relayer service is needed for these routes.
+
+## Locating finalizations and replays
+
+A successful [messenger relay](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/CrossDomainMessenger.sol) sets `successfulMessages` and emits `RelayedMessage` for the original relay hash. Only one successful execution is allowed. History searches for that event when the original receipt is absent or shows a failed relay. If the [Ethereum portal](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/L1/OptimismPortal2.sol) has finalized a withdrawal without a successful relay, history instead looks for `WithdrawalFinalized` by withdrawal hash. A failed messenger event can occur more than once.
+
+The destination RPC receives the contract address, event topics and a range of up to 1,000 recent blocks. An initial check may probe up to 22 earlier blocks for the transition in `successfulMessages` or `finalizedWithdrawals`, then search one more range of at most 1,000 blocks. Recurring checks can skip these older blocks. A discovery check has a 45-second deadline. If the RPC lacks history or limits log queries, link the finalization or replay transaction hash directly.
+
+Each candidate requires fresh checks on both networks. The source block and message must still match. The destination receipt must include the exact event at the returned block, transaction and log positions, followed by independent payment verification. An unavailable receipt or a state flag alone leaves payment unverified.
 
 ## How a deposit is identified
 

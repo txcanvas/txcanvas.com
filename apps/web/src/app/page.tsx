@@ -173,7 +173,14 @@ export default function Home() {
             ) : active === "multisig" ? (
               <MultisigTool initial={typeof data === "string" ? undefined : data} openBuilder={openBuilder} />
             ) : active === "issuance" ? (
-              <IssuanceTool chainId={chainId} openBuilder={openBuilder} />
+              chainId === 324 || chainId === 312 ? (
+                <p className="panel panel-body mt-6">
+                  Token issuance is unavailable on ZKsync. This tool uses an Ethereum CREATE2 factory and
+                  bytecode.
+                </p>
+              ) : (
+                <IssuanceTool chainId={chainId} openBuilder={openBuilder} />
+              )
             ) : active === "governance" ? (
               <GovernanceTool chainId={chainId} openBuilder={openBuilder} />
             ) : active === "automation" ? (

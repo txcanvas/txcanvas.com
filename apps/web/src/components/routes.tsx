@@ -45,8 +45,8 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
         <div className="panel-body grid gap-3">
           <p>
             Choose a mainnet for swaps. Supported networks include Ethereum, OP, Base, Arbitrum One, Unichain,
-            Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph, Robinhood Chain, Katana and Metal
-            L2.
+            Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph, Robinhood Chain, Katana, Metal L2,
+            Taiko Mainnet and ZKsync Era.
           </p>
           <p className={note}>
             {session.name} pools are unsupported. On a mainnet, enter a manual quote offline or enable online
@@ -505,6 +505,12 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
             <p className={note}>
               Katana uses Vault Bridge assets. WETH is vbETH. Verify the vault token address and review the
               underlying lending and bridge risks.
+            </p>
+          )}
+          {chainId === 324 && (
+            <p className={note}>
+              ZKsync Era supports EIP-1559 transactions. Set the priority fee to zero when reviewing the
+              draft.
             </p>
           )}
           {chainId === 34443 && path.includes("USDC") && (

@@ -136,6 +136,8 @@ describe("canonical token bridges", () => {
   it.each([
     [1, "metal", 1750, "0x6d0f65d59b55b0fec5d2d15365154dcadc140bf3"],
     [11155111, "metal", 1740, "0x21530aadf4dcfb9c477171400e40d4ef615868be"],
+    [1, "settlus", 5371, "0xfd4918e51d1e5aa2195c42654cf769b152c9d9c0"],
+    [11155111, "settlus", 5373, "0x1fe9c3b11ed334fc049ae9a92ec290aa69c39267"],
     [1, "shape", 360, "0x62edd5f4930ea92dca3fb81689bdd9b9d076b57b"],
     [11155111, "shape", 11011, "0x341ab1dafdfb73b3d6d075ef10b29e3cacb2a653"],
     [1, "soneium", 1868, "0xeb9bf100225c214efc3e7c651ebbadcf85177607"],

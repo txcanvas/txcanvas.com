@@ -7,7 +7,9 @@ import {
   type BridgeTransfer,
 } from "@txcanvas/core";
 import { checkBridgeTransfer, type TransferStatus } from "@txcanvas/sdk";
-import { message, rpcUrls } from "@/lib/ethereum";
+import { CircleCheck, X } from "lucide-react";
+import { useDeliveryAlerts } from "./use-delivery-alerts";
+import { message, networks, rpcUrls } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
 
 const storageKey = "txcanvas.bridge-history.v1";
@@ -19,10 +21,13 @@ type Entry = {
   error?: string;
   activity?: "checking" | "tracking";
   scan?: boolean;
+  background?: boolean;
+  unread?: boolean;
 };
 type Operation = { controller: AbortController; timer?: number };
 function useTransferLog() {
   const { chainId, offline, signal: session } = useNetwork();
+  const alerts = useDeliveryAlerts();
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState("");
@@ -94,10 +99,14 @@ function useTransferLog() {
       throw new Error("This source hash already has a different route. Remove that entry first.");
     if (!old || (editReceipt && old.transfer.destinationHash !== transfer.destinationHash)) {
       stop(key);
+      alerts.close(key);
       const others = latest.current.filter((e) => transferKey(e.transfer) !== key);
       if (others.length >= historyLimit) {
         const oldest = [...others].reverse().find((e) => !e.activity);
-        if (oldest) others.splice(others.indexOf(oldest), 1);
+        if (oldest) {
+          alerts.forget(transferKey(oldest.transfer));
+          others.splice(others.indexOf(oldest), 1);
+        }
       }
       replace(
         [{ transfer: { ...transfer, addedAt: old?.transfer.addedAt ?? transfer.addedAt } }, ...others],
@@ -106,7 +115,12 @@ function useTransferLog() {
     }
     setSelected(key);
   }
+  function dismiss(key: string) {
+    alerts.close(key);
+    update(key, { unread: false });
+  }
   function remove(key: string) {
+    alerts.forget(key);
     stop(key);
     replace(
       latest.current.filter((e) => transferKey(e.transfer) !== key),
@@ -116,12 +130,20 @@ function useTransferLog() {
   }
   function clear() {
     for (const op of operations.current.values()) op.controller.abort();
+    for (const entry of latest.current) alerts.forget(transferKey(entry.transfer));
+    alerts.disable();
     replace([]);
     setSelected("");
     store([], false);
   }
 
-  function check(transfer: BridgeTransfer, confirmed: boolean, auto: boolean, scan: boolean) {
+  function check(
+    transfer: BridgeTransfer,
+    confirmed: boolean,
+    auto: boolean,
+    scan: boolean,
+    background: boolean,
+  ) {
     const key = transferKey(transfer);
     const running = operations.current;
     if (
@@ -146,17 +168,22 @@ function useTransferLog() {
         session.removeEventListener("abort", cancel);
         window.clearTimeout(op.timer);
         running.delete(key);
-        update(key, { activity: undefined, scan: undefined });
+        update(key, { activity: undefined, scan: undefined, background: undefined });
       },
       { once: true },
     );
-    update(key, { activity: auto ? "tracking" : "checking", error: undefined, scan });
+    update(key, {
+      activity: auto ? "tracking" : "checking",
+      error: undefined,
+      scan,
+      background: auto && background,
+    });
     let first = true,
       failures = 0,
       attempts = 0;
     async function poll() {
       if (signal.aborted) return;
-      if (auto && document.hidden) {
+      if (auto && !background && document.hidden) {
         op.timer = window.setTimeout(poll, 10000);
         return;
       }
@@ -173,14 +200,39 @@ function useTransferLog() {
           destinationUrl: rpcUrls[transfer.destination],
         });
         if (signal.aborted) return;
-        first = false;
+        if (report.status !== "pending" && report.status !== "waiting" && report.status !== "proven")
+          first = false;
         failures = 0;
-        update(key, { report, checked: Date.now(), error: undefined });
+        if (report.status === "delivered" && report.destinationHash) {
+          // Only a fully verified payment may replace a linked failure or
+          // become a saved hint. Never persist the result or the consent.
+          const proof = bridgeTransfer({ ...transfer, destinationHash: report.destinationHash });
+          const announce = alerts.announce(key);
+          replace(
+            latest.current.map((e) =>
+              transferKey(e.transfer) !== key
+                ? e
+                : {
+                    ...e,
+                    transfer: proof,
+                    report,
+                    checked: Date.now(),
+                    error: undefined,
+                    unread: e.unread || announce,
+                  },
+            ),
+            proof.destinationHash !== transfer.destinationHash,
+          );
+        } else {
+          alerts.close(key);
+          update(key, { report, checked: Date.now(), error: undefined, unread: false });
+        }
         if (["delivered", "claimed", "failed", "expired"].includes(report.status)) return cancel();
       } catch (error) {
         if (signal.aborted) return;
         failures++;
-        update(key, { report: undefined, checked: Date.now(), error: message(error) });
+        alerts.close(key);
+        update(key, { report: undefined, checked: Date.now(), error: message(error), unread: false });
       }
       if (!auto || failures >= 3 || attempts >= 120) return cancel();
       op.timer = window.setTimeout(poll, 60000);
@@ -195,6 +247,8 @@ function useTransferLog() {
     setSelected,
     remember,
     warning,
+    alerts,
+    dismiss,
     toggle: (on: boolean) => store(latest.current, on),
     save,
     remove,
@@ -205,21 +259,64 @@ function useTransferLog() {
 }
 
 export function TrackingIndicator({ show }: { show: () => void }) {
-  const { entries, setOpen } = useBridgeHistory();
+  const { entries, setOpen, setSelected, dismiss } = useBridgeHistory();
   const active = entries.filter((e) => e.activity);
-  if (!active.length) return null;
+  const arrivals = entries.filter((e) => e.unread && e.report?.status === "delivered");
+  const latest = arrivals.sort((a, b) => (b.checked ?? 0) - (a.checked ?? 0))[0];
   return (
-    <button
-      type="button"
-      className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-accent"
-      onClick={() => {
-        setOpen(true);
-        show();
-      }}
-    >
-      <span aria-hidden="true" className="size-2 rounded-full bg-emerald-300" /> {active.length} active bridge{" "}
-      {active.length === 1 ? "check" : "checks"} · Manage tracking
-    </button>
+    <>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {latest && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-300/30 bg-emerald-300/5 px-4 py-3 text-sm">
+            <CircleCheck className="size-5 text-emerald-300" aria-hidden="true" />
+            <span className="flex-1 text-emerald-200 font-medium">
+              {arrivals.length > 1
+                ? arrivals.length + " verified deliveries"
+                : (latest.report?.symbol ?? "Bridge") +
+                  " delivery verified on " +
+                  networks[latest.transfer.destination].short}
+            </span>
+            <button
+              type="button"
+              className="font-medium text-accent hover:underline"
+              onClick={() => {
+                const key = transferKey(latest.transfer);
+                dismiss(key);
+                setSelected(key);
+                setOpen(true);
+                show();
+                window.requestAnimationFrame(() =>
+                  document.getElementById("transfer-details")?.scrollIntoView({ block: "start" }),
+                );
+              }}
+            >
+              View transfer
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss delivery alert"
+              className="rounded-md p-2 hover:bg-inset"
+              onClick={() => dismiss(transferKey(latest.transfer))}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+      </div>
+      {active.length > 0 && (
+        <button
+          type="button"
+          className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-accent"
+          onClick={() => {
+            setOpen(true);
+            show();
+          }}
+        >
+          <span aria-hidden="true" className="size-2 rounded-full bg-emerald-300" /> {active.length} active
+          bridge {active.length === 1 ? "check" : "checks"} · Manage tracking
+        </button>
+      )}
+    </>
   );
 }
 

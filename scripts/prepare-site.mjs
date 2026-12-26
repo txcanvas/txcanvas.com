@@ -53,6 +53,12 @@ const rpc = [
   process.env.NEXT_PUBLIC_KATANA_RPC_URL || "https://rpc.katana.network",
   process.env.NEXT_PUBLIC_METAL_TESTNET_RPC_URL || "https://testnet.rpc.metall2.com",
   process.env.NEXT_PUBLIC_KATANA_BOKUTO_RPC_URL || "https://rpc-bokuto.katanarpc.com",
+  process.env.NEXT_PUBLIC_TAIKO_RPC_URL || "https://rpc.mainnet.taiko.xyz",
+  process.env.NEXT_PUBLIC_ZKSYNC_RPC_URL || "https://mainnet.era.zksync.io",
+  process.env.NEXT_PUBLIC_SETTLUS_RPC_URL || "https://settlus-mainnet.g.alchemy.com/public",
+  process.env.NEXT_PUBLIC_TAIKO_HOODI_RPC_URL || "https://rpc.hoodi.taiko.xyz",
+  process.env.NEXT_PUBLIC_ZKSYNC_TESTNET_RPC_URL || "https://rpc.zksync-era-testnet.zksync.dev",
+  process.env.NEXT_PUBLIC_SETTLUS_SEPOLIA_RPC_URL || "https://settlus-septestnet.g.alchemy.com/public",
   process.env.NEXT_PUBLIC_SHAPE_RPC_URL || "https://mainnet.shape.network",
   process.env.NEXT_PUBLIC_ROBINHOOD_RPC_URL || "https://rpc.mainnet.chain.robinhood.com",
   process.env.NEXT_PUBLIC_MORPH_HOODI_RPC_URL || "https://rpc-hoodi-bgw.morph.network",
@@ -60,11 +66,13 @@ const rpc = [
   process.env.NEXT_PUBLIC_ROBINHOOD_TESTNET_RPC_URL || "https://rpc.testnet.chain.robinhood.com",
 ].map((value) => {
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.hostname.includes("*"))
     throw new Error(
       "Production RPC endpoints must be public HTTPS URLs without credentials or query strings.",
     );
-  return url.origin;
+  // Host sources inherit HTTPS on the production origin. Preserve explicit ports
+  // and leave room for all script hashes within Cloudflare’s per-line limit.
+  return url.host;
 });
 const policy = [
   "default-src 'self'",
