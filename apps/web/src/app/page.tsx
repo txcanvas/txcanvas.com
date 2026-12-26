@@ -36,6 +36,7 @@ import { MultisigTool } from "@/components/multisig";
 import { IssuanceTool } from "@/components/issuance";
 import { GovernanceTool } from "@/components/governance";
 import { AutomationTool } from "@/components/automation";
+import { Bridge } from "@/components/bridge";
 import { RoutesTool } from "@/components/routes";
 import { createSession, NetworkContext } from "@/lib/network";
 import { networks } from "@/lib/ethereum";
@@ -65,12 +66,14 @@ export default function Home() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [data, setData] = useState<string | Transaction>("");
   const [signed, setSigned] = useState("");
+  const [claimSource, setClaimSource] = useState<DraftChainId>();
   const [session, setSession] = useState(() => createSession(sepolia.id));
   const { chainId, offline } = session;
 
   function switchNetwork(id: DraftChainId, online = false) {
     if (id === chainId && offline === (isProductionChain(id) && !online)) return;
     session.close();
+    if (id !== chainId) setClaimSource(undefined);
     setData("");
     setSigned("");
     setSession(createSession(id, online));
@@ -161,8 +164,17 @@ export default function Home() {
             <GovernanceTool chainId={chainId} openBuilder={openBuilder} />
           ) : active === "automation" ? (
             <AutomationTool chainId={chainId} openBuilder={openBuilder} />
-          ) : active === "swap" || active === "bridge" ? (
-            <RoutesTool key={active} mode={active} chainId={chainId} openBuilder={openBuilder} />
+          ) : active === "swap" ? (
+            <RoutesTool chainId={chainId} openBuilder={openBuilder} />
+          ) : active === "bridge" ? (
+            <Bridge
+              openBuilder={openBuilder}
+              claimSource={claimSource}
+              onTrack={(source, parent) => {
+                if (parent !== undefined && parent !== chainId) switchNetwork(parent);
+                setClaimSource(source);
+              }}
+            />
           ) : active === "messages" ? (
             <MessagesTool />
           ) : active === "broadcast" ? (

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { formatEther } from "viem";
+import { formatUnits } from "viem";
 import {
   BRIDGE_ROUTES,
   bridgeWithdrawalRoute,
+  bridgeTokenPairs,
+  type DraftChainId,
   buildBridgeDeposit,
   buildBridgeWithdrawal,
   isBridgeDepositSource,
@@ -11,14 +13,67 @@ import {
   type Transaction,
 } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
+import { WithdrawalTracker } from "./withdrawal-tracker";
 import { message } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
 import { CodeOutput, ErrorNote, Field, Row } from "./common";
 
-const empty = { recipient: "", amount: "", minGasLimit: "200000" };
+const empty = { token: "ETH", recipient: "", amount: "", minGasLimit: "200000" };
 const note = "text-[13px] leading-relaxed text-muted-foreground";
 
-export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => void }) {
+type OpenBuilder = (draft: Transaction) => void;
+
+export function Bridge({
+  openBuilder,
+  claimSource,
+  onTrack,
+}: {
+  openBuilder: OpenBuilder;
+  claimSource?: DraftChainId;
+  onTrack: (source?: DraftChainId, parent?: DraftChainId) => void;
+}) {
+  const { chainId } = useNetwork();
+  const parent = bridgeWithdrawalRoute(chainId);
+  const tracking = claimSource !== undefined && !parent;
+  return (
+    <div className="grid min-w-0 gap-4">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Bridge tools">
+        <Button
+          size="sm"
+          variant={tracking ? "outline" : "default"}
+          aria-pressed={!tracking}
+          onClick={() => onTrack()}
+        >
+          {parent ? "Withdraw" : "Deposit"}
+        </Button>
+        <Button
+          size="sm"
+          variant={tracking ? "default" : "outline"}
+          aria-pressed={tracking}
+          onClick={() => {
+            if (parent) onTrack(chainId, parent.chainId);
+            else if (!tracking && isBridgeDepositSource(chainId))
+              onTrack(BRIDGE_ROUTES[chainId].optimism.chainId);
+          }}
+        >
+          {parent ? "Track on " + parent.name : "Track & claim"}
+        </Button>
+      </div>
+      {tracking ? (
+        <WithdrawalTracker
+          key={claimSource}
+          source={claimSource}
+          select={onTrack}
+          openBuilder={openBuilder}
+        />
+      ) : (
+        <BridgeForm openBuilder={openBuilder} />
+      )}
+    </div>
+  );
+}
+
+function BridgeForm({ openBuilder }: { openBuilder: OpenBuilder }) {
   const { chainId, name } = useNetwork();
   const [destination, setDestination] = useState<BridgeDestination>("optimism");
   const [input, setInput] = useState(empty);
@@ -34,6 +89,9 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
   const level = routes ? "L2" : "L1";
   const standard = route.protocol === "standard";
   const selfDeposit = !standard && Boolean(routes);
+  const pairs = bridgeTokenPairs(routes ? route.chainId : chainId);
+  const token = pairs.find((pair) => pair.symbol === input.token);
+  const localSymbol = routes && token ? token.l1Symbol : input.token;
   const contract = standard ? "Standard Bridge" : selfDeposit ? "Arbitrum Inbox" : "ArbSys";
 
   function edit(fields: Partial<typeof empty>) {
@@ -63,7 +121,9 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
       >
         <div className="panel-head">
           <h2>Bridge</h2>
-          <span className={note}>{routes ? "ETH deposit · L1 → L2" : "ETH withdrawal · L2 → L1"}</span>
+          <span className={note}>
+            {localSymbol} {routes ? "deposit · L1 → L2" : "withdrawal · L2 → L1"}
+          </span>
         </div>
         <div className="panel-body grid grid-cols-1 gap-5">
           {routes ? (
@@ -92,6 +152,27 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
               </strong>
             </div>
           )}
+          {pairs.length > 0 && (
+            <label className="grid min-w-0 gap-2 font-medium">
+              Bridge asset
+              <select
+                className="h-12 w-full min-w-0 rounded-lg border border-line bg-inset px-3"
+                value={input.token}
+                onChange={(event) => edit({ ...empty, token: event.target.value })}
+              >
+                <option value="ETH">ETH</option>
+                {pairs.map((pair) => (
+                  <option key={pair.symbol} value={pair.symbol}>
+                    {pair.l1Symbol === pair.symbol
+                      ? pair.symbol
+                      : routes
+                        ? pair.l1Symbol + " → " + pair.symbol
+                        : pair.symbol + " → " + pair.l1Symbol}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {selfDeposit ? (
             <div className="grid gap-2 rounded-lg border border-line p-4">
               <h3 className="font-medium">Deposit to your own account</h3>
@@ -110,7 +191,7 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
             />
           )}
           <Field
-            label={action + " amount (ETH)"}
+            label={action + " amount (" + localSymbol + ")"}
             numeric
             value={input.amount}
             onChange={(amount) => edit({ amount })}
@@ -125,8 +206,8 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
                 onChange={(minGasLimit) => edit({ minGasLimit })}
               />
               <p className={note}>
-                Choose 100,000–1,000,000 gas for {level} message execution. Verify the recipient can accept
-                ETH with this gas. Set the source transaction gas separately in Builder.
+                Choose 100,000–1,000,000 gas for {level} message execution. Verify the recipient and allow
+                enough gas for delivery. Set the source transaction gas separately in Builder.
               </p>
             </>
           )}
@@ -158,6 +239,17 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
             >
               <code className="text-xs">{route.bridge}</code>
             </Row>
+            {token && (
+              <>
+                <Row label={"L1 " + token.l1Symbol}>
+                  <code className="text-xs">{token.l1}</code>
+                </Row>
+                <Row label={"L2 " + token.symbol}>
+                  <code className="text-xs">{token.l2}</code>
+                </Row>
+                <Row label="Token decimals">{token.decimals}</Row>
+              </>
+            )}
             {draft && (
               <>
                 <Row label={level + " recipient"}>
@@ -167,7 +259,9 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
                     "Direct EOA signer only"
                   )}
                 </Row>
-                <Row label={action}>{formatEther(draft.tx.value)} ETH</Row>
+                <Row label={action}>
+                  {formatUnits(draft.units, draft.pair?.decimals ?? 18)} {localSymbol}
+                </Row>
                 {standard && (
                   <>
                     <Row label={"Minimum " + level + " gas"}>{draft.minGasLimit}</Row>
@@ -187,7 +281,13 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
             ) : (
               <p>
                 Verify control of the recipient on {route.name}. A contract at the same address can have a
-                different owner or reject ETH.
+                different owner or reject delivery.
+              </p>
+            )}
+            {token && token.symbol !== token.l1Symbol && (
+              <p>
+                This route uses legacy bridged {token.symbol} on L2. Native USDC on L2 has a different
+                contract.
               </p>
             )}
             {routes ? (
@@ -206,11 +306,25 @@ export function Bridge({ openBuilder }: { openBuilder: (draft: Transaction) => v
             )}
           </div>
           <p className={note}>
-            Local preview only. Verify the contract, availability and fees independently. TxCanvas does not
-            track transfers or complete claims.
+            Local preview only. Verify contracts and fees independently.{" "}
+            {routes
+              ? "For existing withdrawals, use Track & claim."
+              : "Save the L2 transaction hash. Tracking switches to the Ethereum parent and clears this form."}
           </p>
           {draft && (
             <>
+              {draft.approval && (
+                <div className="grid gap-3 rounded-xl border border-line p-4">
+                  <p className={note}>
+                    Check the L1 allowance in Assets. If needed, approve {String(draft.units)} base units for
+                    this bridge in a separate transaction. Revoke any old allowance before replacing it.
+                    Return here after confirmation to prepare the deposit.
+                  </p>
+                  <Button type="button" variant="outline" onClick={() => openBuilder(draft.approval!)}>
+                    Open exact approval in builder
+                  </Button>
+                </div>
+              )}
               <code className="break-all text-[13px] text-accent">{draft.signature}</code>
               <CodeOutput text={draft.tx.data} label="Copy calldata" />
               {selfDeposit && (

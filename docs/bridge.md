@@ -1,10 +1,32 @@
-# Native ETH bridges
+# Bridge
 
-**Bridge** prepares one transaction on the selected source chain. Start on Ethereum for a deposit, or on an L2 for a withdrawal to its Ethereum parent. The destination options always pair mainnet with mainnet and testnet with testnet. Switching source networks clears the form.
+Choose **Bridge** on the source network to prepare a deposit or withdrawal. **Track & claim** runs on the Ethereum parent. Mainnet and Sepolia never mix. Preparing transfers works offline. Checking withdrawal status requires explicit online access.
 
-1. Verify the source network, bridge contract and destination. Choose the intended recipient on the destination network when the route supports one. Contracts and smart accounts can have different owners or behavior at the same address on different chains.
-2. Enter a positive ETH amount with up to 18 decimal places. Preview the route, full source contract, value, calldata and required follow-up. The entire amount is sent as transaction value. ETH needs no token approval.
-3. Open the draft in Builder to review the source transaction, fees and any signing steps. An L1 deposit receipt or L2 withdrawal receipt alone cannot confirm delivery. Preserve the transaction hash, verify the message status and check the destination independently before considering another attempt.
+## Track a withdrawal
+
+1. Keep the **original L2 transaction hash**. On the L2, choose **Track on Ethereum Mainnet** or **Track on Ethereum Sepolia** to select its parent. Alternatively, select the correct Ethereum network and open **Bridge → Track & claim**. Switching clears the active form. For mainnet, enable online tools in the network menu first.
+2. Select the withdrawal network and paste the original hash. Verify both RPC addresses and approve read-only checks. **Check status** reads the source receipt and destination settlement state. Optional one-minute refresh runs only on this screen until an actionable result, a terminal state, or an error. Editing the lookup cancels the current check.
+3. For [OP, Base, Unichain and Zora](op-claims.md), wait for an eligible proposal. When ready, verify the generated proof and submit the L1 proof transaction separately. Check again using the same L2 hash after the proof matures. The final claim is a second L1 transaction. For [Arbitrum](arbitrum-claims.md), the Outbox verifies the proof during the claim itself.
+4. Compare the amount, recipient, matched contracts, evidence and raw calldata with independent records. **Download L1 draft** saves the proposed call and source reference without signing fields. To sign, open the proof or claim in Builder. Simulate and review it, then use **Prepare signing file** for full EIP-1559 JSON or HEX. Signing and broadcasting each need their own confirmation. Each L1 action has zero native value and needs ETH for gas.
+5. Check the original hash again after settlement. If a withdrawal is already claimed, inspect the recipient balance and transfer events. Do not retry based only on a missing balance. An RPC error, missing history or unavailable proof method can prevent verification even when a withdrawal is valid.
+
+## Start a transfer
+
+1. Select a destination when depositing. The L2 fixes the parent for withdrawals. Check contract addresses and verify that the destination account can receive the asset.
+2. Choose ETH or a supported token and enter a positive amount. Review the recipient and raw calldata. Only ETH transfers carry native value. Open the proposed call in Builder to verify source-chain fees and prepare the transaction.
+3. Retain the source transaction hash. Confirm delivery independently before retrying a deposit. Use the steps above for withdrawals.
+
+## Standard ERC-20 routes
+
+| Ethereum ↔ L2 mainnet | Supported L2 tokens |
+| --- | --- |
+| OP | AAVE, USDC.e, CRV, LDO, LINK, UNI, WBTC |
+| Base | AAVE, USDbC, CRV, DAI, UNI |
+| Unichain | AAVE, CRV, DAI, LDO, LINK, UNI, WBTC |
+
+The [pair table](../packages/core/src/bridge-deployments.ts) pins 19 pairs from the [Superchain token list](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/optimism.tokenlist.json). Both sides use the [Standard Bridge](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/StandardBridge.sol) and the same decimals. Ethereum USDC pairs with legacy USDC.e on OP and USDbC on Base. Native USDC on L2 has a different address. No other token bridge, token gateway or CCTP transaction is implied by these routes.
+
+The call is `bridgeERC20To(localToken,remoteToken,recipient,amount,minGasLimit,extraData)` with an empty extra-data field. A deposit transfers tokens into escrow. Check the L1 allowance in **Assets** and revoke a previous allowance before replacing it. If needed, prepare the exact approval separately, then return to Bridge after confirmation. A withdrawal burns the bridge-minted L2 representation and releases the L1 token on finalization. It needs no separate L2 approval. Never assume matching tickers imply matching contracts.
 
 ## Paired networks and L1 contracts
 
@@ -16,8 +38,12 @@
 | Sepolia · 11155111 | Base Sepolia · 84532 | `0xfd0Bf71F60660E2f608ed56e1659C450eB113120` | [Base contracts](https://docs.base.org/specifications/reference/base-contracts) |
 | Mainnet · 1 | Arbitrum One · 42161 | `0x4Dbd4fc535Ac27206064B68FfCf827b0A60BAB3f` | [Arbitrum SDK](https://github.com/OffchainLabs/arbitrum-sdk/blob/main/packages/sdk/src/lib/dataEntities/networks.ts) |
 | Sepolia · 11155111 | Arbitrum Sepolia · 421614 | `0xaAe29B0366299461418F5324a79Afc425BE5ae21` | [Arbitrum SDK](https://github.com/OffchainLabs/arbitrum-sdk/blob/main/packages/sdk/src/lib/dataEntities/networks.ts) |
+| Mainnet · 1 | Unichain · 130 | `0x81014F44b0a345033bB2b3B21C7a1A308B35fEeA` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
+| Sepolia · 11155111 | Unichain Sepolia · 1301 | `0xea58fcA6849d79EAd1f26608855c2D6407d54Ce2` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
+| Mainnet · 1 | Zora · 7777777 | `0x3e2Ea9B92B7E48A52296fD261dc26fd995284631` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
+| Sepolia · 11155111 | Zora Sepolia · 999999999 | `0x5376f1D543dcbB5BD416c56C189e4cB7399fCcCB` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 
-## OP and Base
+## OP, Base, Unichain and Zora native ETH
 
 Both directions use the payable [Standard Bridge](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/StandardBridge.sol) method `bridgeETHTo(address,uint32,bytes)`. A deposit calls the L1 proxy above. A withdrawal calls the [L2 Standard Bridge](https://specs.optimism.io/protocol/predeploys.html#l2standardbridge) at `0x4200000000000000000000000000000000000010` on the selected OP or Base network. The review shows the destination recipient, minimum relay gas and empty extra data.
 
@@ -35,6 +61,4 @@ A withdrawal calls [ArbSys](https://docs.arbitrum.io/arbitrum-essentials/precomp
 
 ## Scope and verification
 
-Previewing any route stays local. Bridge makes no RPC requests and requires no wallet. Builder simulation, signing and submission are separate actions covered in the [security design](security.md). TxCanvas does not monitor delivery, generate withdrawal proofs, finalize claims or retry transfers. ERC-20 bridges, custom cross-chain messages, fast bridges and direct L2-to-L2 routes are outside this tool.
-
-The tests use synthetic recipients and local drafts. They cover contract selection, calldata and value, invalid inputs, alias warnings and Builder handoff. Recheck active deployments, fees, delays and availability before using real funds.
+Tracking covers standard withdrawals and direct Arbitrum ETH withdrawals initiated with supported call formats. Deposit tracking, third-party bridges, arbitrary cross-chain messages, relaying, retries and direct L2-to-L2 transfers are outside this tool. Synthetic tests check call encoding, protective checks and provider responses. They cannot prove availability, timing or settlement of any live transfer.

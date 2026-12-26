@@ -157,3 +157,44 @@ describe("multi-chain path comparison", () => {
     expect(session.rpc.readContract).not.toHaveBeenCalled();
   });
 });
+
+describe("Unichain and Zora quoting", () => {
+  it("reads a two-hop USDzC quote and allowance only from Zora", async () => {
+    const session = { ...mockSession(), chainId: 7777777 as const };
+    const trade = { ...input, chainId: session.chainId, pay: "USDzC", via: "ETH", receive: "LINK" } as const;
+    session.rpc.readContract
+      .mockRejectedValueOnce(new Error("No direct pool"))
+      .mockResolvedValueOnce([10000000n, 5678n, 1234n])
+      .mockResolvedValueOnce(10000000n);
+    const [quote] = await compareSwapQuotes(session, trade);
+    expect(quote.path.map((token) => token.toLowerCase())).toEqual([
+      "0xcccccccc7021b32ebb4e8c08314bd62f7c653ec4",
+      "0x4200000000000000000000000000000000000006",
+      "0x3662b6f73c5560229d1a98af6e59e6649d568374",
+    ]);
+    expect(quote.tx.to.toLowerCase()).toBe("0xa00f34a632630efd15223b1968358ba4845beec7");
+    expect(await readSwapAllowance(session, quote, owner)).toBe(10000000n);
+    expect(session.rpc.readContract.mock.calls[2][0]).toBe(quote.path[0]);
+    await expect(readSwapAllowance({ ...session, chainId: 130 }, quote, owner)).rejects.toThrow(/session/);
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(3);
+  });
+
+  it("uses the Unichain router and prevents testnet or mismatched reads", async () => {
+    const session = { ...mockSession(), chainId: 130 as const };
+    session.rpc.readContract.mockResolvedValueOnce([10000000n, 111n]);
+    const [quote] = await compareSwapQuotes(session, { ...input, chainId: 130, receive: "UNI" });
+    expect(quote.tx.to.toLowerCase()).toBe("0x284f11109359a7e1306c3e447ef14d38400063ff");
+    expect(quote.receive.pathToken.toLowerCase()).toBe("0x8f187aa05619a017077f5308904739877ce9ea21");
+    for (const chainId of [1301, 999999999] as const) {
+      await expect(compareSwapQuotes({ ...session, chainId }, { ...input, chainId })).rejects.toThrow(/session/);
+    }
+    await expect(compareSwapQuotes(session, { ...input, chainId: 7777777 })).rejects.toThrow(/session/);
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards an invalid intermediate Ethereum UNI amount even if the final quantity looks valid", async () => {
+    const session = mockSession();
+    session.rpc.readContract.mockResolvedValue([10000000n, 1n << 96n, 1n]);
+    await expect(compareSwapQuotes(session, { ...input, via: "UNI" })).rejects.toThrow(/No valid quotes/);
+  });
+});

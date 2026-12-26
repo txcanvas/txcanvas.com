@@ -4,6 +4,8 @@ import {
   buildBridgeDeposit,
   buildSwapQuery,
   buildSwapQuote,
+  buildWethCall,
+  swapMarket,
   checkSwapTime,
   SWAP_ROUTERS,
   SWAP_TOKENS,
@@ -165,12 +167,12 @@ describe("chain-specific swap routes", () => {
   });
 
   it("rejects testnets, unlisted tokens, unsupported routers and looping paths", () => {
-    for (const chainId of [11155111, 11155420, 84532, 421614] as const) {
+    for (const chainId of [11155111, 11155420, 84532, 421614, 1301, 999999999] as const) {
       expect(() => buildSwapQuery({ ...input, chainId })).toThrow(/mainnet/);
     }
     expect(() => buildSwapQuote({ ...input, chainId: 10 }, "SushiSwap V2", "1", startedAt)).toThrow(/router/);
     expect(() => buildSwapQuery({ ...input, chainId: 10, receive: "ARB" })).toThrow(/OP Mainnet/);
-    expect(() => buildSwapQuery({ ...input, chainId: 8453, via: "DAI" })).toThrow(/Base/);
+    expect(() => buildSwapQuery({ ...input, chainId: 8453, via: "ARB" })).toThrow(/Base/);
     expect(() => buildSwapQuery({ ...input, via: "ETH" })).toThrow(/different/);
     expect(() => buildSwapQuery({ ...input, via: "USDC" })).toThrow(/different/);
     expect(() => buildSwapQuery({ ...input, receive: "ETH" })).toThrow(/different/);
@@ -214,5 +216,74 @@ describe("Standard Bridge ETH deposits", () => {
     }
     expect(() => buildBridgeDeposit({ ...valid, chainId: 10 as never })).toThrow(/source/);
     expect(() => buildBridgeDeposit({ ...valid, destination: "bad" as never })).toThrow(/destination/);
+  });
+});
+
+describe("extended mainnet routes", () => {
+  const wrapped = "0x4200000000000000000000000000000000000006";
+  const chains = [1, 10, 8453, 42161, 130, 7777777] as const;
+
+  it("uses native USDC on Unichain and bridged USDzC on Zora", () => {
+    for (const [chainId, router, stable, symbol] of [
+      [130, "0x284f11109359a7e1306c3e447ef14d38400063ff", "0x078D782b760474a361dDA0AF3839290b0EF57AD6", "USDC"],
+      [7777777, "0xa00F34A632630EFd15223B1968358bA4845bEEC7", "0xCccCCccc7021b32EBb4e8C08314bD62F7c653EC4", "USDzC"],
+    ] as const) {
+      const trade = { ...input, chainId };
+      const quote = buildSwapQuote(trade, "Uniswap V2", "2.000001", startedAt);
+      expect(quote.receive.symbol).toBe(symbol);
+      expect(quote.amountOut).toBe(2_000_001n);
+      expect(quote.tx.to.toLowerCase()).toBe(router.toLowerCase());
+      expect(quote.path.map((item) => item.toLowerCase())).toEqual([wrapped, stable.toLowerCase()]);
+      expect(() => buildSwapQuote(trade, "Uniswap V2", "0.0000001", startedAt)).toThrow(/6 decimal/);
+    }
+    expect(() => buildSwapQuery({ ...input, chainId: 7777777, receive: "USDC" })).toThrow(/Zora/);
+    expect(() => buildSwapQuery({ ...input, chainId: 130, receive: "USDzC" })).toThrow(/Unichain/);
+  });
+
+  it("keeps each market unique and encodes exact input and allowance for every listed token", () => {
+    for (const chainId of chains) {
+      const { tokens } = swapMarket(chainId);
+      expect(new Set(tokens.map((t) => t.pathToken)).size).toBe(tokens.length);
+      expect(new Set(tokens.map((t) => t.symbol)).size).toBe(tokens.length);
+      for (const item of tokens) {
+        if (item.symbol === "ETH") continue;
+        const amount = "0." + "0".repeat(item.decimals - 1) + "1";
+        const trade = { ...input, chainId, amount, pay: item.symbol };
+        const quote = buildSwapQuote(trade, "Uniswap V2", "0.1", startedAt);
+        expect(quote.amountIn).toBe(1n);
+        expect(quote.approval?.to).toBe(item.pathToken);
+        expect(decodeCall(quote.approval!.data).args).toEqual([quote.router.address, "1"]);
+        expect(() => buildSwapQuery({ ...trade, amount: amount + "1" })).toThrow(/decimal/);
+      }
+    }
+  });
+
+  it("rejects Ethereum UNI's unlimited uint96 allowance and values beyond that bound", () => {
+    for (const amount of ["79228162514.264337593543950335", "79228162514.264337593543950336"]) {
+      expect(() => buildSwapQuery({ ...input, amount, pay: "UNI" })).toThrow(/range/);
+    }
+  });
+
+  it("wraps and unwraps without routing or granting allowances on every supported mainnet", () => {
+    for (const chainId of chains) {
+      const address =
+        chainId === 1 ? weth : chainId === 42161 ? "0x82af49447d8a07e3bd95bd0d56f35241523fbab1" : wrapped;
+      const fields = { chainId, amount: "0.000000000000000001" };
+      const wrap = buildWethCall({ ...fields, action: "wrap" });
+      expect(wrap.tx.to.toLowerCase()).toBe(address.toLowerCase());
+      expect(wrap.tx.value).toBe(1n);
+      expect(wrap.tx.data).toBe("0xd0e30db0");
+      const unwrap = buildWethCall({ ...fields, action: "unwrap" });
+      expect(unwrap.tx.to).toBe(wrap.tx.to);
+      expect(unwrap.tx.value).toBe(0n);
+      expect(unwrap.tx.data).toBe("0x2e1a7d4d" + "1".padStart(64, "0"));
+    }
+    const fields = { chainId: 130, action: "wrap", amount: "1" } as const;
+    for (const amount of ["0", "-1", "0.0000000000000000001"]) {
+      expect(() => buildWethCall({ ...fields, amount })).toThrow();
+    }
+    expect(() => buildWethCall({ ...fields, action: "send" as never })).toThrow(/unwrap/);
+    expect(() => buildWethCall({ ...fields, chainId: 1301 })).toThrow(/mainnet/);
+    expect(() => buildWethCall({ ...fields, chainId: 999999999 })).toThrow(/mainnet/);
   });
 });

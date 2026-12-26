@@ -40,7 +40,7 @@ function checkValue(value: bigint) {
   return value;
 }
 
-function amountInUnits(input: string, decimals: number, label = "Amount") {
+export function amountInUnits(input: string, decimals: number, label = "Amount") {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
     throw new Error("Token decimals must be a whole number between 0 and 255.");
   }

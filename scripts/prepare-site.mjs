@@ -32,6 +32,10 @@ const rpc = [
   process.env.NEXT_PUBLIC_OP_SEPOLIA_RPC_URL || "https://sepolia.optimism.io",
   process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL || "https://sepolia.base.org",
   process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL || "https://sepolia-rollup.arbitrum.io/rpc",
+  process.env.NEXT_PUBLIC_UNICHAIN_RPC_URL || "https://mainnet.unichain.org",
+  process.env.NEXT_PUBLIC_ZORA_RPC_URL || "https://rpc.zora.energy",
+  process.env.NEXT_PUBLIC_UNICHAIN_SEPOLIA_RPC_URL || "https://sepolia.unichain.org",
+  process.env.NEXT_PUBLIC_ZORA_SEPOLIA_RPC_URL || "https://sepolia.rpc.zora.energy",
 ].map((value) => {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)

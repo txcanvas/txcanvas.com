@@ -7,6 +7,10 @@ import {
   optimism,
   optimismSepolia,
   sepolia,
+  unichain,
+  unichainSepolia,
+  zora,
+  zoraSepolia,
 } from "viem/chains";
 
 export const chainRegistry = {
@@ -18,6 +22,10 @@ export const chainRegistry = {
   [optimismSepolia.id]: optimismSepolia,
   [baseSepolia.id]: baseSepolia,
   [arbitrumSepolia.id]: arbitrumSepolia,
+  [unichain.id]: unichain,
+  [zora.id]: zora,
+  [unichainSepolia.id]: unichainSepolia,
+  [zoraSepolia.id]: zoraSepolia,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -29,9 +37,13 @@ export const supportedChains = [
   optimism,
   base,
   arbitrum,
+  unichain,
+  zora,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
+  unichainSepolia,
+  zoraSepolia,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -52,4 +64,8 @@ export const rpcDefaults = {
   [baseSepolia.id]: "https://sepolia.base.org",
   [arbitrum.id]: "https://arb1.arbitrum.io/rpc",
   [arbitrumSepolia.id]: "https://sepolia-rollup.arbitrum.io/rpc",
+  [unichain.id]: "https://mainnet.unichain.org",
+  [zora.id]: "https://rpc.zora.energy",
+  [unichainSepolia.id]: "https://sepolia.unichain.org",
+  [zoraSepolia.id]: "https://sepolia.rpc.zora.energy",
 } satisfies Record<DraftChainId, string>;

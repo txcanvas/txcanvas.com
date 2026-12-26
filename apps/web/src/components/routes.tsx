@@ -3,6 +3,7 @@ import { ArrowRight, ArrowRightLeft, Clock3 } from "lucide-react";
 import { formatUnits } from "viem";
 import {
   buildSwapQuote,
+  buildWethCall,
   checkSwapTime,
   isSwapChain,
   swapMarket,
@@ -15,7 +16,7 @@ import {
 } from "@txcanvas/core";
 import { compareSwapQuotes, readSwapAllowance } from "@txcanvas/sdk";
 import { Button } from "@txcanvas/ui/button";
-import { Bridge } from "./bridge";
+import { message } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
 import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
 
@@ -26,18 +27,14 @@ const caution = "rounded-lg bg-amber-300/10 p-4 text-[13px] leading-relaxed text
 const seconds = () => Math.floor(Date.now() / 1000);
 
 export function RoutesTool({
-  mode,
   chainId,
   openBuilder,
 }: {
-  mode: "swap" | "bridge";
   chainId: DraftChainId;
   openBuilder: OpenBuilder;
 }) {
   const session = useNetwork();
   if (session.chainId !== chainId) return <ErrorNote>Check the selected network.</ErrorNote>;
-  const key = mode + chainId + session.offline;
-  if (mode === "bridge") return <Bridge key={key} openBuilder={openBuilder} />;
   if (!isSwapChain(chainId)) {
     return (
       <section className="panel">
@@ -45,7 +42,7 @@ export function RoutesTool({
           <h2>Swap</h2>
         </div>
         <div className="panel-body grid gap-3">
-          <p>Choose Ethereum Mainnet, OP Mainnet, Base or Arbitrum One for swaps.</p>
+          <p>Choose Ethereum Mainnet, OP Mainnet, Base, Arbitrum One, Unichain or Zora for swaps.</p>
           <p className={note}>
             Enter a manual quote offline, or enable online access to check direct and two-hop paths. Sepolia
             pools are unsupported.
@@ -54,7 +51,139 @@ export function RoutesTool({
       </section>
     );
   }
-  return <Swap key={key} openBuilder={openBuilder} />;
+  return <SwapActions key={chainId + "-" + session.offline} openBuilder={openBuilder} />;
+}
+
+const actions = [
+  { id: "swap", name: "Trade" },
+  { id: "wrap", name: "Wrap ETH" },
+  { id: "unwrap", name: "Unwrap WETH" },
+] as const;
+
+function SwapActions({ openBuilder }: { openBuilder: OpenBuilder }) {
+  const [action, setAction] = useState<(typeof actions)[number]["id"]>("swap");
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <div
+        role="group"
+        aria-label="Swap action"
+        className="grid w-full max-w-sm grid-cols-3 gap-1 rounded-lg border border-line bg-inset p-1"
+      >
+        {actions.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            aria-pressed={action === item.id}
+            onClick={() => setAction(item.id)}
+            className="min-h-9 rounded-md text-[13px] font-medium text-muted-foreground hover:text-white aria-pressed:bg-raised aria-pressed:text-white max-sm:text-xs"
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+      {action === "swap" ? (
+        <Swap openBuilder={openBuilder} />
+      ) : (
+        <WethConversion key={action} action={action} openBuilder={openBuilder} />
+      )}
+    </div>
+  );
+}
+
+function WethConversion({
+  action,
+  openBuilder,
+}: {
+  action: "wrap" | "unwrap";
+  openBuilder: OpenBuilder;
+}) {
+  const { chainId } = useNetwork();
+  const { name, tokens } = swapMarket(chainId);
+  const [amount, setAmount] = useState("");
+  const [draft, setDraft] = useState<ReturnType<typeof buildWethCall>>();
+  const [error, setError] = useState("");
+  const wrap = action === "wrap";
+  const pay = wrap ? "ETH" : "WETH";
+  const receive = wrap ? "WETH" : "ETH";
+  const weth = tokens.find((token) => token.symbol === "ETH")!.pathToken;
+
+  function preview() {
+    try {
+      setDraft(buildWethCall({ chainId, action, amount }));
+    } catch (cause) {
+      setError(message(cause));
+    }
+  }
+
+  return (
+    <div className="workspace items-start">
+      <form
+        className="panel"
+        onSubmit={(event) => {
+          event.preventDefault();
+          preview();
+        }}
+      >
+        <div className="panel-head">
+          <h2>{wrap ? "Wrap ETH" : "Unwrap WETH"}</h2>
+          <span className={note}>{name}</span>
+        </div>
+        <div className="panel-body grid grid-cols-1 gap-5">
+          <Field
+            label={"Amount (" + pay + ")"}
+            numeric
+            placeholder="0.0"
+            value={amount}
+            onChange={(value) => {
+              setAmount(value);
+              setDraft(undefined);
+              setError("");
+            }}
+          />
+          <p className={note}>
+            The WETH contract converts 1 ETH to 1 WETH and back. This local preview needs no pool,
+            price quote or approval. Keep ETH available to pay network fees.
+          </p>
+          <ErrorNote>{error}</ErrorNote>
+          <Button type="submit" size="lg">
+            Preview {action} <ArrowRight />
+          </Button>
+        </div>
+      </form>
+      <section className="panel" aria-label="WETH conversion" aria-live="polite">
+        <div className="panel-head">
+          <h2>{pay} → {receive}</h2>
+        </div>
+        <div className="panel-body grid grid-cols-1 gap-5">
+          <dl className="grid grid-cols-1 gap-3">
+            <Row label="Network">{name} · {chainId}</Row>
+            <Row label="WETH contract"><code className="text-xs">{weth}</code></Row>
+            <Row label="Recipient">Calling account</Row>
+            {draft && (
+              <>
+                <Row label="Pay">{formatUnits(draft.amount, 18)} {pay}</Row>
+                <Row label="Receive">{formatUnits(draft.amount, 18)} {receive}</Row>
+                <Row label="Native value">{formatUnits(draft.tx.value, 18)} ETH</Row>
+              </>
+            )}
+          </dl>
+          <p className={caution}>
+            The contract credits the caller. A Safe or forwarder receives the assets when it calls on
+            your behalf. {!wrap && "Confirm the caller can accept ETH with limited gas."}
+          </p>
+          {draft && (
+            <>
+              <code className="text-[13px] text-accent">{draft.signature}</code>
+              <CodeOutput text={draft.tx.data} label="Copy calldata" />
+              <Button type="button" onClick={() => openBuilder(draft.tx)}>
+                Open {action} in builder <ArrowRight />
+              </Button>
+            </>
+          )}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function pathSymbol(symbol: SwapSymbol) {
@@ -68,11 +197,11 @@ function routeLabel(router: SwapRouter, via?: SwapSymbol) {
 function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
   const session = useNetwork();
   const { chainId, offline } = session;
-  const { name, tokens, routers } = swapMarket(chainId);
+  const { name, tokens, routers, defaultReceive } = swapMarket(chainId);
   const [input, setInput] = useState<SwapInput>({
     chainId,
     pay: "ETH",
-    receive: "USDC",
+    receive: defaultReceive,
     amount: "",
     recipient: "",
     slippageBps: "50",
@@ -83,7 +212,7 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
   const [selected, setSelected] = useState(0);
   const query = useRequest<SwapQuote[]>();
   const active = query.result?.[selected];
-  const receive = input.receive ?? "USDC";
+  const receive = input.receive ?? defaultReceive;
   const candidates = routers.flatMap((item) =>
     (input.via ? [undefined, input.via] : [undefined]).map((via) => ({
       router: item,
@@ -281,6 +410,18 @@ function Swap({ openBuilder }: { openBuilder: OpenBuilder }) {
               </Row>
             ))}
           </dl>
+          {path.includes("USDzC") && (
+            <p className={note}>USDzC on Zora is USDC bridged from Ethereum. Verify the bridge and token address.</p>
+          )}
+          {path.includes("USDT0") && (
+            <p className={note}>USDT0 on Arbitrum uses the upgraded USD₮0 token contract.</p>
+          )}
+          {path.includes("USDT") && chainId !== 1 && (
+            <p className={note}>This USDT deployment is bridged. Verify the token and its origin.</p>
+          )}
+          {path.includes("wstETH") && (
+            <p className={note}>wstETH represents wrapped staking shares. Its rate against ETH can change.</p>
+          )}
           {(input.pay === "ETH" || receive === "ETH") && (
             <p className={note}>
               The router {input.pay === "ETH" ? "wraps ETH at entry" : "unwraps WETH at exit"}.

@@ -123,6 +123,8 @@ const families = [
   { mainnet: 10, testnet: 11155420, color: "bg-rose-400" },
   { mainnet: 8453, testnet: 84532, color: "bg-blue-500" },
   { mainnet: 42161, testnet: 421614, color: "bg-sky-300" },
+  { mainnet: 130, testnet: 1301, color: "bg-pink-400" },
+  { mainnet: 7777777, testnet: 999999999, color: "bg-violet-400" },
 ] as const;
 
 function Network({ chainId, switchNetwork }: ChainPicker) {
@@ -327,9 +329,9 @@ function Guide() {
           </p>
           <p>
             <strong>Swap</strong> compares direct and two-hop routes on supported mainnets. Check the path,
-            spender, minimum output and expiry. <strong>Bridge</strong> prepares ETH deposits and withdrawal
-            requests between Ethereum and OP, Base or Arbitrum. Check the recipient and any required claim
-            steps.
+            spender, minimum output and expiry. <strong>Bridge</strong> prepares ETH and supported token
+            transfers between Ethereum and five L2 networks. For a withdrawal, open Track &amp; claim on
+            Ethereum and check the original L2 hash. Review each proof or claim in Builder.
           </p>
           <p>
             <strong>Issue token</strong> builds a fixed-supply ERC-20 deployment. Verify the factory, supply

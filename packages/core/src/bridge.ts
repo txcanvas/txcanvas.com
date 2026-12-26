@@ -1,7 +1,10 @@
-import { getAddress, toFunctionSelector, type Address } from "viem";
+import { getAddress, maxUint256, toFunctionSelector, type Address } from "viem";
 import { mainnet, sepolia } from "viem/chains";
 import { encodeCall } from "./calldata";
-import { buildTransfer, parseAddress, type DraftChainId, type Transaction } from "./transaction";
+import { buildAssetCall } from "./assets";
+import { opDeployments, bridgeTokenPairs, standardDeposit } from "./bridge-deployments";
+export { opDeployments, bridgeTokenPairs, type BridgeTokenPair } from "./bridge-deployments";
+import { amountInUnits, parseAddress, type DraftChainId, type Transaction } from "./transaction";
 
 // Sources and settlement steps for each deployment are listed in docs/bridge.md.
 const standardBridge = getAddress("0x4200000000000000000000000000000000000010");
@@ -14,18 +17,10 @@ const inboxSelectors = new Set<string>([
 
 export const BRIDGE_ROUTES = {
   [mainnet.id]: {
-    optimism: {
-      name: "OP Mainnet",
-      chainId: 10,
-      protocol: "standard",
-      bridge: getAddress("0x99c9fc46f92e8a1c0dec1b1747d010903e884be1"),
-    },
-    base: {
-      name: "Base",
-      chainId: 8453,
-      protocol: "standard",
-      bridge: getAddress("0x3154cf16ccdb4c6d922629664174b904d80f2c35"),
-    },
+    optimism: standardDeposit(10, "OP Mainnet"),
+    base: standardDeposit(8453, "Base"),
+    unichain: standardDeposit(130, "Unichain"),
+    zora: standardDeposit(7777777, "Zora"),
     arbitrum: {
       name: "Arbitrum One",
       chainId: 42161,
@@ -34,18 +29,10 @@ export const BRIDGE_ROUTES = {
     },
   },
   [sepolia.id]: {
-    optimism: {
-      name: "OP Sepolia",
-      chainId: 11155420,
-      protocol: "standard",
-      bridge: getAddress("0xfbb0621e0b23b5478b630bd55a5f21f67730b0f1"),
-    },
-    base: {
-      name: "Base Sepolia",
-      chainId: 84532,
-      protocol: "standard",
-      bridge: getAddress("0xfd0bf71f60660e2f608ed56e1659c450eb113120"),
-    },
+    optimism: standardDeposit(11155420, "OP Sepolia"),
+    base: standardDeposit(84532, "Base Sepolia"),
+    unichain: standardDeposit(1301, "Unichain Sepolia"),
+    zora: standardDeposit(999999999, "Zora Sepolia"),
     arbitrum: {
       name: "Arbitrum Sepolia",
       chainId: 421614,
@@ -56,8 +43,14 @@ export const BRIDGE_ROUTES = {
 } as const;
 
 export type BridgeDestination = keyof (typeof BRIDGE_ROUTES)[keyof typeof BRIDGE_ROUTES];
-type Route = { name: string; chainId: number; protocol: "standard" | "arbitrum"; bridge: Address };
-type BridgeInput = { chainId: DraftChainId; amount: string; recipient: string; minGasLimit: string };
+type Route = { name: string; chainId: DraftChainId; protocol: "standard" | "arbitrum"; bridge: Address };
+type BridgeInput = {
+  chainId: DraftChainId;
+  amount: string;
+  token?: string;
+  recipient: string;
+  minGasLimit: string;
+};
 
 export function isBridgeDepositSource(chainId: number): chainId is keyof typeof BRIDGE_ROUTES {
   return chainId === mainnet.id || chainId === sepolia.id;
@@ -95,15 +88,7 @@ const reserved = new Set(
     arbSys,
     "0x4200000000000000000000000000000000000007", // L2 messengers
     "0x4200000000000000000000000000000000000016", // L2 message passers
-    // OP and Base L1 messengers and portals
-    "0x25ace71c97B33Cc4729CF772ae268934F7ab5fA1",
-    "0x58Cc85b8D04EA49cC6DBd3CbFFd00B4B8D6cb3ef",
-    "0x866E82a600A1414e583f7F13623F1aC5d58b0Afa",
-    "0xC34855F4De64F1840e5686e64278da901e261f20",
-    "0xbEb5Fc579115071764c7423A4f12eDde41f106Ed",
-    "0x16Fc5058F25648194471939df75CF27A2fdC48BC",
-    "0x49048044D57e1C92A77f79988d21Fa8fAF74E97e",
-    "0x49f53e41452C74589E85cA1677426Ba426459e85",
+    ...Object.values(opDeployments).flatMap(({ portal, messenger }) => [portal, messenger]),
     // Arbitrum bridges and outboxes
     "0x8315177aB297bA92A06054cE80a67Ed4DBd7ed3a",
     "0x38f918D0E9F1b721EDaA41302E399fa1B79333a9",
@@ -114,18 +99,33 @@ const reserved = new Set(
 
 function buildBridgeCall(input: BridgeInput, route: Route, deposit: boolean) {
   const selfDeposit = deposit && route.protocol === "arbitrum";
-  const { value } = buildTransfer({ recipient: route.bridge, amount: input.amount });
+  const symbol = input.token ?? "ETH";
+  const l2 = deposit ? route.chainId : input.chainId;
+  const pair = bridgeTokenPairs(l2).find((asset) => asset.symbol === symbol);
+  if (symbol !== "ETH" && !pair) throw new Error("Unsupported token for this bridge route.");
+  const units = amountInUnits(input.amount, pair?.decimals ?? 18);
+  if (units === 0n) throw new Error("Amount must be greater than zero.");
+  // The max uint256 approval is conventionally unlimited. Ethereum UNI has a uint96 allowance.
+  if (pair && (units === maxUint256 || (pair.l1Symbol === "UNI" && units >= (1n << 96n) - 1n))) {
+    throw new Error("Choose a smaller amount to keep the bridge approval exact.");
+  }
+  const value = pair ? 0n : units;
   if (selfDeposit && input.recipient.trim()) {
     throw new Error("Arbitrum Inbox deposits do not accept a separate recipient.");
   }
   const recipient = selfDeposit ? undefined : parseAddress(input.recipient);
-  if (recipient && reserved.has(recipient.toLowerCase())) {
+  if (
+    recipient &&
+    (reserved.has(recipient.toLowerCase()) ||
+      bridgeTokenPairs(l2).some((p) => p.l1 === recipient || p.l2 === recipient))
+  ) {
     throw new Error("Choose a recipient you control outside the bridge and messaging contracts.");
   }
 
   let minGasLimit: number | undefined;
   let signature: string;
   const args: (string | number)[] = recipient ? [recipient] : [];
+  let approval: Transaction | undefined;
   if (route.protocol === "standard") {
     const gas = input.minGasLimit.trim();
     if (!/^\d+$/.test(gas) || Number(gas) < 100000 || Number(gas) > 1000000) {
@@ -134,14 +134,38 @@ function buildBridgeCall(input: BridgeInput, route: Route, deposit: boolean) {
       );
     }
     minGasLimit = Number(gas);
-    signature = "bridgeETHTo(address,uint32,bytes)";
+    if (pair && recipient) {
+      signature = "bridgeERC20To(address,address,address,uint256,uint32,bytes)";
+      const [local, remote] = deposit ? [pair.l1, pair.l2] : [pair.l2, pair.l1];
+      args.unshift(local, remote);
+      args.push(String(units));
+      // L1 escrow uses transferFrom. On L2 the standard bridge burns its own mintable representation.
+      if (deposit)
+        approval = buildAssetCall({
+          action: "approve",
+          contract: local,
+          spender: route.bridge,
+          amount: String(units),
+        }).tx;
+    } else {
+      signature = "bridgeETHTo(address,uint32,bytes)";
+    }
     args.push(minGasLimit, "0x");
   } else {
     if (input.minGasLimit.trim()) throw new Error("This Arbitrum call has no minimum relay gas input.");
     signature = deposit ? "depositEth()" : "withdrawEth(address)";
   }
   const data = encodeCall(signature, JSON.stringify(args));
-  return { route, recipient, minGasLimit, signature, tx: { to: route.bridge, value, data } };
+  return {
+    route,
+    recipient,
+    minGasLimit,
+    signature,
+    pair,
+    units,
+    approval,
+    tx: { to: route.bridge, value, data },
+  };
 }
 
 export function buildBridgeDeposit(input: BridgeInput & { destination: BridgeDestination }) {

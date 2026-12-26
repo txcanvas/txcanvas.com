@@ -310,3 +310,70 @@ test("L2 manual quotes stay offline and network changes clear amounts, endpoints
   await expect(page.getByText(/Sepolia pools are unsupported/)).toBeVisible();
   expect(requests).toEqual([]);
 });
+
+test("Unichain prepares UNI swaps offline and Zora names its bridged USDzC explicitly", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Unichain");
+  await button(page, "Swap").click();
+  await page.getByRole("combobox", { name: "Pay token" }).selectOption("UNI");
+  await page.getByLabel("Pay UNI").fill("0.5");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("External quote (USDC)").fill("2");
+  await button(page, "Preview swap").click();
+  await expect(page.getByText(/0x284f11109359a7e1306c3e447ef14d38400063ff/i)).toBeVisible();
+  await expect(button(page, "Open exact approval in builder")).toBeVisible();
+  await changeChain(page, "Unichain", "Zora");
+  await button(page, "Swap").click();
+  await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue("USDzC");
+  await expect(page.getByText(/USDzC on Zora is USDC bridged from Ethereum/)).toBeVisible();
+  await expect(page.getByRole("option", { name: "USDC", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Pay ETH")).toHaveValue("");
+  await page.getByLabel("Pay ETH").fill("0.001");
+  await page.getByLabel("Recipient of USDzC").fill(recipient);
+  await page.getByLabel("External quote (USDzC)").fill("1.0000001");
+  await button(page, "Preview swap").click();
+  await expect(page.locator("form").getByRole("alert")).toContainText("6 decimal places");
+  await page.getByLabel("External quote (USDzC)").fill("1");
+  await button(page, "Preview swap").click();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(/0xa00f34a632630efd15223b1968358ba4845beec7/i);
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  expect(data.endsWith(address(opWeth) + address("0xcccccccc7021b32ebb4e8c08314bd62f7c653ec4"))).toBe(true);
+  expect(requests).toEqual([]);
+});
+
+test("WETH conversion on Zora is local, pays the caller and clears drafts between actions", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Zora");
+  await button(page, "Swap").click();
+  await button(page, "Wrap ETH").click();
+  await page.getByLabel("Amount (ETH)").fill("0.125");
+  await button(page, "Preview wrap").click();
+  const conversion = page.getByRole("region", { name: "WETH conversion" });
+  await expect(conversion).toContainText("Calling account");
+  await expect(conversion).toContainText("0.125 WETH");
+  await expect(conversion.locator("pre")).toHaveText("0xd0e30db0");
+  await expect(page.getByLabel("Recipient of USDzC")).toBeHidden();
+  await button(page, "Unwrap WETH").click();
+  await expect(conversion.locator("pre")).toBeHidden();
+  await expect(page.getByLabel("Amount (WETH)")).toHaveValue("");
+  await page.getByLabel("Amount (WETH)").fill("0.000000000000000001");
+  await button(page, "Preview unwrap").click();
+  await button(page, "Open unwrap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(opWeth);
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
+  await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue("0x2e1a7d4d" + word(1n));
+  await changeChain(page, "Zora", "Zora Sepolia");
+  await button(page, "Swap").click();
+  await expect(button(page, "Wrap ETH")).toBeHidden();
+  await changeChain(page, "Zora Sepolia", "Unichain Sepolia");
+  await button(page, "Swap").click();
+  await expect(button(page, "Unwrap WETH")).toBeHidden();
+  expect(requests).toEqual([]);
+});

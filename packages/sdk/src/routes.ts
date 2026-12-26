@@ -3,6 +3,7 @@ import {
   buildSwapQuery,
   buildSwapQuote,
   checkSwapTime,
+  isSwapAmount,
   isSwapChain,
   swapMarket,
   type DraftChainId,
@@ -44,7 +45,8 @@ export async function compareSwapQuotes(session: Session, input: SwapInput) {
           !Array.isArray(amounts) ||
           amounts.length !== query.path.length ||
           amounts[0] !== query.amountIn ||
-          !amounts.every((n) => typeof n === "bigint" && n > 0n && n < 1n << 112n)
+          (query.via && !isSwapAmount(query.via, amounts[1])) ||
+          !isSwapAmount(query.receive, amounts[amounts.length - 1])
         ) {
           throw new Error("Unexpected quote response.");
         }
