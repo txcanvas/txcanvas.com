@@ -27,7 +27,17 @@ export const protocolParameters: Readonly<Record<string, readonly string[]>> = {
     "Refund receiver",
     "Signatures",
   ],
-  "bridgeETHTo(address,uint32,bytes)": ["Recipient", "L2 gas limit", "Extra data"],
+  "bridgeETHTo(address,uint32,bytes)": ["Recipient", "Destination gas limit", "Extra data"],
+  "depositEth()": [],
+  "depositEth(uint256)": ["Legacy parameter (ignored)"],
+  "withdrawEth(address)": ["L1 recipient"],
+  "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)": [
+    "Input",
+    "Min. output",
+    "Path",
+    "Recipient",
+    "Deadline",
+  ],
   "swapExactETHForTokens(uint256,address[],address,uint256)": [
     "Min. output",
     "Path",

@@ -235,7 +235,7 @@ function Report({ files, chainId }: { files: InspectedFile[]; chainId: DraftChai
       </dl>
       <CalldataSummary data={tx.data} tx={tx} />
       <div className="border-t border-line pt-4">
-        <FeeSummary fees={fees} value={tx.value} maxGasCost={maxGasCost} />
+        <FeeSummary chainId={file.chainId} fees={fees} value={tx.value} maxGasCost={maxGasCost} />
       </div>
       <div key={index} className="grid min-w-0 gap-2">
         {(["json", "hex"] as const).map((format) => (
@@ -368,8 +368,8 @@ export function InspectTool({ chainId }: { chainId: DraftChainId }) {
               <FileSearch className="size-11 stroke-[1.25] text-accent" />
               <h3 className="text-base font-semibold">Review before signing</h3>
               <p className="max-w-sm leading-relaxed text-muted-foreground">
-                Check the network, destination, calldata and maximum cost of an unsigned TxCanvas file. Compare
-                JSON and HEX to spot changes.
+                Check the network, destination, calldata and maximum cost of an unsigned TxCanvas file.
+                Compare JSON and HEX to spot changes.
               </p>
               <p className="text-xs text-muted-foreground">
                 Files stay in this tab and out of session history.

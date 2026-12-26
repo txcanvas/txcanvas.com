@@ -1,3 +1,4 @@
+import { isSupportedChainId } from "./chains";
 import { formatGwei, fromRlp, isHex, slice, type Hex } from "viem";
 import {
   parseAddress,
@@ -111,8 +112,8 @@ export function inspectSigningFile(source: string): InspectedFile {
       throw new FileError("Only unsigned type 2 transactions with an empty access list are supported.");
     }
     const chainId = Number(quantity(input.chainId, format));
-    if (chainId !== 1 && chainId !== 11155111) {
-      throw new FileError("The file must target Ethereum Mainnet or Sepolia.");
+    if (!isSupportedChainId(chainId)) {
+      throw new FileError("The file must target a supported network.");
     }
     if (typeof input.to !== "string" || input.to.length !== 42 || !isHex(input.data, { even: true })) {
       throw new FileError("Expected a destination address and complete calldata bytes.");

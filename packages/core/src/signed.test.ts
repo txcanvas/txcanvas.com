@@ -8,6 +8,7 @@ import {
   toRlp,
 } from "viem";
 import { describe, expect, it } from "vitest";
+import { supportedChains } from "./chains";
 import { inspectSigningFile, MAX_SIGNING_FILE_BYTES } from "./inspect";
 import { inspectSignedTransaction } from "./signed";
 import { prepareSigningFile } from "./transaction";
@@ -27,7 +28,7 @@ const placeholder = { r: "0x01", s: "0x01", yParity: 0 } as const;
 const raw = serializeTransaction(envelope, placeholder);
 
 describe("signed type 2 review", () => {
-  for (const chainId of [11155111, 1] as const) {
+  for (const chainId of supportedChains.map(({ id }) => id)) {
     it("recovers the exact reviewed draft and sender on chain " + chainId, async () => {
       const input = serializeTransaction({ ...envelope, chainId }, placeholder);
       const review = await inspectSignedTransaction("\n" + input + "\r\n");

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileSignature } from "lucide-react";
 import { toHex, type Address } from "viem";
 import type { Connector } from "wagmi";
-import { verifyMessageSignature, type MessageReview } from "@txcanvas/core";
+import { isProductionChain, verifyMessageSignature, type MessageReview } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
 import { useNetwork } from "@/lib/network";
 import { CodeOutput, ErrorNote, useRequest } from "./common";
@@ -134,9 +134,8 @@ export function MessageWallet({
       ) : (
         <>
           <p className="text-amber-200">
-            A signature may authorize a login, token spending or an order without an onchain transaction
-            here.
-            {network.chainId === 1 && " Mainnet signatures can authorize spending real assets."}
+            A signature may authorize a login, token spending or an order without an onchain transaction here.
+            {isProductionChain(network.chainId) && " Mainnet signatures can authorize spending real assets."}
           </p>
           <label className="flex items-start gap-2">
             <input

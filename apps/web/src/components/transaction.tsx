@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useConnection } from "wagmi";
 import { formatEther, formatGwei } from "viem";
+import { Layer2FeeNote } from "./transaction-details";
 import { useNetwork } from "@/lib/network";
 import { Diagnostics } from "./diagnostics";
 import {
@@ -159,6 +160,7 @@ function Preview({
         )}
         {simulation && (
           <div role="status" className="grid min-w-0 gap-2 text-[13px]">
+            <Layer2FeeNote chainId={chainId} />
             <p>Call completed at {formatGwei(simulation.gasPrice)} Gwei per gas.</p>
             <p className="font-mono break-all">Result: {simulation.result}</p>
             {tokenAmount && /^0x0{64}$/.test(simulation.result) && (
@@ -371,7 +373,7 @@ export function TransactionTool({
             {offline ? (
               <span className="flex items-center gap-2 text-[13px] text-amber-200">
                 <EthMark size={16} />
-                Mainnet · Offline
+                {name} · Offline
               </span>
             ) : (
               <button

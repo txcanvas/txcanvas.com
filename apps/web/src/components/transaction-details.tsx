@@ -1,32 +1,51 @@
 import {
+  chainRegistry,
   decodeAssetCall,
   decodeCall,
   decodeIssuance,
   protocolParameters,
+  type DraftChainId,
   type Transaction,
   type FeeInput,
 } from "@txcanvas/core";
 import { formatEther, maxUint256, zeroAddress, type Hex } from "viem";
 import { Row } from "./common";
 
+export function Layer2FeeNote({ chainId }: { chainId: DraftChainId }) {
+  const chain = chainRegistry[chainId];
+  if (!("sourceId" in chain)) return null;
+  return (
+    <p className="mt-2 text-xs leading-relaxed text-amber-200">
+      {chainId === 42161 || chainId === 421614
+        ? "Arbitrum gas estimates include the L1 data component. Use a fresh Arbitrum estimate even for ETH transfers. The data cost can change."
+        : "Gas figures cover L2 execution only. Allow extra ETH for L1 data and any operator fee. Check the total in your wallet."}
+    </p>
+  );
+}
+
 export function FeeSummary({
+  chainId,
   fees,
   value,
   maxGasCost,
 }: {
+  chainId: DraftChainId;
   fees: FeeInput;
   value: bigint;
   maxGasCost: bigint;
 }) {
   return (
-    <dl className="grid gap-2 text-[13px]">
-      <Row label="Nonce">{fees.nonce}</Row>
-      <Row label="Gas limit">{fees.gasLimit}</Row>
-      <Row label="Max fee per gas">{fees.maxFeeGwei} Gwei</Row>
-      <Row label="Priority fee per gas">{fees.priorityFeeGwei} Gwei</Row>
-      <Row label="Maximum gas cost">{formatEther(maxGasCost)} ETH</Row>
-      <Row label="Value + max gas cost">{formatEther(value + maxGasCost)} ETH</Row>
-    </dl>
+    <>
+      <dl className="grid gap-2 text-[13px]">
+        <Row label="Nonce">{fees.nonce}</Row>
+        <Row label="Gas limit">{fees.gasLimit}</Row>
+        <Row label="Max fee per gas">{fees.maxFeeGwei} Gwei</Row>
+        <Row label="Priority fee per gas">{fees.priorityFeeGwei} Gwei</Row>
+        <Row label="Maximum gas cost">{formatEther(maxGasCost)} ETH</Row>
+        <Row label="Value + max gas cost">{formatEther(value + maxGasCost)} ETH</Row>
+      </dl>
+      <Layer2FeeNote chainId={chainId} />
+    </>
   );
 }
 
@@ -110,6 +129,12 @@ export function CalldataSummary({ data, tx }: { data: Hex; tx?: Transaction }) {
             </Row>
           ))}
         </dl>
+      )}
+      {call.signature.startsWith("depositEth(") && (
+        <p className="text-amber-200">
+          For Arbitrum Inbox deposits, send directly from an account without code. A Safe, contract or
+          delegated account may credit an aliased L2 address.
+        </p>
       )}
       {approval && (
         <p className="leading-relaxed text-amber-200">

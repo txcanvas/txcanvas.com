@@ -1,51 +1,65 @@
-# Swap and Bridge
+# Swap
 
-Both tools prepare one transaction at a time. Open the selected draft in **Builder** to review the actual destination, native value and calldata. Preparing or opening a draft never asks for a wallet, signs, grants an allowance or submits a transaction. Mainnet starts offline. Changing networks or switching online access clears the current form.
+Swap prepares exact-input swaps on one chain at a time. See [Bridge](bridge.md) for moving assets across chains. Mainnets start offline. Changing the chain or its online setting clears the form. The Ethereum, OP, Base and Arbitrum Sepolia networks do not offer swaps.
 
-## Direct ETH and USDC swaps
+## Networks and assets
 
-Select Ethereum Mainnet (chain ID 1). Enter an exact input, a nonzero recipient on Ethereum, slippage and a deadline. Use **Pay USDC** to reverse the pair. Sepolia swaps are unsupported.
-
-- **Offline** — Choose the router and enter the expected output from a recent independent quote for the same input, router and path. **Preview swap** calculates the minimum and encodes the call locally. Check the original quote time separately.
-- **Online** — Enable online access in the network menu before entering the trade. **Compare quotes** requests `getAmountsOut(uint256,address[])` from each router using the Mainnet RPC. Select either available result. The larger quoted output appears first. The two reads can see different blocks. A missing quote is marked unavailable. If neither response is usable, no draft is produced.
-
-| Mainnet deployment | Address | Reference |
+| Network | Routers | Pay and receive assets |
 | --- | --- | --- |
-| Uniswap V2 Router02 | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | [Uniswap deployments](https://developers.uniswap.org/docs/protocols/v2/deployments) and [router implementation](https://github.com/Uniswap/v2-periphery/blob/master/contracts/UniswapV2Router02.sol) |
-| SushiSwap V2 router | `0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F` | [Deployed router source and ABI on Etherscan](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) |
-| WETH, 18 decimals | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` | [Uniswap WETH9 mapping](https://github.com/Uniswap/sdk-core/blob/main/src/entities/weth9.ts) |
-| USDC, 6 decimals | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | [Circle contract list](https://developers.circle.com/stablecoins/usdc-contract-addresses) |
+| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI |
+| OP Mainnet · 10 | Uniswap V2 | ETH, USDC, LINK, WBTC, OP |
+| Base · 8453 | Uniswap V2 | ETH, USDC, LINK, cbBTC, EURC |
+| Arbitrum One · 42161 | Uniswap V2 | ETH, USDC, LINK, WBTC, cbBTC, ARB |
 
-**ETH input.** The router receives the exact ETH value and executes `swapExactETHForTokens(minimumOut, [WETH, USDC], recipient, deadline)`. Wrapping happens inside the router. No approval is needed.
+A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. ETH uses the chain's WETH address in the pool path. USDC uses the native Circle deployment. Always check the exact contract and chain before trading. Similarly named bridged tokens can have different addresses and risks.
 
-**USDC input.** The router receives zero ETH and executes `swapExactTokensForETH(amountIn, minimumOut, [USDC, WETH], recipient, deadline)`. The signer needs enough USDC and an allowance for that specific router. **Check allowance** reads the specified owner's allowance online. The wallet ultimately signing the transaction can be a different account.
+## Preparing a swap
 
-**Open exact approval in builder** prepares a separate [ERC-20 approval](https://eips.ethereum.org/EIPS/eip-20#approve) for the chosen router and input amount in base units. Check the token, spender and signer independently. Consider revoking a nonzero allowance in Assets and confirming the zero balance of that allowance before replacement. Approval can persist after quote expiry or an unsuccessful trade. Check it and request a new quote before swapping.
+1. Select the chain, pay token and receive token. Enter the exact amount to spend and a recipient on that same network. Use the arrow button to reverse the pair.
+2. Choose a direct pool or a path with one intermediate token. For example, on Base you can select USDC as the input, cbBTC as the output and WETH as the intermediate. This produces the path USDC → WETH → cbBTC. The recipient receives only the final asset.
+3. **Offline**, select the router and enter an independent quote for that exact chain, amount and path. Check the original quote time separately. **Preview swap** prepares the call locally.
+4. **Online**, enable access in the network menu before entering the trade. **Compare quotes** requests the direct path and, when selected, the additional two-hop path on each supported router. It compares up to four candidates on Ethereum and two on an L2. Each candidate uses one router throughout. A failed or invalid result is unavailable. If every read fails there is no draft.
+5. Review the route, full addresses, output, minimum, deadline and calldata. Selecting another result changes the draft. Open a single call in **Builder** for review and fee settings. This handoff never signs, submits a transaction or requests a wallet.
 
-### Quote protection and limitations
+Quotes appear in descending order of final token output. Each read can see a different block. Ranking excludes gas and other network fees. A route with higher output can cost more to execute. Check the price independently. Low liquidity, manipulation, transaction ordering and stale prices can cause substantial losses. Even a reverted swap can cost gas.
 
-- Input and output must be positive, within [V2 reserve size](https://github.com/Uniswap/v2-core/blob/master/contracts/UniswapV2Pair.sol) and exact in token units. An RPC reply must contain two amounts with the original input first. These checks cannot prove the price is fair.
-- Choose 0–500 basis points. The allowed loss is `floor(quotedOutput × bps / 10000)` in base units. The minimum is the quote minus that loss. With 200 USDC quoted and 50 bps, the minimum is 199 USDC. Rounding can make the protection slightly stricter.
-- The 60-second handoff window starts at the local preview or online request. Input edits discard results. The router deadline is the starting Unix timestamp plus 1–30 minutes. Builder and exported bytes retain this fixed deadline. Check your clock, request a fresh quote if needed and verify the deadline before signing or submitting.
-- This comparison covers just two direct pools. It excludes network fees and other routes. Thin liquidity, stale or manipulated reserves and transaction ordering can materially affect execution. Check the expected rate against an independent source. A reverted transaction can cost gas.
+## Call and allowance review
 
-## Standard Bridge ETH deposits
+The [Uniswap V2 Router02 implementation](https://github.com/Uniswap/v2-periphery/blob/master/contracts/UniswapV2Router02.sol) and [SushiSwap router source](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) define these exact-input calls.
 
-Select the Ethereum source network, then the matching destination. Check control of the recipient on that L2, especially for smart wallets and contract addresses. Enter a positive ETH amount and review the minimum L2 gas. **Preview deposit** works locally on both source networks.
+| Direction | Call arguments in order | Native value |
+| --- | --- | --- |
+| ETH → token | `swapExactETHForTokens(minimumOut, path, recipient, deadline)` | Exact ETH input |
+| Token → ETH | `swapExactTokensForETH(amountIn, minimumOut, path, recipient, deadline)` | Zero |
+| Token → token | `swapExactTokensForTokens(amountIn, minimumOut, path, recipient, deadline)` | Zero |
 
-| Ethereum source | Destination | L1 Standard Bridge proxy | Reference |
+The router wraps native ETH on entry or unwraps WETH on exit. Token inputs require an allowance from the eventual signer for the selected router. No approval is needed for native ETH or an intermediate token.
+
+**Check allowance** reads the specified owner's allowance online. The signing account can differ from that owner. **Open exact approval in builder** prepares a separate [ERC-20 approval](https://eips.ethereum.org/EIPS/eip-20#approve) for the input token, selected router and exact input in base units. Check the token, spender and signer independently. Revoke an existing allowance and verify it reached zero before replacement. Approval can persist after quote expiry or a failed swap. Recheck it and get a new quote before swapping.
+
+## Quote protection
+
+- Amounts must be positive, within [V2 reserve size](https://github.com/Uniswap/v2-core/blob/master/contracts/UniswapV2Pair.sol) and exact in token units. A `getAmountsOut(uint256,address[])` reply must contain one positive amount per path address, with the original input first. The app cannot verify the fairness of a returned price.
+- Choose 0–500 basis points. The allowed loss is `floor(quotedOutput × bps / 10000)` in base units. The minimum is the quote minus that loss. With 200 USDC quoted and 50 bps, the minimum is 199 USDC. Rounding can make protection slightly stricter.
+- The 60-second handoff window starts at local preview or online request time. Edits discard results. The router deadline is that timestamp plus 1–30 minutes. Builder and exported bytes retain the fixed deadline. Check your clock and review the deadline before signing or submitting.
+
+## Deployment references
+
+The [market configuration](../packages/core/src/routes.ts) records all contract addresses and decimals. Compare it with the following sources before release.
+
+| Network | [Uniswap V2 router](https://developers.uniswap.org/docs/protocols/v2/deployments) | [WETH](https://github.com/Uniswap/sdk-core/blob/main/src/entities/weth9.ts) | [Native USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) |
 | --- | --- | --- | --- |
-| Mainnet · 1 | OP Mainnet · 10 | `0x99C9fc46f92E8a1c0deC1b1747d010903E884bE1` | [Optimism registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/configs/mainnet/op.toml) |
-| Sepolia · 11155111 | OP Sepolia · 11155420 | `0xFBb0621E0B23b5478B630BD55a5f21f67730B0F1` | [Optimism registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/configs/sepolia/op.toml) |
-| Mainnet · 1 | Base · 8453 | `0x3154Cf16ccdb4C6d922629664174b904d80F2C35` | [Base addresses](https://docs.base.org/specifications/reference/base-contracts) and [chain IDs](https://docs.base.org/get-started/connect-to-base) |
-| Sepolia · 11155111 | Base Sepolia · 84532 | `0xfd0Bf71F60660E2f608ed56e1659C450eB113120` | [Base addresses](https://docs.base.org/specifications/reference/base-contracts) and [chain IDs](https://docs.base.org/get-started/connect-to-base) |
+| Ethereum | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` |
+| OP | `0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2` | `0x4200000000000000000000000000000000000006` | `0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85` |
+| Base | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | `0x4200000000000000000000000000000000000006` | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` |
+| Arbitrum One | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` |
 
-The selected L1 proxy determines the L2. The payable [Standard Bridge](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/StandardBridge.sol) call is `bridgeETHTo(address,uint32,bytes)` with the recipient, minimum L2 execution gas and empty extra data. The ETH amount is the transaction value. TxCanvas accepts 100,000–1,000,000 L2 gas and starts at 200,000. These are interface choices. Verify gas needs for the actual recipient. The L1 transaction has its own gas limit and fees.
+The additional [SushiSwap V2 router](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) is limited to Ethereum at `0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F`. Base and Arbitrum share a Uniswap router address. Their token deployments and RPC sessions are distinct.
 
-Confirm the proxy, current bridge availability, destination account and ability to receive ETH before proceeding. A successful L1 receipt alone cannot prove L2 delivery. Check the destination independently and consult the [deposit guide](https://docs.optimism.io/use-cases/implement-a-custom-deposit-flow) before considering a retry. The tool does not track transfers, retry messages, prepare withdrawals or bridge ERC-20 tokens.
+Additional token references include [Chainlink LINK](https://docs.chain.link/resources/link-token-contracts), [Circle EURC](https://developers.circle.com/stablecoins/eurc-contract-addresses) and [Coinbase cbBTC](https://www.coinbase.com/blog/coinbase-wrapped-btc-cbbtc-is-now-live). The Aave address books for [Ethereum](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Ethereum.sol), [OP](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Optimism.sol) and [Arbitrum](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Arbitrum.sol) list underlying token addresses and decimals for WBTC, DAI, USDT, OP or ARB on the relevant chains. WBTC and cbBTC use 8 decimals. USDC, EURC and USDT use 6. Other supported assets use 18.
 
 ## Privacy and verification
 
-Bridge and manual swap previews stay local. The online quote request sends chain checks, router addresses, the input amount and token path to the configured Ethereum RPC. The recipient stays local during comparison. An explicit allowance check includes the token, owner and spender. Neither flow contacts a quote service or L2 RPC. Builder simulation, signing and submission are separate actions described in [Security design](security.md).
+Manual previews stay local. Online quotes send chain checks, router addresses, exact input amount and token paths to the selected network's RPC. The recipient stays local during comparison. An explicit allowance check also includes the input token, owner and spender. No separate pricing service receives the trade. Builder simulation, signing and submission are described in [Security design](security.md).
 
-The route tests use synthetic data and mock RPC replies. They cover encoding, slippage, stale and malformed results, allowance scope, chain checks, offline preparation and Builder handoff. They cannot establish live liquidity, contract availability, fee adequacy or successful settlement. Recheck deployments and active implementations before a release.
+The route tests use synthetic data and mock RPC replies. They cover encoding, precision, path selection, invalid and stale results, allowance scope, chain isolation, offline preparation and Builder handoff. Live liquidity, current contract availability, fee adequacy and successful execution remain unverified.

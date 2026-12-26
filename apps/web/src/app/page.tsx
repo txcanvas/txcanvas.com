@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { mainnet, sepolia } from "viem/chains";
-import type { DraftChainId, Transaction } from "@txcanvas/core";
+import { isProductionChain, type DraftChainId, type Transaction } from "@txcanvas/core";
 import {
   ArrowUpRight,
   Blocks,
@@ -69,7 +69,7 @@ export default function Home() {
   const { chainId, offline } = session;
 
   function switchNetwork(id: DraftChainId, online = false) {
-    if (id === chainId && offline === (id === mainnet.id && !online)) return;
+    if (id === chainId && offline === (isProductionChain(id) && !online)) return;
     session.close();
     setData("");
     setSigned("");
@@ -105,10 +105,10 @@ export default function Home() {
             <h1 className="font-semibold tracking-[-.045em]">Transaction workbench</h1>
             <p className="mt-2 text-[16px] text-muted-foreground">
               {offline
-                ? "Build unsigned Ethereum mainnet transactions offline."
-                : chainId === mainnet.id
-                  ? "Mainnet online · Broadcasting can move real assets."
-                  : "Build, simulate, and review Ethereum transactions."}
+                ? `Build unsigned ${chainId === mainnet.id ? "Ethereum mainnet" : networks[chainId].name} transactions offline.`
+                : isProductionChain(chainId)
+                  ? `${networks[chainId].short} online · Broadcasting can move real assets.`
+                  : `Build, simulate, and review ${networks[chainId].name} transactions.`}
             </p>
           </div>
           <nav

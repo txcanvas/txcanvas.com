@@ -7,6 +7,7 @@ import {
   stringToHex,
   type Hex,
 } from "viem";
+import { isSupportedChainId } from "./chains";
 import { parseAddress, type DraftChainId } from "./transaction";
 
 export type MessageFormat = "text" | "typed";
@@ -160,7 +161,7 @@ export function reviewMessage(
   input: string,
   chainId: DraftChainId,
 ): MessageReview {
-  if (chainId !== 1 && chainId !== 11155111) throw new Error("Select Ethereum Mainnet or Sepolia.");
+  if (!isSupportedChainId(chainId)) throw new Error("Select a supported network.");
   if (
     typeof input !== "string" ||
     input.length > 65536 ||

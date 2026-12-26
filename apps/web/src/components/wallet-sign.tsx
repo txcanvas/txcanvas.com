@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useConnection } from "wagmi";
 import { FileSignature, Download, ArrowRight } from "lucide-react";
 import { signWithWallet } from "@txcanvas/sdk";
-import type { SignedReview } from "@txcanvas/core";
+import { isProductionChain, type SignedReview } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
 import { useNetwork } from "@/lib/network";
 import { downloadText } from "@/lib/download";
@@ -74,7 +74,7 @@ export function WalletSign({
           <p className="leading-relaxed text-muted-foreground">
             Your wallet must support signing without submission. A signed transaction can be broadcast by
             anyone who has it.
-            {chainId === 1 && " This signature can authorize spending real assets."}
+            {isProductionChain(network.chainId) && " This signature can authorize spending real assets."}
           </p>
           <label className="flex items-start gap-2">
             <input

@@ -1,5 +1,6 @@
 import { parseTransaction, zeroAddress } from "viem";
 import { describe, expect, it } from "vitest";
+import { supportedChains } from "./chains";
 import { MAX_BATCH_ROWS, prepareBatch, type BatchInput } from "./batch";
 import { decodeCall } from "./calldata";
 import { inspectSigningFile } from "./inspect";
@@ -73,8 +74,8 @@ describe("offline batch plans", () => {
     expect(plan.items[1].tx.to).toBe(destination);
   });
 
-  it("round-trips every individual and aggregate file on both networks", () => {
-    for (const chainId of [1, 11155111] as const) {
+  it("round-trips every individual and aggregate file on every supported network", () => {
+    for (const chainId of supportedChains.map(({ id }) => id)) {
       for (const input of [distribute, collect, { ...collect, token }]) {
         const plan = prepareBatch({ ...input, chainId });
         expect(JSON.parse(plan.json)).toEqual(plan.items.map(({ json }) => JSON.parse(json)));

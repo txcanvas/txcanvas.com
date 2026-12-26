@@ -11,11 +11,12 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { mainnet, sepolia } from "viem/chains";
+import { sepolia } from "viem/chains";
+import { isSupportedChainId, type DraftChainId } from "./chains";
 import { parseHex } from "./hex";
 
 export type Transaction = { to: Address; value: bigint; data: Hex };
-export type DraftChainId = typeof mainnet.id | typeof sepolia.id;
+export type { DraftChainId } from "./chains";
 export type FeeInput = {
   nonce: string;
   gasLimit: string;
@@ -93,8 +94,8 @@ export function buildTransaction({
 }
 
 export function validatedDraft(tx: Transaction, chainId: DraftChainId) {
-  if (chainId !== mainnet.id && chainId !== sepolia.id) {
-    throw new Error("Select Ethereum Mainnet or Sepolia as the draft chain.");
+  if (!isSupportedChainId(chainId)) {
+    throw new Error("Select a supported draft chain.");
   }
   // Pick fields explicitly. Extra properties must not alter the chain or add signature fields.
   return { chainId, to: parseAddress(tx.to), value: checkValue(tx.value), data: parseHex(tx.data) };

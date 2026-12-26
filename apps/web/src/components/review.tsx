@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Download, FileCode2, Pencil } from "lucide-react";
 import { formatEther } from "viem";
-import { mainnet } from "viem/chains";
 import {
+  isArbitrumDeposit,
+  isProductionChain,
   prepareSigningFile,
   serializeTransaction,
   type DraftChainId,
@@ -11,14 +12,14 @@ import {
 } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
 import { DialogContent } from "@txcanvas/ui/dialog";
-import { message, networks } from "@/lib/ethereum";
+import { message, networks, networkSlug } from "@/lib/ethereum";
 import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
 import { useNetwork } from "@/lib/network";
 import { downloadText } from "@/lib/download";
 import { SafeExport } from "./safe-export";
 import { FeeAnalysis } from "./fee-analysis";
 import { WalletSign } from "./wallet-sign";
-import { CalldataSummary, FeeSummary } from "./transaction-details";
+import { CalldataSummary, FeeSummary, Layer2FeeNote } from "./transaction-details";
 
 type SigningFile = ReturnType<typeof prepareSigningFile>;
 type Step = "draft" | "fees" | "preview";
@@ -48,9 +49,7 @@ const inputs = [
 
 function download(file: SigningFile, format: "json" | "hex", chainId: DraftChainId, nonce: string) {
   const filename =
-    ["txcanvas", networks[chainId].short.toLowerCase(), "unsigned", BigInt(nonce).toString()].join("-") +
-    "." +
-    format;
+    ["txcanvas", networkSlug(chainId), "unsigned", BigInt(nonce).toString()].join("-") + "." + format;
   downloadText(filename, file[format]);
 }
 
@@ -102,7 +101,7 @@ export function Review({
         <div className="min-w-0">
           <dl className="mb-5 grid gap-3">
             <Row label="Network">
-              <span className={chainId === mainnet.id ? "text-amber-200" : "text-accent"}>
+              <span className={isProductionChain(chainId) ? "text-amber-200" : "text-accent"}>
                 {networks[chainId].name} · {chainId}
               </span>
             </Row>
@@ -136,10 +135,19 @@ export function Review({
               <Button type="button" size="lg" className="mt-5 w-full" onClick={() => setStep("fees")}>
                 <FileCode2 /> Prepare signing file <ArrowRight />
               </Button>
-              <SafeExport chainId={chainId} transactions={[tx]} />
-              <Button type="button" className="mt-3 w-full" variant="outline" onClick={() => openMultisig(tx)}>
-                Build multisig proposal
-              </Button>
+              {!isArbitrumDeposit(chainId, tx) && (
+                <>
+                  <SafeExport chainId={chainId} transactions={[tx]} />
+                  <Button
+                    type="button"
+                    className="mt-3 w-full"
+                    variant="outline"
+                    onClick={() => openMultisig(tx)}
+                  >
+                    Build multisig proposal
+                  </Button>
+                </>
+              )}
             </>
           )}
           {step === "fees" && (
@@ -199,6 +207,7 @@ export function Review({
                 ))}
               </div>
               <FeeAnalysis fees={fees} />
+              <Layer2FeeNote chainId={chainId} />
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 {offline && "No live account or fee checks. "}A contract call may require more gas than the
                 minimum for its calldata.
@@ -240,7 +249,7 @@ export function Review({
                   Edit fees
                 </Button>
               </div>
-              <FeeSummary fees={fees} value={tx.value} maxGasCost={file.maxGasCost} />
+              <FeeSummary chainId={chainId} fees={fees} value={tx.value} maxGasCost={file.maxGasCost} />
             </div>
           )}
         </div>

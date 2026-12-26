@@ -9,7 +9,8 @@ import {
   type Hex,
 } from "viem";
 import { reviewMessage } from "./messages";
-import { parseAddress, validatedDraft, type DraftChainId, type Transaction } from "./transaction";
+import { validatedSafeCall } from "./safe";
+import { parseAddress, type DraftChainId, type Transaction } from "./transaction";
 
 const safeTx = [
   { name: "to", type: "address" },
@@ -37,7 +38,7 @@ export type SafeInput = { safe: string; nonce: string; chainId: DraftChainId; tx
 // Safe 1.3/1.4, CALL only. The outer transaction pays gas. No owner reimbursement.
 export function safeProposal({ safe, nonce, chainId, tx }: SafeInput) {
   const address = parseAddress(safe);
-  const { to, data, value } = validatedDraft(tx, chainId);
+  const { to, data, value } = validatedSafeCall(tx, chainId);
   if (!/^(0|[1-9]\d{0,77})$/.test(nonce.trim()) || BigInt(nonce) > maxUint256) {
     throw new Error("Enter the Safe nonce as a non-negative whole number.");
   }

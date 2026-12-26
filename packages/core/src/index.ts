@@ -1,3 +1,4 @@
+export { chainRegistry, supportedChains, isSupportedChainId, isProductionChain, rpcDefaults } from "./chains";
 export { decodeCall, encodeCall, parseFunction, protocolParameters } from "./calldata";
 export * from "./assets";
 export * from "./messages";

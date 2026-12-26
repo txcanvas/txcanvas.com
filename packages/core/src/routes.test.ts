@@ -35,7 +35,10 @@ describe("Mainnet V2 swaps", () => {
     expect(quote.tx.data.slice(0, 10)).toBe("0x7ff36ab5");
     expect(quote.approval).toBeUndefined();
     expect(decodeCall(quote.tx.data, quote.signature).args).toEqual([
-      "199000001", [weth, usdc], recipient, String(startedAt + 600),
+      "199000001",
+      [weth, usdc],
+      recipient,
+      String(startedAt + 600),
     ]);
     expect(() => checkSwapTime(quote, startedAt + 59)).not.toThrow();
     expect(() => checkSwapTime(quote, startedAt + 60)).toThrow(/expired/);
@@ -48,7 +51,11 @@ describe("Mainnet V2 swaps", () => {
     expect(quote.tx.value).toBe(0n);
     expect(quote.tx.data.slice(0, 10)).toBe("0x18cbafe5");
     expect(decodeCall(quote.tx.data, quote.signature).args).toEqual([
-      "125000", "995", [usdc, weth], recipient, String(startedAt + 600),
+      "125000",
+      "995",
+      [usdc, weth],
+      recipient,
+      String(startedAt + 600),
     ]);
     expect(quote.approval).toMatchObject({ to: usdc, value: 0n });
     expect(decodeCall(quote.approval!.data).args).toEqual([SWAP_ROUTERS[1].address, "125000"]);
@@ -56,16 +63,117 @@ describe("Mainnet V2 swaps", () => {
 
   it("rejects invalid requests, unknown routes and impossible reserve sizes", () => {
     const invalid: Partial<SwapInput>[] = [
-      { chainId: 11155111 }, { recipient: weth }, { recipient: "0x" + "0".repeat(40) },
-      { amount: "0" }, { amount: "1e-2" }, { amount: "0.0000000000000000001" },
-      { pay: "USDC", amount: "1.0000001" }, { slippageBps: "501" }, { slippageBps: "-1" },
-      { deadlineMinutes: "1.5" }, { deadlineMinutes: "31" }, { deadlineMinutes: "0" },
+      { chainId: 11155111 },
+      { recipient: weth },
+      { recipient: "0x" + "0".repeat(40) },
+      { amount: "0" },
+      { amount: "1e-2" },
+      { amount: "0.0000000000000000001" },
+      { pay: "USDC", amount: "1.0000001" },
+      { slippageBps: "501" },
+      { slippageBps: "-1" },
+      { deadlineMinutes: "1.5" },
+      { deadlineMinutes: "31" },
+      { deadlineMinutes: "0" },
     ];
     for (const patch of invalid) expect(() => buildSwapQuery({ ...input, ...patch })).toThrow();
     for (const output of [1n << 112n, 0n, -1n, "0.0000001"]) {
       expect(() => buildSwapQuote(input, "Uniswap V2", output, startedAt)).toThrow();
     }
     expect(() => buildSwapQuote(input, "untrusted" as never, 1n, startedAt)).toThrow(/router/);
+  });
+});
+
+describe("chain-specific swap routes", () => {
+  const deployments = [
+    [
+      1,
+      "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    ],
+    [
+      10,
+      "0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2",
+      "0x4200000000000000000000000000000000000006",
+      "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+    ],
+    [
+      8453,
+      "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24",
+      "0x4200000000000000000000000000000000000006",
+      "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    ],
+    [
+      42161,
+      "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24",
+      "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+      "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+    ],
+  ] as const;
+
+  it("uses the correct router, WETH and native USDC for ETH swaps on each mainnet", () => {
+    for (const [chainId, router, wrapped, stable] of deployments) {
+      const quote = buildSwapQuote({ ...input, chainId }, "Uniswap V2", "2.1", startedAt);
+      expect(quote.chainId).toBe(chainId);
+      expect(quote.tx.to.toLowerCase()).toBe(router.toLowerCase());
+      expect(quote.path.map((a) => a.toLowerCase())).toEqual([wrapped.toLowerCase(), stable.toLowerCase()]);
+      expect(quote.tx.value).toBe(125000000000000000n);
+      expect(quote.minimumOut).toBe(2089500n);
+    }
+  });
+
+  it("uses the exact path, 8-decimal input, 6-decimal minimum and matching allowance on Base", () => {
+    const trade = {
+      ...input,
+      chainId: 8453,
+      pay: "cbBTC",
+      amount: "0.00000002",
+      via: "ETH",
+      receive: "USDC",
+    } as const;
+    const quote = buildSwapQuote(trade, "Uniswap V2", "0.200001", startedAt);
+    expect(quote.tx.value).toBe(0n);
+    expect(quote.tx.data.slice(0, 10)).toBe("0x38ed1739");
+    expect(quote.path.map((a) => a.toLowerCase())).toEqual([
+      "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf",
+      deployments[2][2],
+      deployments[2][3].toLowerCase(),
+    ]);
+    expect(decodeCall(quote.tx.data, quote.signature).args).toEqual([
+      "2",
+      "199001",
+      quote.path,
+      recipient,
+      String(startedAt + 600),
+    ]);
+    expect(quote.approval?.to).toBe(quote.path[0]);
+    expect(decodeCall(quote.approval!.data).args).toEqual([quote.tx.to, "2"]);
+    expect(() => buildSwapQuery({ ...trade, amount: "0.000000001" })).toThrow(/8 decimal/);
+  });
+
+  it("retains token-to-ETH and ETH-to-token selectors with an intermediate token", () => {
+    const trade = { ...input, chainId: 42161, pay: "ARB", via: "USDC", receive: "ETH" } as const;
+    const sell = buildSwapQuote(trade, "Uniswap V2", "1", startedAt);
+    expect(sell.tx.data.slice(0, 10)).toBe("0x18cbafe5");
+    expect(sell.tx.value).toBe(0n);
+    expect(sell.path).toHaveLength(3);
+    const buy = buildSwapQuote({ ...trade, pay: "ETH", receive: "ARB" }, "Uniswap V2", "1", startedAt);
+    expect(buy.tx.data.slice(0, 10)).toBe("0x7ff36ab5");
+    expect(buy.approval).toBeUndefined();
+    expect(buy.path).toEqual([...sell.path].reverse());
+  });
+
+  it("rejects testnets, unlisted tokens, unsupported routers and looping paths", () => {
+    for (const chainId of [11155111, 11155420, 84532, 421614] as const) {
+      expect(() => buildSwapQuery({ ...input, chainId })).toThrow(/mainnet/);
+    }
+    expect(() => buildSwapQuote({ ...input, chainId: 10 }, "SushiSwap V2", "1", startedAt)).toThrow(/router/);
+    expect(() => buildSwapQuery({ ...input, chainId: 10, receive: "ARB" })).toThrow(/OP Mainnet/);
+    expect(() => buildSwapQuery({ ...input, chainId: 8453, via: "DAI" })).toThrow(/Base/);
+    expect(() => buildSwapQuery({ ...input, via: "ETH" })).toThrow(/different/);
+    expect(() => buildSwapQuery({ ...input, via: "USDC" })).toThrow(/different/);
+    expect(() => buildSwapQuery({ ...input, receive: "ETH" })).toThrow(/different/);
   });
 });
 
@@ -85,7 +193,9 @@ describe("Standard Bridge ETH deposits", () => {
       expect(tx.to.toLowerCase()).toBe(address.toLowerCase());
       expect(tx.value).toBe(1n);
       expect(decodeCall(tx.data, "bridgeETHTo(address,uint32,bytes)").args).toEqual([
-        recipient, 200000, "0x",
+        recipient,
+        200000,
+        "0x",
       ]);
     }
   });
@@ -93,7 +203,9 @@ describe("Standard Bridge ETH deposits", () => {
   it("rejects invalid gas, ETH, chain and system recipients", () => {
     const valid = { ...fields, chainId: 1, destination: "base" } as const;
     for (const patch of [
-      { minGasLimit: "99999" }, { minGasLimit: "1000001" }, { amount: "0" },
+      { minGasLimit: "99999" },
+      { minGasLimit: "1000001" },
+      { amount: "0" },
       { recipient: "0x4200000000000000000000000000000000000010" },
       { recipient: "0x4200000000000000000000000000000000000007" },
       { recipient: deployments[1][3].toLowerCase() },

@@ -1,5 +1,6 @@
 import { fromRlp, maxUint256, parseTransaction, slice, zeroAddress } from "viem";
 import { describe, expect, it } from "vitest";
+import { supportedChains } from "./chains";
 import {
   buildTransaction,
   buildTransfer,
@@ -25,7 +26,7 @@ const fees: FeeInput = {
 };
 
 describe("offline EIP-1559 export", () => {
-  for (const chainId of [1, 11155111] as const) {
+  for (const chainId of supportedChains.map(({ id }) => id)) {
     it.each([
       { name: "ETH", tx: eth },
       { name: "ERC-20", tx: erc20 },
@@ -33,7 +34,7 @@ describe("offline EIP-1559 export", () => {
     ])("matches preview, JSON and unsigned bytes on chain " + chainId + " for $name", ({ tx }) => {
       const { json, hex, maxGasCost } = prepareSigningFile(tx, chainId, fees);
       const preview = JSON.parse(serializeTransaction(tx, chainId));
-      expect(preview.chainId).toBe(chainId === 1 ? "0x1" : "0xaa36a7");
+      expect(preview.chainId).toBe("0x" + chainId.toString(16));
       expect(JSON.parse(json)).toEqual({
         ...preview,
         type: "0x2",
@@ -91,7 +92,7 @@ describe("offline EIP-1559 export", () => {
   });
 
   it("rejects unknown chains at runtime and ignores extra fields on drafts", () => {
-    for (const invalid of [0, 10, 137, "1", null]) {
+    for (const invalid of [0, 56, 137, "1", "10", null]) {
       const chainId = invalid as DraftChainId;
       expect(() => serializeTransaction(eth, chainId)).toThrow(/chain/);
       expect(() => prepareSigningFile(eth, chainId, fees)).toThrow(/chain/);

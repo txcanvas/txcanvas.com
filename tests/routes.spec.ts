@@ -5,6 +5,10 @@ const owner = "0x2222222222222222222222222222222222222222";
 const uni = "0x7a250d5630b4cf539739df2c5dacb4c659f2488d";
 const sushi = "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f";
 const usdc = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
+const baseRouter = "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24";
+const baseUsdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+const cbBTC = "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf";
+const opWeth = "0x4200000000000000000000000000000000000006";
 const word = (n: bigint) => n.toString(16).padStart(64, "0");
 const address = (a: string) => a.slice(2).padStart(64, "0");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -43,7 +47,21 @@ async function setup(page: Page, baseURL: string) {
       const input = BigInt("0x" + data.slice(10, 74));
       const output = input === 10000000n ? 5_000_000_000_000_000n : 200000000n;
       result = "0x" + word(32n) + word(2n) + word(input) + word(to === uni ? output : output + output / 20n);
-    } else if (method === "eth_call" && to === usdc && data === "0xdd62ed3e" + address(owner) + address(sushi)) {
+    } else if (method === "eth_call" && to === baseRouter && data.startsWith("0xd06ca61f")) {
+      const via = data.slice(138, 202) === word(3n);
+      const expected = address(baseUsdc) + (via ? address(opWeth) : "") + address(cbBTC);
+      if (data.slice(202) !== expected) return route.abort();
+      result =
+        "0x" +
+        word(32n) +
+        word(via ? 3n : 2n) +
+        word(10000000n) +
+        (via ? word(30000000n) + word(1200n) : word(1000n));
+    } else if (
+      method === "eth_call" &&
+      to === usdc &&
+      data === "0xdd62ed3e" + address(owner) + address(sushi)
+    ) {
       result = "0x" + word(0n);
     } else return route.abort();
     await route.fulfill({
@@ -72,7 +90,8 @@ test.afterEach(async ({ page }) => {
 });
 
 test("offline swap uses a manual quote with an expiry and transfers the exact draft to Builder", async ({
-  page, baseURL,
+  page,
+  baseURL,
 }) => {
   await page.clock.install();
   const { requests } = await setup(page, baseURL!);
@@ -100,7 +119,8 @@ test("offline swap uses a manual quote with an expiry and transfers the exact dr
 });
 
 test("compares two direct pools only after validation and lets the user choose the other route", async ({
-  page, baseURL,
+  page,
+  baseURL,
 }) => {
   const { requests } = await setup(page, baseURL!);
   await mainnet(page, true);
@@ -114,18 +134,29 @@ test("compares two direct pools only after validation and lets the user choose t
   await page.getByLabel("Slippage (bps)").fill("50");
   await button(page, "Compare quotes").click();
   await expect(page.getByText("208.95 USDC", { exact: true })).toBeVisible();
-  expect(requests.filter((r) => r.method === "eth_call").map((r) => r.to).sort()).toEqual([uni, sushi]);
+  expect(
+    requests
+      .filter((r) => r.method === "eth_call")
+      .map((r) => r.to)
+      .sort(),
+  ).toEqual([uni, sushi]);
   expect(JSON.stringify(requests)).not.toContain(recipient.slice(2));
   await page.getByRole("button", { name: /Uniswap V2/ }).click();
   await expect(page.getByText("199 USDC", { exact: true })).toBeVisible();
   await button(page, "Open swap in builder").click();
   await expect(page.getByLabel("Destination address")).toHaveValue(new RegExp(uni, "i"));
   await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue(/^0x7ff36ab5/);
-  expect(requests.map((r) => r.method).sort()).toEqual(["eth_call", "eth_call", "eth_chainId", "eth_chainId"]);
+  expect(requests.map((r) => r.method).sort()).toEqual([
+    "eth_call",
+    "eth_call",
+    "eth_chainId",
+    "eth_chainId",
+  ]);
 });
 
 test("USDC allowance lookup and a limited approval are separate explicit actions", async ({
-  page, baseURL,
+  page,
+  baseURL,
 }) => {
   const { requests } = await setup(page, baseURL!);
   await mainnet(page, true);
@@ -138,6 +169,7 @@ test("USDC allowance lookup and a limited approval are separate explicit actions
   expect(requests).toHaveLength(4);
   await button(page, "Check allowance").click();
   await expect(page.getByText(/0 USDC allowed/)).toBeVisible();
+  await expect(page.getByText(/Swapping from this owner may revert/)).toBeVisible();
   await button(page, "Open exact approval in builder").click();
   await expect(page.getByLabel("Destination address")).toHaveValue(new RegExp(usdc, "i"));
   await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
@@ -160,7 +192,9 @@ test("wrong network blocks calls and edited input discards delayed quotes", asyn
   expect(requests.map((r) => r.method)).toEqual(["eth_chainId", "eth_chainId"]);
   responses.chainId = "0x1";
   let release!: () => void;
-  responses.wait = new Promise<void>((resolve) => { release = resolve; });
+  responses.wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await button(page, "Compare quotes").click();
   await expect.poll(() => requests.length).toBe(6);
   await page.getByLabel("Pay ETH").fill("0.25");
@@ -170,7 +204,8 @@ test("wrong network blocks calls and edited input discards delayed quotes", asyn
 });
 
 test("bridge selects the matching L1 deployment and builds a local deposit for the L2 address", async ({
-  page, baseURL,
+  page,
+  baseURL,
 }) => {
   const { requests } = await setup(page, baseURL!);
   await button(page, "Bridge").click();
@@ -191,8 +226,87 @@ test("bridge selects the matching L1 deployment and builds a local deposit for t
   const data = await page.getByRole("region", { name: "Deposit route" }).locator("pre").innerText();
   expect(data.slice(10)).toBe(address(recipient) + word(200000n) + word(96n) + word(0n));
   await button(page, "Open deposit in builder").click();
-  await expect(page.getByLabel("Destination address")).toHaveValue(/0x3154cf16ccdb4c6d922629664174b904d80f2c35/i);
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x3154cf16ccdb4c6d922629664174b904d80f2c35/i,
+  );
   await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0.01");
   await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue(data);
+  expect(requests).toEqual([]);
+});
+
+async function changeChain(page: Page, from: string, to: string) {
+  await page.getByRole("banner").getByRole("button", { name: from, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Network" });
+  await dialog.getByRole("button", { name: to, exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test("Base compares a direct pair with WETH, selects the higher output and preserves the token call", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests, responses } = await setup(page, baseURL!);
+  responses.chainId = "0x2105";
+  await changeChain(page, "Sepolia", "Base");
+  await button(page, "Swap").click();
+  await expect(button(page, "Compare quotes")).toBeHidden();
+  await page.getByRole("banner").getByRole("button", { name: "Base", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Network" });
+  await dialog.getByRole("checkbox", { name: /Enable online tools/ }).check();
+  await dialog.getByRole("button", { name: "Go online on mainnet" }).click();
+  await button(page, "Swap").click();
+  await page.getByRole("combobox", { name: "Pay token" }).selectOption("USDC");
+  await page.getByRole("combobox", { name: "Receive token" }).selectOption("cbBTC");
+  await page.getByRole("combobox", { name: "Swap path" }).selectOption({ label: "Direct and via WETH" });
+  await page.getByLabel("Pay USDC").fill("10");
+  await page.getByLabel("Recipient of cbBTC").fill(recipient);
+  expect(requests).toEqual([]);
+  await button(page, "Compare quotes").click();
+  await expect(page.getByText("0.00001194 cbBTC", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Uniswap V2 · via WETH/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: /Uniswap V2 · direct/ }).click();
+  await expect(page.getByText("0.00000995 cbBTC", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Uniswap V2 · via WETH/ }).click();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(new RegExp(baseRouter, "i"));
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
+  const encoded = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  expect(encoded.startsWith("0x38ed1739" + word(10000000n) + word(1194n))).toBe(true);
+  expect(encoded.endsWith(word(3n) + address(baseUsdc) + address(opWeth) + address(cbBTC))).toBe(true);
+  expect(requests.map((r) => r.method).sort()).toEqual([
+    "eth_call",
+    "eth_call",
+    "eth_chainId",
+    "eth_chainId",
+  ]);
+});
+
+test("L2 manual quotes stay offline and network changes clear amounts, endpoints and approvals", async ({
+  page,
+  baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "OP Mainnet");
+  await button(page, "Swap").click();
+  await page.getByRole("combobox", { name: "Pay token" }).selectOption("OP");
+  await page.getByRole("combobox", { name: "Swap path" }).selectOption({ label: "Via WETH" });
+  await page.getByLabel("Pay OP").fill("1.25");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("External quote (USDC)").fill("2.50");
+  await button(page, "Preview swap").click();
+  await expect(button(page, "Open exact approval in builder")).toBeVisible();
+  await expect(page.getByText("OP → WETH → USDC", { exact: true })).toBeVisible();
+  await expect(page.getByText(/0x4a7b5da61326a6379179b40d00f57e5bbdc962c2/i)).toBeVisible();
+  await changeChain(page, "OP Mainnet", "Arbitrum One");
+  await button(page, "Swap").click();
+  await expect(page.getByLabel("Pay ETH")).toHaveValue("");
+  await expect(button(page, "Open exact approval in builder")).toBeHidden();
+  await expect(page.getByText(/0xaf88d065e77c8cc2239327c5edb3a432268e5831/i)).toBeVisible();
+  await changeChain(page, "Arbitrum One", "Arbitrum Sepolia");
+  await button(page, "Swap").click();
+  await expect(page.getByText(/Sepolia pools are unsupported/)).toBeVisible();
   expect(requests).toEqual([]);
 });

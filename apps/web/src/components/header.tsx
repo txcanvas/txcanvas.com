@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useConnect, useConnection, useConnectors, useDisconnect } from "wagmi";
-import { mainnet, sepolia } from "viem/chains";
-import type { DraftChainId } from "@txcanvas/core";
+import { chainRegistry, isProductionChain, type DraftChainId } from "@txcanvas/core";
 import { formatEther, formatGwei } from "viem";
 import { ArrowUpRight, Check, ChevronDown, CircleHelp, ExternalLink, History, Wallet, X } from "lucide-react";
 import { Button } from "@txcanvas/ui/button";
@@ -119,6 +118,13 @@ function Balance({ address }: { address: string }) {
 
 type ChainPicker = { chainId: DraftChainId; switchNetwork: (id: DraftChainId, online?: boolean) => void };
 
+const families = [
+  { mainnet: 1, testnet: 11155111, color: "bg-indigo-300" },
+  { mainnet: 10, testnet: 11155420, color: "bg-rose-400" },
+  { mainnet: 8453, testnet: 84532, color: "bg-blue-500" },
+  { mainnet: 42161, testnet: 421614, color: "bg-sky-300" },
+] as const;
+
 function Network({ chainId, switchNetwork }: ChainPicker) {
   const { offline, rpc, endpoint } = useNetwork();
   const status = useRequest<Awaited<ReturnType<typeof rpc.getStatus>>>();
@@ -135,12 +141,15 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
         <Button
           aria-label={networks[chainId].short}
           variant="outline"
-          data-offline={chainId === mainnet.id}
-          className="gap-2 bg-transparent px-3 max-sm:h-9 max-sm:px-2 data-[offline=true]:border-amber-400/40 data-[offline=true]:text-amber-200"
+          data-production={isProductionChain(chainId)}
+          className="gap-2 bg-transparent px-3 max-sm:h-9 max-sm:px-2 data-[production=true]:border-amber-400/40 data-[production=true]:text-amber-200"
         >
-          <EthMark size={18} />
-          <span className={offline ? "" : "max-[350px]:hidden"}>{networks[chainId].short}</span>
-          {chainId === mainnet.id && !offline && (
+          <span className="max-[480px]:hidden">
+            <EthMark size={18} />
+          </span>
+          <span className="max-[560px]:hidden">{networks[chainId].short}</span>
+          <span className="min-[561px]:hidden text-xs">{networks[chainId].compact}</span>
+          {isProductionChain(chainId) && !offline && (
             <span aria-hidden="true" className="text-[11px] font-semibold text-amber-200">
               LIVE
             </span>
@@ -150,39 +159,55 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
       </DialogTrigger>
       <DialogContent
         title="Network"
+        className="max-sm:p-4"
         description="Changing the draft network clears the current form and results. Your wallet network stays unchanged."
       >
-        <div className="grid gap-3">
-          {([sepolia.id, mainnet.id] as const).map((id) => (
-            <button
-              type="button"
-              key={id}
-              aria-pressed={id === chainId}
-              onClick={() => {
-                toggle(false);
-                if (id !== chainId) switchNetwork(id);
-              }}
-              className="flex items-center gap-3 rounded-xl border border-line bg-inset p-4 text-left hover:border-accent aria-pressed:border-primary aria-pressed:bg-primary/10"
-            >
-              <EthMark size={24} />
-              <span className="flex-1">
-                <span className="block font-medium">{networks[id].name}</span>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {id === mainnet.id
-                    ? chainId === id && !offline
-                      ? "Online · Real assets"
-                      : "Offline by default · No RPC or wallet"
-                    : "Testnet · Test assets only"}
-                </span>
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          {(["mainnet", "testnet"] as const).map((kind) => (
+            <div key={kind} className="grid min-w-0 gap-2">
+              <span
+                className={
+                  kind === "mainnet"
+                    ? "text-xs font-medium text-amber-200"
+                    : "text-xs font-medium text-muted-foreground"
+                }
+              >
+                {kind === "mainnet" ? "Mainnets · Real assets" : "Testnets · Test assets"}
               </span>
-              {id === chainId && <Check className="size-4 text-accent" />}
-            </button>
+              {families.map((family) => {
+                const id = family[kind];
+                return (
+                  <button
+                    type="button"
+                    key={id}
+                    aria-pressed={id === chainId}
+                    aria-label={networks[id].name}
+                    onClick={() => {
+                      toggle(false);
+                      if (id !== chainId) switchNetwork(id);
+                    }}
+                    className="flex items-center gap-2 rounded-xl border border-line bg-inset p-3 text-left hover:border-accent aria-pressed:border-primary aria-pressed:bg-primary/10 max-sm:p-2"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={"size-2 shrink-0 rounded-full max-[435px]:hidden " + family.color}
+                    />
+                    <span className="flex-1">
+                      <span className="block font-medium max-sm:text-xs">{networks[id].name}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">{id}</span>
+                    </span>
+                    {id === chainId && <Check className="size-4 shrink-0 text-accent" />}
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </div>
         {offline && (
           <div className="mt-4 grid gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 p-4 text-[13px] leading-relaxed">
             <p className="text-amber-200">
-              Mainnet uses real assets. Online actions may share addresses and calldata with this RPC.
+              {networks[chainId].name} uses real assets. Online actions may share addresses and calldata with
+              this RPC.
             </p>
             <code className="break-all text-xs">{endpoint}</code>
             <label className="flex items-start gap-2">
@@ -198,20 +223,20 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
               disabled={!consent}
               onClick={() => {
                 toggle(false);
-                switchNetwork(mainnet.id, true);
+                switchNetwork(chainId, true);
               }}
             >
               Go online on mainnet
             </Button>
           </div>
         )}
-        {chainId === mainnet.id && !offline && (
+        {isProductionChain(chainId) && !offline && (
           <Button
             variant="outline"
             className="mt-4 w-full"
             onClick={() => {
               toggle(false);
-              switchNetwork(mainnet.id);
+              switchNetwork(chainId);
             }}
           >
             Return to offline mode
@@ -232,11 +257,7 @@ function Network({ chainId, switchNetwork }: ChainPicker) {
               {status.pending ? "Checking…" : "Check network"}
             </Button>
             <Button asChild variant="link">
-              <a
-                href={chainId === mainnet.id ? "https://etherscan.io/" : "https://sepolia.etherscan.io/"}
-                target="_blank"
-                rel="noreferrer"
-              >
+              <a href={chainRegistry[chainId].blockExplorers.default.url} target="_blank" rel="noreferrer">
                 Explorer <ExternalLink />
               </a>
             </Button>
@@ -274,8 +295,8 @@ function Guide() {
             Signing a message can authorize spending. Check the full request before signing in your wallet.
           </p>
           <p>
-            <strong>Network</strong> defaults to Sepolia. Mainnet starts offline. Open the network menu again
-            to enable online actions. Switching networks or reloading resets your choice.
+            <strong>Network</strong> defaults to Ethereum Sepolia. Every mainnet starts offline. Open the
+            network menu again to enable online actions. Switching networks or reloading resets your choice.
           </p>
           <p>
             <strong>Prepare signing file</strong> is available after reviewing a transfer or custom draft.
@@ -305,9 +326,10 @@ function Guide() {
             <strong> Assets</strong> supports NFT transfers, approvals, minting and burning.
           </p>
           <p>
-            <strong>Swap</strong> compares direct ETH and USDC routes on Ethereum Mainnet. Verify minimum
-            output and expiry. <strong>Bridge</strong> builds an ETH deposit to OP or Base. Check the
-            destination chain and recipient before reviewing.
+            <strong>Swap</strong> compares direct and two-hop routes on supported mainnets. Check the path,
+            spender, minimum output and expiry. <strong>Bridge</strong> prepares ETH deposits and withdrawal
+            requests between Ethereum and OP, Base or Arbitrum. Check the recipient and any required claim
+            steps.
           </p>
           <p>
             <strong>Issue token</strong> builds a fixed-supply ERC-20 deployment. Verify the factory, supply

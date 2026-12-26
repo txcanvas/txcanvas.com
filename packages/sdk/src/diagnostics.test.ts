@@ -1,4 +1,4 @@
-import { encodeCall, type Transaction } from "@txcanvas/core";
+import { chainRegistry, encodeCall, rpcDefaults, type DraftChainId, type Transaction } from "@txcanvas/core";
 import { encodeErrorResult, parseAbi, toHex } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createReadClient, createSepoliaClient, MAINNET_RPC_URL, SEPOLIA_RPC_URL } from "./index";
@@ -16,7 +16,7 @@ function mockRpc(reply: (method: string) => unknown) {
   const urls = new Set<string>();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
-    urls.add(new URL(request.url).origin);
+    urls.add(request.url);
     const body: RequestBody = await request.json();
     requests.push(body);
     const result = reply(body.method);
@@ -46,7 +46,7 @@ describe("simulated changes", () => {
       { kind: "ETH", address: sender, before: 10n, after: 5n, delta: -5n },
       { kind: "ETH", address: target, before: 0n, after: 2n, delta: 2n },
     ]);
-    expect([...urls]).toEqual([SEPOLIA_RPC_URL]);
+    expect([...urls]).toEqual([new URL(SEPOLIA_RPC_URL).href]);
     expect(requests.map((r) => r.method)).toEqual(["eth_chainId", "eth_simulateV1"]);
     expect(requests[1].params).toMatchObject([
       {
@@ -147,6 +147,52 @@ const feeReplies: Record<string, unknown> = {
 };
 
 describe("read client and fee suggestions", () => {
+  it.each([1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614] as const)(
+    "uses the selected chain's endpoint, call fields and diagnostic contract on chain %i",
+    async (chainId) => {
+      const chain = chainRegistry[chainId];
+      let reported = toHex(chainId);
+      const { requests, urls } = mockRpc((method) => {
+        if (method === "eth_chainId") return reported;
+        if (method === "eth_call") return "0x1234";
+        if (method === "eth_gasPrice") return "0x3";
+        if (method === "eth_simulateV1") return [{ calls: [word(10), word(0), ok(), word(5), word(5)] }];
+        return feeReplies[method];
+      });
+      const client = createReadClient(chainId);
+      expect(requests).toHaveLength(0);
+      await expect(client.simulate(tx, sender)).resolves.toEqual({
+        gas: 21_000n,
+        gasPrice: 3n,
+        fee: 63_000n,
+        result: "0x1234",
+      });
+      await expect(client.suggestFees(tx, sender)).resolves.toMatchObject({ nonce: "7", gasLimit: "21000" });
+      const expected = { from: sender, to: target, data: tx.data, value: "0x5" };
+      const calls = requests.filter((r) => ["eth_call", "eth_estimateGas"].includes(r.method));
+      expect(calls).toHaveLength(3);
+      for (const request of calls) expect(request.params?.[0]).toEqual(expected);
+      await expect(client.diagnose(tx, sender)).resolves.toMatchObject({ failed: false, gasUsed: 21000n });
+      const probe = { to: chain.contracts.multicall3.address };
+      expect(requests.at(-1)?.params?.[0]).toMatchObject({
+        blockStateCalls: [{ calls: [probe, probe, expected, probe, probe] }],
+      });
+      expect([...urls]).toEqual([new URL(rpcDefaults[chainId]).href]);
+      expect(requests.filter((r) => r.method === "eth_chainId")).toHaveLength(3);
+      reported = chainId === 1 ? "0xa" : "0x1";
+      const before = requests.length;
+      const name = chainId === 1 ? "Mainnet" : chain.name;
+      await expect(client.simulate(tx, sender)).rejects.toThrow(name + " (chain ID " + chainId + ")");
+      expect(requests.slice(before).map((r) => r.method)).toEqual(["eth_chainId"]);
+    },
+  );
+
+  it("rejects unregistered chains without falling back to an Ethereum endpoint", () => {
+    const { requests } = mockRpc(() => "0x1");
+    expect(() => createReadClient(137 as DraftChainId)).toThrow("Unsupported network");
+    expect(requests).toHaveLength(0);
+  });
+
   it("raises the public Sepolia getBlockNumber estimate to the file export floor", async () => {
     mockRpc((method) => (method === "eth_estimateGas" ? "0x3c85" : feeReplies[method]));
     const result = await createSepoliaClient().suggestFees({ ...tx, value: 0n, data: "0x42cbb15c" }, sender);
@@ -162,7 +208,7 @@ describe("read client and fee suggestions", () => {
       maxFeeGwei: "2.000000001",
       priorityFeeGwei: "0.000000001",
     });
-    expect([...urls]).toEqual([MAINNET_RPC_URL]);
+    expect([...urls]).toEqual([new URL(MAINNET_RPC_URL).href]);
     expect(requests[0].method).toBe("eth_chainId");
     expect(requests).toHaveLength(5);
     expect(requests.find((r) => r.method === "eth_getTransactionCount")?.params).toEqual([sender, "pending"]);

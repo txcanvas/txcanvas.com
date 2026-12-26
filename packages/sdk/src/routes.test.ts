@@ -5,13 +5,22 @@ import { compareSwapQuotes, readSwapAllowance } from "./routes";
 const recipient = "0x1111111111111111111111111111111111111111";
 const owner = "0x2222222222222222222222222222222222222222";
 const input: SwapInput = {
-  chainId: 1, pay: "USDC", amount: "10", recipient, slippageBps: "25", deadlineMinutes: "3",
+  chainId: 1,
+  pay: "USDC",
+  amount: "10",
+  recipient,
+  slippageBps: "25",
+  deadlineMinutes: "3",
 };
 function mockSession() {
   const controller = new AbortController();
   const readContract = vi.fn<(address: string, data: string, signature: string) => Promise<unknown>>();
   return {
-    controller, chainId: 1 as const, signal: controller.signal, offline: false, rpc: { readContract },
+    controller,
+    chainId: 1 as const,
+    signal: controller.signal,
+    offline: false,
+    rpc: { readContract },
   };
 }
 afterEach(() => {
@@ -41,7 +50,9 @@ describe("swap reads", () => {
 
   it("accepts a single valid quote and rejects malformed replies without leaking provider text", async () => {
     const session = mockSession();
-    session.rpc.readContract.mockRejectedValueOnce(new Error("RPC secret")).mockResolvedValueOnce([10000000n, 1n]);
+    session.rpc.readContract
+      .mockRejectedValueOnce(new Error("RPC secret"))
+      .mockResolvedValueOnce([10000000n, 1n]);
     const quotes = await compareSwapQuotes(session, input);
     expect(quotes).toHaveLength(1);
     expect(quotes[0].router.name).toBe("SushiSwap V2");
@@ -82,5 +93,67 @@ describe("swap reads", () => {
     expect(call[0]).toBe(SWAP_TOKENS.USDC.pathToken);
     expect(decodeCall(call[1], call[2]).args).toEqual([owner, SWAP_ROUTERS[1].address]);
     await expect(readSwapAllowance(session, quote, owner)).rejects.toThrow(/allowance/);
+  });
+});
+
+describe("multi-chain path comparison", () => {
+  const base = { ...input, chainId: 8453, receive: "cbBTC", via: "ETH" } as const;
+
+  it("compares direct and two-hop routes and keeps the selected output path and token precision", async () => {
+    const session = { ...mockSession(), chainId: 8453 as const };
+    session.rpc.readContract
+      .mockResolvedValueOnce([10000000n, 20n])
+      .mockResolvedValueOnce([10000000n, 3333333n, 25n]);
+    const quotes = await compareSwapQuotes(session, base);
+    expect(quotes.map((q) => q.amountOut)).toEqual([25n, 20n]);
+    expect(quotes[0].receive.decimals).toBe(8);
+    expect(quotes[0].via?.symbol).toBe("ETH");
+    expect(quotes[1].via).toBeUndefined();
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(2);
+    for (const [index, [to, data, signature]] of session.rpc.readContract.mock.calls.entries()) {
+      const quote = quotes[1 - index];
+      expect(to).toBe(quote.tx.to);
+      expect(decodeCall(data, signature).args).toEqual(["10000000", quote.path]);
+    }
+  });
+
+  it("handles partial liquidity and rejects missing, invalid or oversized intermediate amounts", async () => {
+    const session = { ...mockSession(), chainId: 8453 as const };
+    for (const invalid of [
+      [10000000n, 1n],
+      [10000000n, 0n, 1n],
+      [10000000n, 1n << 112n, 1n],
+    ]) {
+      session.rpc.readContract.mockResolvedValueOnce([10000000n, 4n]).mockResolvedValueOnce(invalid);
+      const quotes = await compareSwapQuotes(session, base);
+      expect(quotes).toHaveLength(1);
+      expect(quotes[0].via).toBeUndefined();
+    }
+    session.rpc.readContract.mockRejectedValueOnce(new Error()).mockResolvedValueOnce([10000000n, 5n, 1n]);
+    expect((await compareSwapQuotes(session, base))[0].via?.symbol).toBe("ETH");
+  });
+
+  it("compares all four Ethereum candidates and skips unreadable paths", async () => {
+    const session = mockSession();
+    session.rpc.readContract
+      .mockResolvedValueOnce([10000000n, 20n])
+      .mockResolvedValueOnce([10000000n, 25n])
+      .mockResolvedValueOnce([10000000n, 1n, 30n])
+      .mockRejectedValueOnce(new Error("missing pool"));
+    const quotes = await compareSwapQuotes(session, { ...input, receive: "LINK", via: "ETH" });
+    expect(quotes.map((item) => item.amountOut)).toEqual([30n, 25n, 20n]);
+    expect(quotes[0].router.name).toBe("Uniswap V2");
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(4);
+  });
+
+  it("never sends a mismatched or invalid request even when chains share a router address", async () => {
+    const session = { ...mockSession(), chainId: 42161 as const };
+    const quote = buildSwapQuote(base, "Uniswap V2", 100n, Math.floor(Date.now() / 1000));
+    await expect(compareSwapQuotes(session, base)).rejects.toThrow(/session/);
+    await expect(readSwapAllowance(session, quote, owner)).rejects.toThrow(/session/);
+    await expect(compareSwapQuotes(session, { ...base, chainId: 42161, via: "OP" })).rejects.toThrow(
+      /Arbitrum/,
+    );
+    expect(session.rpc.readContract).not.toHaveBeenCalled();
   });
 });

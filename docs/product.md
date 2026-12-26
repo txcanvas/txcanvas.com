@@ -1,6 +1,6 @@
 # TxCanvas product design
 
-TxCanvas is an English-first Ethereum transaction workbench. Developers and reviewers can prepare transfers and contract calls, inspect calldata, compare files and export unsigned transactions. Online tools add diagnostics, optional wallet signing and a separate broadcast step. TxCanvas has no account requirement, platform fee or platform token. Network fees still apply to transactions included on-chain.
+TxCanvas is an English-language EVM transaction workbench. Developers and reviewers can prepare transfers and contract calls, inspect calldata, compare files and export unsigned transactions. Online tools add diagnostics, optional wallet signing and a separate broadcast step. TxCanvas has no account requirement, platform fee or platform token. Network fees still apply to transactions included on-chain.
 
 ## Who uses it
 
@@ -14,7 +14,7 @@ TxCanvas is an English-first Ethereum transaction workbench. Developers and revi
 
 ## Network selection
 
-Start on Sepolia (chain ID `11155111`). Choose Ethereum Mainnet (chain ID `1`) for offline preparation. To enable online access, reopen the network menu, check the RPC endpoint, acknowledge the risk and choose **Go online on mainnet**. Changing networks or switching between online and offline clears the active form and invalidates its results. Returning to Mainnet requires a fresh opt-in. Reloading the page restores Sepolia. The workbench never switches the wallet's network.
+Start on Ethereum Sepolia (chain ID `11155111`). Each of the [four mainnets](architecture.md#network-sessions-and-rpc) starts offline. To enable online access, reopen the network menu, check the RPC endpoint, acknowledge the risk and choose **Go online on mainnet**. Changing networks or switching between online and offline clears the active form and invalidates its results. Returning to any mainnet requires a fresh opt-in. Reloading the page restores Sepolia. The workbench never switches the wallet's network.
 
 Local tools work without a wallet. Online reads use the selected network's RPC endpoint. In-app signing requires a [compatible browser wallet](wallets.md) on that network. An externally signed transaction can be reviewed and submitted without connecting a wallet. **A mainnet broadcast can spend real funds and change permissions.**
 
@@ -38,8 +38,8 @@ The six additional workbench tools prepare calls for the same Builder. These wor
 
 | Tool | Supported scope | Limits |
 | --- | --- | --- |
-| [Swap](routes.md) | ETH and USDC on Ethereum Mainnet, direct Uniswap V2 and SushiSwap V2 quotes | Compares output before fees. Approval and swap are separate drafts. |
-| [Bridge](routes.md) | ETH deposits to OP and Base from the corresponding Ethereum network | No reverse withdrawal or destination finality tracker. |
+| [Swap](routes.md) | Direct and two-hop ETH and token routes on Ethereum, OP, Base and Arbitrum mainnets | Compares output before gas. Approval and swap are separate drafts. Pools and quotes may be unavailable. |
+| [Bridge](bridge.md) | ETH deposits and withdrawal initiation between each Ethereum network and the corresponding OP, Base or Arbitrum network | No automatic proofs, claims, finalization or destination tracking. |
 | [Issue token](issuance.md) | Fixed-supply ERC-20, explicit supply recipient and CREATE2 address prediction | No admin role, future minting or upgrade support. |
 | [Multisig](multisig.md) | Single-call Safe proposals, local owner approvals and execution drafts | EOA owners and EIP-712 signatures only. No hosted coordination. |
 | [Governance](governance.md) | Governor votes and multi-action proposals | Verify contract-specific voting rules separately. |
@@ -85,4 +85,4 @@ The amount represents 1.25 tokens. The encoded call starts with `0xa9059cbb`. De
 
 ## Scope and verification
 
-TxCanvas leaves private keys, recovery phrases and signing permissions in the user's wallet. It runs no custodial service, automated signing service or unattended relayer. Ethereum Mainnet and Sepolia are the supported source networks. WalletConnect, direct hardware transports and additional source chains remain outside this release. Wallet and RPC tests use synthetic data and mocks. Review the [security design](security.md) before any release.
+TxCanvas leaves private keys, recovery phrases and signing permissions in the user's wallet. It runs no custodial service, automated signing service or unattended relayer. Eight source networks support the transaction workbench. WalletConnect, direct hardware transports and additional source chains remain outside this release. Wallet and RPC tests use synthetic data and mocks. Review the [security design](security.md) before any release.

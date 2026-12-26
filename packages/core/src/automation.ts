@@ -11,7 +11,7 @@ import {
   zeroHash,
   type Hex,
 } from "viem";
-import { mainnet, sepolia } from "viem/chains";
+import { isSupportedChainId } from "./chains";
 import { buildTransaction, parseAddress, type DraftChainId } from "./transaction";
 
 export const MAX_TASK_BYTES = 256 * 1024;
@@ -56,7 +56,7 @@ function parseThreshold(condition: WatchInput["condition"], value: string) {
 }
 
 export function prepareWatch(input: WatchInput, chainId: DraftChainId) {
-  if (chainId !== sepolia.id && chainId !== mainnet.id) throw new Error("Unsupported task network.");
+  if (!isSupportedChainId(chainId)) throw new Error("Unsupported task network.");
   const tx = actionDraft(input);
   const { condition, threshold, target } = parseThreshold(input.condition, input.threshold.trim());
   const task = {

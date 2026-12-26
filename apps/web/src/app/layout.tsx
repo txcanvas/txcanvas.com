@@ -6,17 +6,17 @@ import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://txcanvas.com"),
-  title: "TxCanvas — Ethereum Transaction Workbench",
+  title: "TxCanvas — EVM Transaction Workbench",
   description:
-    "Build Ethereum transfers, encode contract calls, simulate asset changes and compare unsigned files. Review signing and broadcast separately.",
+    "Build transfers, swaps, bridges and contract calls on Ethereum, OP, Base and Arbitrum. Review and export unsigned EVM transactions.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "/",
     siteName: "TxCanvas",
-    title: "TxCanvas — Ethereum Transaction Workbench",
+    title: "TxCanvas — EVM Transaction Workbench",
     description:
-      "Prepare, simulate and review Ethereum transactions in your browser. Export unsigned files for offline signing.",
+      "Prepare, simulate and review EVM transactions in your browser. Export unsigned files for offline signing.",
   },
 };
 

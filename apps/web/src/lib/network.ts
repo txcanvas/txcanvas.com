@@ -1,11 +1,10 @@
 import { createContext, useContext } from "react";
-import { mainnet } from "viem/chains";
-import type { DraftChainId } from "@txcanvas/core";
+import { isProductionChain, type DraftChainId } from "@txcanvas/core";
 import { createReadClient, createSubmissionClient } from "@txcanvas/sdk";
 import { networks, rpcUrls } from "./ethereum";
 
 export function createSession(chainId: DraftChainId, mainnetOnline = false) {
-  const offline = chainId === mainnet.id && !mainnetOnline;
+  const offline = isProductionChain(chainId) && !mainnetOnline;
   const controller = new AbortController();
   if (offline) controller.abort();
   const endpoint = rpcUrls[chainId];

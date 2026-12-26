@@ -1,5 +1,5 @@
-import { inspectSignedTransaction, type SignedReview } from "@txcanvas/core";
-import { serializeTransaction, zeroHash } from "viem";
+import { inspectSignedTransaction, type DraftChainId, type SignedReview } from "@txcanvas/core";
+import { serializeTransaction, toHex, zeroHash } from "viem";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSubmissionClient, signWithWallet } from "./submission";
 
@@ -29,8 +29,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 type WalletRequest = { method: string; params?: unknown[] };
-function mockWallet(reply: () => unknown = () => raw) {
-  const state = { account: review.from, chain };
+function mockWallet(reply: () => unknown = () => raw, file = review) {
+  const state = { account: file.from, chain: toHex(file.unsigned.chainId) };
   const requests: WalletRequest[] = [];
   const provider = {
     async request(req: WalletRequest) {
@@ -42,8 +42,8 @@ function mockWallet(reply: () => unknown = () => raw) {
     },
   };
   const controller = new AbortController();
-  const sign = (hex: string = review.unsigned.hex) =>
-    signWithWallet(provider, tx.chainId, state.account, hex, controller.signal);
+  const sign = (hex: string = file.unsigned.hex) =>
+    signWithWallet(provider, file.unsigned.chainId, state.account, hex, controller.signal);
   return { state, requests, sign, controller };
 }
 
@@ -83,6 +83,15 @@ describe("sign-only wallet boundary", () => {
     await expect(changed.sign()).rejects.toThrow(/network or account changed/);
   });
 
+  it("discards otherwise valid signed bytes if the wallet moved to a different supported chain", async () => {
+    const wallet = mockWallet(() => {
+      wallet.state.chain = toHex(84532);
+      return raw;
+    });
+    await expect(wallet.sign()).rejects.toThrow(/network or account changed/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("discards late results and skips prompts for cancelled reviews", async () => {
     const before = mockWallet();
     before.controller.abort();
@@ -117,7 +126,7 @@ describe("sign-only wallet boundary", () => {
 });
 
 type RpcRequest = { jsonrpc: string; id: number; method: string; params: unknown[] };
-function mockRpc(reply: (req: RpcRequest) => unknown) {
+function mockRpc(reply: (req: RpcRequest) => unknown, chainId: DraftChainId = tx.chainId) {
   const requests: RpcRequest[] = [];
   const session = new AbortController();
   const cancelled = new AbortController();
@@ -127,21 +136,78 @@ function mockRpc(reply: (req: RpcRequest) => unknown) {
       const request: RpcRequest = JSON.parse(String(init.body));
       requests.push(request);
       const result = reply(request);
-      return result instanceof Response
-        ? result
-        : Response.json({ jsonrpc: "2.0", id: request.id, result });
+      return result instanceof Response ? result : Response.json({ jsonrpc: "2.0", id: request.id, result });
     }),
   );
-  const client = createSubmissionClient(tx.chainId, endpoint, session.signal);
+  const client = createSubmissionClient(chainId, endpoint, session.signal);
   const broadcast = (file = review) => client.broadcast(file, cancelled.signal);
   return { requests, session, cancelled, broadcast, client };
 }
 
 describe("mocked raw submission and receipt checks", () => {
-  it("checks the network first, submits only the reviewed bytes and confirms the local hash", async () => {
-    const { broadcast, requests } = mockRpc(({ method }) =>
-      method === "eth_chainId" ? chain : review.hash,
+  it.each([1, 11155111, 10, 11155420, 8453, 84532, 42161, 421614] as const)(
+    "binds the wallet, reviewed type 2 bytes, broadcast and receipt to chain %i",
+    async (chainId) => {
+      const bytes = serializeTransaction({ ...tx, chainId }, { r: "0x01", s: "0x01", yParity: 0 });
+      const selected = await inspectSignedTransaction(bytes);
+      const wallet = mockWallet(() => bytes, selected);
+      await expect(wallet.sign()).resolves.toEqual(selected);
+      expect(wallet.requests.map((r) => r.method)).toEqual([
+        "eth_chainId",
+        "eth_accounts",
+        "eth_signTransaction",
+        "eth_chainId",
+        "eth_accounts",
+      ]);
+      expect(wallet.requests[2].params).toEqual([
+        { ...JSON.parse(selected.unsigned.json), from: selected.from, chainId: toHex(chainId) },
+      ]);
+      expect(fetch).not.toHaveBeenCalled();
+
+      let reported = toHex(chainId);
+      const rpc = mockRpc(({ method }) => {
+        if (method === "eth_chainId") return reported;
+        if (method === "eth_sendRawTransaction") return selected.hash;
+        if (method === "eth_getTransactionReceipt")
+          return { transactionHash: selected.hash, status: "0x1", blockNumber: "0x7", l1Fee: "0x10" };
+      }, chainId);
+      await expect(rpc.broadcast(selected)).resolves.toBe(selected.hash);
+      await expect(rpc.client.receipt(selected.hash)).resolves.toEqual({ success: true, block: 7n });
+      expect(rpc.requests.map(({ method, params }) => [method, params])).toEqual([
+        ["eth_chainId", []],
+        ["eth_sendRawTransaction", [bytes]],
+        ["eth_chainId", []],
+        ["eth_getTransactionReceipt", [selected.hash]],
+      ]);
+      reported = chainId === 1 ? "0xa" : "0x1";
+      await expect(rpc.broadcast(selected)).rejects.toThrow("network mismatch");
+      await expect(rpc.client.receipt(selected.hash)).rejects.toThrow("network mismatch");
+      expect(rpc.requests.slice(4).map((r) => r.method)).toEqual(["eth_chainId", "eth_chainId"]);
+    },
+  );
+
+  it("rejects unregistered networks before requesting wallet or network access", async () => {
+    const id = 137 as DraftChainId;
+    const provider = { request: vi.fn() };
+    const signal = new AbortController().signal;
+    expect(() => createSubmissionClient(id, endpoint, signal)).toThrow("Unsupported network");
+    await expect(signWithWallet(provider, id, review.from, review.unsigned.hex, signal)).rejects.toThrow(
+      "Unsupported network",
     );
+    expect(provider.request).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("submits only once when two requests for the same hash overlap", async () => {
+    const { broadcast, requests } = mockRpc(({ method }) => (method === "eth_chainId" ? chain : review.hash));
+    const first = broadcast();
+    await expect(broadcast()).rejects.toThrow("already in progress");
+    await expect(first).resolves.toBe(review.hash);
+    expect(requests.map((r) => r.method)).toEqual(["eth_chainId", "eth_sendRawTransaction"]);
+  });
+
+  it("checks the network first, submits only the reviewed bytes and confirms the local hash", async () => {
+    const { broadcast, requests } = mockRpc(({ method }) => (method === "eth_chainId" ? chain : review.hash));
     await expect(broadcast()).resolves.toBe(review.hash);
     expect(requests).toEqual([
       { jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] },

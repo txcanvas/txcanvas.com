@@ -2,7 +2,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SubmissionUnconfirmed } from "@txcanvas/sdk";
 import { FileCheck2, Radio, RotateCcw } from "lucide-react";
 import { formatEther } from "viem";
-import { inspectSignedTransaction, MAX_SIGNING_FILE_BYTES, type SignedReview } from "@txcanvas/core";
+import {
+  isProductionChain,
+  inspectSignedTransaction,
+  MAX_SIGNING_FILE_BYTES,
+  type SignedReview,
+} from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
 import { networks } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
@@ -82,7 +87,7 @@ function SignedDetails({ review }: { review: SignedReview }) {
         <Row label="Access list">Empty</Row>
       </dl>
       <CalldataSummary data={tx.data} tx={tx} />
-      <FeeSummary fees={fees} value={tx.value} maxGasCost={maxGasCost} />
+      <FeeSummary chainId={unsigned.chainId} fees={fees} value={tx.value} maxGasCost={maxGasCost} />
       <div className="grid min-w-0 gap-2">
         <h3>Calldata</h3>
         <pre className="max-h-48 overflow-auto rounded-md bg-inset p-3 text-xs break-all whitespace-pre-wrap">
@@ -124,7 +129,7 @@ function SignedDetails({ review }: { review: SignedReview }) {
           {!status && !receipt.result && (
             <div className="grid gap-3 rounded-xl border border-amber-300/25 bg-amber-300/5 p-4 text-[13px] leading-relaxed">
               <p className="text-amber-200">
-                {chainId === 1
+                {isProductionChain(chainId)
                   ? "This can move real assets and incur mainnet fees."
                   : "This submits a testnet transaction."}{" "}
                 Once sent, it cannot be recalled here.

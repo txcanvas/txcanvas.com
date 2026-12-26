@@ -1,6 +1,9 @@
 import {
   decodeCall,
   calldataFloor,
+  chainRegistry,
+  isSupportedChainId,
+  rpcDefaults,
   type DraftChainId,
   type FeeInput,
   parseAddress,
@@ -32,8 +35,8 @@ import { analyzeFees } from "./fees";
 export * from "./submission";
 export * from "./routes";
 
-export const SEPOLIA_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
-export const MAINNET_RPC_URL = "https://ethereum-rpc.publicnode.com";
+export const SEPOLIA_RPC_URL = rpcDefaults[sepolia.id];
+export const MAINNET_RPC_URL = rpcDefaults[mainnet.id];
 
 class SimulationUnsupported extends Error {}
 
@@ -54,10 +57,10 @@ export function createSepoliaClient(rpcUrl?: string) {
 
 /** No requests are made until the caller explicitly invokes a method. */
 export function createReadClient(chainId: DraftChainId, rpcUrl?: string, signal?: AbortSignal) {
-  if (chainId !== mainnet.id && chainId !== sepolia.id) throw new Error("Unsupported network.");
-  const chain = chainId === mainnet.id ? mainnet : sepolia;
-  const name = chainId === mainnet.id ? "Mainnet" : "Sepolia";
-  const endpoint = rpcUrl || (chainId === mainnet.id ? MAINNET_RPC_URL : SEPOLIA_RPC_URL);
+  if (!isSupportedChainId(chainId)) throw new Error("Unsupported network.");
+  const chain = chainRegistry[chainId];
+  const name = chainId === mainnet.id ? "Mainnet" : chain.name;
+  const endpoint = rpcUrl || rpcDefaults[chainId];
   const client = createPublicClient({
     chain,
     ccipRead: false,
@@ -248,7 +251,13 @@ export function createReadClient(chainId: DraftChainId, rpcUrl?: string, signal?
     },
 
     async diagnose(tx: Transaction, from: string) {
-      const plan = simulationPlan(validatedCall(tx), parseAddress(from), chain.contracts.multicall3.address);
+      const multicall = chain.contracts?.multicall3?.address;
+      if (!multicall) {
+        throw new SimulationUnsupported(
+          `No Multicall3 address is configured for ${name}. Try basic simulation.`,
+        );
+      }
+      const plan = simulationPlan(validatedCall(tx), parseAddress(from), multicall);
       return onChain(
         `No diagnostic result. Check sender funds and ${name} RPC support for eth_simulateV1.`,
         async () => {
@@ -280,7 +289,7 @@ export function createReadClient(chainId: DraftChainId, rpcUrl?: string, signal?
       );
     },
 
-    /** Returns raw call output and a fee estimate in wei. A non-reverting call may return false. */
+    /** Returns raw call output and gas × gas price in wei. L2 networks may charge additional fees. */
     async simulate(tx: Transaction, from?: string) {
       const call = {
         ...validatedCall(tx),

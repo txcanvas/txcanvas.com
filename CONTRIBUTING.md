@@ -33,7 +33,7 @@ pnpm build
 pnpm test:e2e
 ```
 
-For UI changes, check the affected flow on a narrow screen and with the keyboard. For export changes, compare the preview, downloaded JSON and decoded unsigned HEX on both chains. Check invalid fee inputs, a network change with a draft in progress and zero wallet or RPC calls in offline mainnet mode. Use mocked providers to verify mainnet opt-in, independent confirmations, rejection, cancellation, wrong-chain responses and byte mismatches. Keep live checks read-only on Sepolia. The [security checklist](docs/security.md) gives concrete cases.
+For UI changes, check the affected flow on a narrow screen and with the keyboard. For export changes, compare the preview, downloaded JSON and decoded unsigned HEX on all supported chains. Check invalid fee inputs, a network change with a draft in progress and zero wallet or RPC calls in offline mainnet mode. Use mocked providers to verify mainnet opt-in, independent confirmations, rejection, cancellation, wrong-chain responses and byte mismatches. Keep live checks read-only on Sepolia. The [security checklist](docs/security.md) gives concrete cases.
 
 ## Pull requests
 

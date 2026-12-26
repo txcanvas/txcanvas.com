@@ -74,6 +74,72 @@ async function downloadText(page: Page, format: "JSON" | "HEX") {
   return (await readFile(await download.path(), "utf8")).trim();
 }
 
+for (const [name, chainId, offline] of [
+  ["OP Mainnet", 10, true],
+  ["Base", 8453, true],
+  ["Arbitrum One", 42161, true],
+  ["OP Sepolia", 11155420, false],
+  ["Base Sepolia", 84532, false],
+  ["Arbitrum Sepolia", 421614, false],
+] as const) {
+  test(name + " binds both unsigned downloads to the selected network", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const calls = await openOffline(page, baseURL!);
+    await page.getByRole("banner").getByRole("button", { name: "Mainnet" }).click();
+    const picker = page.getByRole("dialog", { name: "Network" });
+    await expect(picker.getByRole("button", { pressed: true })).toHaveAccessibleName("Ethereum Mainnet");
+    await picker.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("banner").getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Simulate" })).toHaveCount(offline ? 0 : 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByLabel("Recipient address").fill(recipient);
+    await page.getByLabel("Amount").fill("0.1");
+    await prepareFile(page, "100000");
+    await page.getByRole("button", { name: "Preview signing file" }).click();
+    const preview = page.getByRole("dialog");
+    await expect(preview).toContainText(name + " · " + chainId);
+    await expect(preview).toContainText(
+      name.startsWith("Arbitrum") ? "Arbitrum gas estimates" : "L2 execution only",
+    );
+    const json = await downloadText(page, "JSON");
+    expect(JSON.parse(json)).toMatchObject({ chainId: "0x" + chainId.toString(16), to: recipient });
+    expect(JSON.parse(json)).toEqual(JSON.parse(await preview.locator("pre").innerText()));
+    await preview.getByRole("button", { name: "HEX", exact: true }).click();
+    const hex = await downloadText(page, "HEX");
+    expect(hex).toBe(await preview.locator("pre").innerText());
+    expect(hex.startsWith("0x02")).toBe(true);
+    await checkOffline(page, calls);
+  });
+}
+
+test("consent stays on one network and expires on switching back", async ({ page, baseURL }) => {
+  const calls = await openOffline(page, baseURL!);
+  const header = page.getByRole("banner");
+  const picker = page.getByRole("dialog", { name: "Network" });
+  const open = (name: string) => header.getByRole("button", { name, exact: true }).click();
+  const choose = (name: string) => picker.getByRole("button", { name, exact: true }).click();
+  await open("Mainnet");
+  await choose("Base");
+  await open("Base");
+  await expect(picker).toContainText("https://mainnet.base.org");
+  await picker.getByRole("checkbox").check();
+  await choose("Go online on mainnet");
+  await expect(page.getByRole("button", { name: "Simulate" })).toBeVisible();
+  await open("Base");
+  await expect(picker.getByRole("link", { name: "Explorer" })).toHaveAttribute(
+    "href",
+    /^https:\/\/basescan\.org\/?$/,
+  );
+  await choose("OP Mainnet");
+  await expect(header.getByRole("button", { name: "Connect wallet" })).toBeHidden();
+  await open("OP Mainnet");
+  await expect(picker.getByRole("checkbox")).not.toBeChecked();
+  await choose("Base");
+  await open("Base");
+  await expect(picker.getByRole("button", { name: "Go online on mainnet" })).toBeDisabled();
+  await checkOffline(page, calls);
+});
+
 test("exports identical unsigned mainnet ETH fields in the preview and both downloads", async ({
   page,
   baseURL,
@@ -151,10 +217,7 @@ test("downloads a custom Sepolia draft on mobile with exact calldata and no RPC"
     .getByRole("banner")
     .getByRole("button", { name: /Mainnet/ })
     .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Sepolia/ })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Ethereum Sepolia", exact: true }).click();
   await page.getByRole("button", { name: "Builder" }).click();
   await page.getByLabel("Destination address").fill(recipient);
   await page.getByLabel("Calldata").fill("0x0001ff");
@@ -198,10 +261,7 @@ test("builds ERC-20 calldata without a lookup and clears the mainnet draft on re
   await page.keyboard.press("Escape");
   const banner = page.getByRole("banner");
   await banner.getByRole("button", { name: /Mainnet/ }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Sepolia/ })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Ethereum Sepolia", exact: true }).click();
   await expect(banner.getByRole("button", { name: /^Connect/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Simulate" })).toBeVisible();
   await expect(page.getByLabel("Recipient address")).toHaveValue("");

@@ -14,9 +14,9 @@ import { MAX_BATCH_ROWS, prepareBatch, type BatchPlan, type DraftChainId } from 
 import { Button } from "@txcanvas/ui/button";
 import { Dialog, DialogContent } from "@txcanvas/ui/dialog";
 import { downloadText } from "@/lib/download";
-import { message, networks } from "@/lib/ethereum";
+import { message, networks, networkSlug } from "@/lib/ethereum";
 import { CodeOutput, ErrorNote, EthMark, Field, Row } from "./common";
-import { FeeSummary } from "./transaction-details";
+import { FeeSummary, Layer2FeeNote } from "./transaction-details";
 import { SafeExport } from "./safe-export";
 
 const blank = {
@@ -33,17 +33,8 @@ const blank = {
 };
 
 function build(draft: typeof blank, chainId: DraftChainId) {
-  const {
-    token,
-    contract,
-    decimals,
-    csv,
-    destination,
-    startNonce,
-    gasLimit,
-    maxFeeGwei,
-    priorityFeeGwei,
-  } = draft;
+  const { token, contract, decimals, csv, destination, startNonce, gasLimit, maxFeeGwei, priorityFeeGwei } =
+    draft;
   if (token && !/^\d{1,3}$/.test(decimals)) throw new Error("Enter the verified token decimals.");
   return prepareBatch({
     chainId,
@@ -76,7 +67,7 @@ function download(plan: BatchPlan, kind: "json" | "hex", index?: number) {
   const text = many ? (kind === "json" ? plan.json : plan.hexLines) : plan.items[index][kind];
   const suffix = many ? "all" : String(index + 1).padStart(3, "0");
   const filename =
-    ["txcanvas", networks[plan.chainId].short.toLowerCase(), plan.mode, "unsigned", suffix].join("-") +
+    ["txcanvas", networkSlug(plan.chainId), plan.mode, "unsigned", suffix].join("-") +
     (many && kind === "hex" ? ".hex.txt" : "." + kind);
   downloadText(filename, text);
 }
@@ -132,7 +123,7 @@ function ItemReview({ plan, index }: { plan: BatchPlan; index: number }) {
         <Row label="Native value">{formatEther(tx.value)} ETH</Row>
       </dl>
       <div className="my-4 border-y border-line py-4">
-        <FeeSummary fees={fees} value={tx.value} maxGasCost={maxGasCost} />
+        <FeeSummary chainId={plan.chainId} fees={fees} value={tx.value} maxGasCost={maxGasCost} />
       </div>
       <div role="group" aria-label="File format" className="mb-3 flex gap-2">
         {(["json", "hex"] as const).map((format) => (
@@ -182,6 +173,7 @@ function BatchReview({ plan }: { plan: BatchPlan }) {
         <Row label="Maximum gas cost">{formatEther(maxGasCost)} ETH</Row>
         {!token && <Row label="Total with max gas">{formatEther(totalAmount + maxGasCost)} ETH</Row>}
       </dl>
+      <Layer2FeeNote chainId={chainId} />
       <div className="grid min-w-0 gap-2">
         <h3 className="font-medium">
           {items.length} unsigned {items.length === 1 ? "transaction" : "transactions"}
@@ -213,8 +205,8 @@ function BatchReview({ plan }: { plan: BatchPlan }) {
           ))}
         </ol>
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          Open a row to check its bytes or download one file. All JSON contains an array. All HEX
-          contains one transaction per line.
+          Open a row to check its bytes or download one file. All JSON contains an array. All HEX contains one
+          transaction per line.
         </p>
         {collect && (
           <p className="text-[13px] leading-relaxed text-amber-200">
@@ -308,8 +300,7 @@ export function BatchTool({ chainId }: { chainId: DraftChainId }) {
                   aria-pressed={collect === !!i}
                   className="px-2 aria-pressed:border-primary aria-pressed:bg-[#172344] aria-pressed:text-accent"
                   onClick={() => {
-                    if (collect !== !!i)
-                      change({ collect: !!i, csv: "", destination: "", startNonce: "" });
+                    if (collect !== !!i) change({ collect: !!i, csv: "", destination: "", startNonce: "" });
                   }}
                 >
                   <Icon /> {label}
@@ -358,14 +349,12 @@ export function BatchTool({ chainId }: { chainId: DraftChainId }) {
                 </Button>
               }
               placeholder={
-                collect
-                  ? "source,amount,nonce\n0x…,0.25,7\n0x…,0.5,0"
-                  : "recipient,amount\n0x…,0.25\n0x…,0.5"
+                collect ? "source,amount,nonce\n0x…,0.25,7\n0x…,0.5,0" : "recipient,amount\n0x…,0.25\n0x…,0.5"
               }
             />
             <p className="text-xs leading-5 text-muted-foreground">
-              Paste {collect ? "source, amount, nonce" : "recipient, amount"} per line. Use commas or
-              tabs and up to {MAX_BATCH_ROWS} unique addresses.
+              Paste {collect ? "source, amount, nonce" : "recipient, amount"} per line. Use commas or tabs and
+              up to {MAX_BATCH_ROWS} unique addresses.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4 max-[440px]:grid-cols-1">
@@ -431,8 +420,8 @@ export function BatchTool({ chainId }: { chainId: DraftChainId }) {
             <BatchReview plan={plan} />
           ) : (
             <p className="rounded-lg border border-dashed border-line p-5 leading-relaxed text-muted-foreground">
-              Review the batch to see each transfer, the total amount and maximum gas cost. Each row
-              creates a separate unsigned EIP-1559 transaction.
+              Review the batch to see each transfer, the total amount and maximum gas cost. Each row creates a
+              separate unsigned EIP-1559 transaction.
             </p>
           )}
           <div className="flex items-start gap-2.5 rounded-lg bg-[#172526] px-3.5 py-3 text-[13px] leading-relaxed text-[#9dd9c9]">

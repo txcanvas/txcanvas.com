@@ -1,12 +1,12 @@
 import {
   inspectSignedTransaction,
   inspectSigningFile,
+  isSupportedChainId,
   parseAddress,
   type DraftChainId,
   type SignedReview,
 } from "@txcanvas/core";
 import { isHash, toHex, type Hex } from "viem";
-import { mainnet, sepolia } from "viem/chains";
 
 type Provider = { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
 
@@ -41,6 +41,8 @@ export async function signWithWallet(
   unsignedHex: string,
   signal: AbortSignal,
 ) {
+  if (!isSupportedChainId(chainId)) throw new Error("Unsupported network.");
+  active(signal);
   const file = inspectSigningFile(unsignedHex);
   const from = parseAddress(account);
   if (file.chainId !== chainId) throw new Error("The draft targets another network.");
@@ -63,7 +65,11 @@ export async function signWithWallet(
   const raw = typeof response === "object" && response && "raw" in response ? response.raw : response;
   if (typeof raw !== "string") throw new Error("The wallet did not return signed HEX.");
   const signed = await inspectSignedTransaction(raw);
-  if (signed.from !== from || signed.unsigned.hex.toLowerCase() !== file.hex.toLowerCase())
+  if (
+    signed.unsigned.chainId !== chainId ||
+    signed.from !== from ||
+    signed.unsigned.hex.toLowerCase() !== file.hex.toLowerCase()
+  )
     throw new Error(
       "The signed account or transaction differs from the review. Discarded the wallet result.",
     );
@@ -75,7 +81,8 @@ export async function signWithWallet(
 export class SubmissionUnconfirmed extends Error {}
 
 export function createSubmissionClient(chainId: DraftChainId, endpoint: string, signal: AbortSignal) {
-  if (chainId !== mainnet.id && chainId !== sepolia.id) throw new Error("Unsupported network.");
+  if (!isSupportedChainId(chainId)) throw new Error("Unsupported network.");
+  const pending = new Set<Hex>();
   let sequence = 0;
   async function request(method: string, params: unknown[]) {
     active(signal);
@@ -110,28 +117,38 @@ export function createSubmissionClient(chainId: DraftChainId, endpoint: string, 
   }
   return {
     async broadcast(review: SignedReview, cancelled: AbortSignal) {
-      const signed = await inspectSignedTransaction(review.raw);
-      if (
-        signed.unsigned.chainId !== chainId ||
-        signed.hash !== review.hash ||
-        signed.from !== review.from ||
-        signed.unsigned.hex !== review.unsigned.hex
-      )
-        throw new Error("The transaction no longer matches the reviewed account, network or hash.");
+      active(signal);
       active(cancelled);
-      await checkNetwork();
-      active(cancelled);
-      const hash = await request("eth_sendRawTransaction", [signed.raw]);
-      if (typeof hash !== "string" || hash.toLowerCase() !== signed.hash)
-        throw new SubmissionUnconfirmed(
-          "RPC returned a different hash. Check the local transaction hash before any retry.",
-        );
-      return signed.hash;
+      const expectedHash = review.hash;
+      if (pending.has(expectedHash)) throw new Error("Submission is already in progress for this hash.");
+      pending.add(expectedHash);
+      try {
+        const signed = await inspectSignedTransaction(review.raw);
+        if (
+          signed.unsigned.chainId !== chainId ||
+          signed.hash !== expectedHash ||
+          signed.from !== review.from ||
+          signed.unsigned.hex !== review.unsigned.hex
+        )
+          throw new Error("The transaction no longer matches the reviewed account, network or hash.");
+        active(cancelled);
+        await checkNetwork();
+        active(cancelled);
+        const hash = await request("eth_sendRawTransaction", [signed.raw]);
+        if (typeof hash !== "string" || hash.toLowerCase() !== signed.hash)
+          throw new SubmissionUnconfirmed(
+            "RPC returned a different hash. Check the local transaction hash before any retry.",
+          );
+        return signed.hash;
+      } finally {
+        pending.delete(expectedHash);
+      }
     },
     async receipt(hash: Hex) {
       if (!isHash(hash)) throw new Error("Enter a 32-byte transaction hash.");
       await checkNetwork();
       const receipt = await request("eth_getTransactionReceipt", [hash]);
+      active(signal);
       if (receipt === null) return null;
       if (
         typeof receipt === "object" &&

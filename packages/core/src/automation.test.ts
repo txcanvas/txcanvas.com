@@ -8,6 +8,7 @@ import {
   type Hex,
 } from "viem";
 import { describe, expect, it } from "vitest";
+import { supportedChains } from "./chains";
 import {
   buildTimelock,
   importWatch,
@@ -26,7 +27,7 @@ const time: WatchInput = { ...action, condition: "utc", threshold: "2032-02-29T1
 const status = { blockNumber: 9007199254740993n, gasPrice: 1000000001n };
 
 describe("local task files", () => {
-  it.each([1, 11155111] as const)("round-trips only the task fields on chain %d", (chain) => {
+  it.each(supportedChains.map(({ id }) => id))("round-trips only the task fields on chain %d", (chain) => {
     const plan = prepareWatch(time, chain);
     expect(plan.tx.value).toBe(1000000000000000001n);
     expect(JSON.parse(plan.json)).toEqual({ ...time, chainId: chain, version: 1 });
@@ -116,9 +117,7 @@ describe("OpenZeppelin TimelockController", () => {
     expect(scheduled.operationId).toBe(keccak256(args));
     expect(scheduled.operationId).toBe(execution.operationId);
     expect(scheduled.operationId).toBe(buildTimelock({ ...lock, delay: "0" }).operationId);
-    expect(scheduled.operationId).not.toBe(
-      buildTimelock({ ...lock, predecessor: lock.salt }).operationId,
-    );
+    expect(scheduled.operationId).not.toBe(buildTimelock({ ...lock, predecessor: lock.salt }).operationId);
     expect(
       decodeAbiParameters(
         parseAbiParameters("address,uint256,bytes,bytes32,bytes32,uint256"),

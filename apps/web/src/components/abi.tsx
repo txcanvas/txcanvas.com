@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { sepolia } from "viem/chains";
 import { ArrowRight, Braces, FileCode2, ScanLine, WandSparkles } from "lucide-react";
 import {
   buildTransaction,
@@ -8,6 +7,7 @@ import {
   parseFunction,
   serializeTransaction,
   type Transaction,
+  chainRegistry,
   type DraftChainId,
 } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
@@ -85,7 +85,7 @@ export function AbiTool({
     } else if (contract) {
       // The Multicall3 getBlockNumber helper needs no account or arguments.
       edit({
-        to: sepolia.contracts.multicall3.address,
+        to: chainRegistry[chainId].contracts.multicall3.address,
         signature: "getBlockNumber() view returns (uint256)",
         args: "[]",
       });

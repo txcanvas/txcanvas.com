@@ -4,8 +4,8 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 
 ## Current boundaries
 
-- Sepolia, chain ID `11155111`, is the starting network. Mainnet, chain ID `1`, starts offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
-- To enable online Mainnet, open the network menu again, verify the listed RPC and acknowledge the risk. Online access lasts only for that session. Switching networks or returning to offline mode resets the form and cancels pending work. Reloading starts on Sepolia. TxCanvas never requests a wallet network switch.
+- Ethereum Sepolia, chain ID `11155111`, is the starting network. [All four mainnets](architecture.md#network-sessions-and-rpc) start offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
+- To enable a mainnet connection, open the network menu again, verify the listed RPC and acknowledge the risk. Consent applies only to that chain in that session. Switching networks or returning to offline mode resets the form and cancels pending work. Reloading starts on Sepolia. TxCanvas never requests a wallet network switch.
 - The selected RPC reports its chain ID before each operation. A dishonest provider can misreport both the chain and state. The workbench checks the wallet account and chain independently before requesting a transaction signature.
 - A connected wallet retains the signing keys. Never paste a private key or recovery phrase. Reject unexpected signature, approval, transaction and network prompts. A signed file can authorize an irreversible transfer even if it never leaves your device through TxCanvas.
 
@@ -56,7 +56,7 @@ Local verification checks a signature against an expected externally owned accou
 
 ## Signing and broadcast
 
-1. Confirm the intended account, chain ID, target, native value, calldata, nonce, gas limit, fee caps and maximum cost. Review any change in full. Estimates can become stale. The [export minimum](architecture.md#validation-limits) can raise a zero-value Sepolia gas suggestion and does not guarantee execution.
+1. Confirm the intended account, chain ID, target, native value, calldata, nonce, gas limit, fee caps and maximum cost. Review any change in full. Estimates can become stale. Check the [L2 fee components](architecture.md#network-sessions-and-rpc) separately before signing. The [export minimum](architecture.md#validation-limits) can raise a zero-value Sepolia gas suggestion and does not guarantee execution.
 2. In online mode, use the wallet signature step only with a trusted provider. TxCanvas uses `eth_signTransaction` and checks the recovered sender and unsigned fields in the returned bytes. If unsupported, use the unsigned download with a compatible external signer. A wallet may already have signed by the time a local cancellation takes effect.
 3. Treat signed bytes as transferable authorization. Anyone with a copy may submit them while the transaction remains valid. Never send signed bytes to an untrusted decoder or share a signed file to request support.
 4. In **Broadcast**, verify the signed transaction independently. Match the recovered sender, network, fields and locally computed hash. Confirm submission separately. A mainnet broadcast may spend real funds. The provider may receive the transaction even if the user closes the tab or an error appears.
@@ -81,7 +81,7 @@ Local verification checks a signature against an expected externally owned accou
 
 Treat simulated event logs as contract claims. The UI limits event decoding to the first 64 logs and identifies omitted entries. A token can emit a transfer event without changing a balance. An ERC-721 approval and an ERC-20 allowance can use the same selector. Verify the collection and token ID independently.
 
-Keep [Safe execution calldata](multisig.md) private. Do not submit it to an untrusted simulator. Compare every [swap and bridge](routes.md) destination, unit, deadline and minimum output. Refresh time-sensitive drafts before signing. A source-chain bridge receipt does not confirm delivery. Verify the [issuance proxy](issuance.md) and predicted address on the selected chain and examine the supply recipient.
+Keep [Safe execution calldata](multisig.md) private. Do not submit it to an untrusted simulator. Compare every [swap](routes.md) and [bridge](bridge.md) destination, unit, deadline and minimum output. Refresh time-sensitive drafts before signing. A source-chain bridge receipt does not confirm delivery. Initiating a withdrawal can require follow-up proof and claim transactions. Use a direct sender without code for Arbitrum Inbox deposits to avoid address aliasing. Verify the [issuance proxy](issuance.md) and predicted address on the selected chain and examine the supply recipient.
 
 [Ethereum JSON-RPC](https://ethereum.org/developers/docs/apis/json-rpc/#eth-call) lets a node execute a call against its view of state. A successful response means the call returned. It does not establish the intended business outcome. An [ERC-20](https://eips.ethereum.org/EIPS/eip-20#token) transfer can return `false` without reverting, and a call to an address without contract code can return empty bytes. Token metadata methods are optional.
 
