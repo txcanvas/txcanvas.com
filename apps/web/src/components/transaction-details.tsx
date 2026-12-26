@@ -135,6 +135,7 @@ function NestedCall({ signature, args, tx }: { signature: string; args: unknown[
             </>
           )}
           <Row label="Messaging fee (wei)">{String(native)}</Row>
+          <Row label="Refund on source">{String(args[2])}</Row>
         </dl>
       );
     }

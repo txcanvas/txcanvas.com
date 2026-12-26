@@ -50,7 +50,7 @@ test("direct ETH uses a native pool, separate messaging fee and zero approval of
   await page.getByLabel("Send amount (ETH)").fill("0.0100001");
   await page.getByLabel("Messaging fee (wei)").fill(String(fee));
   await preview.click();
-  await expect(page.getByRole("alert")).toContainText("multiple of 0.000001 ETH");
+  await expect(page.locator("form").getByRole("alert")).toContainText("multiple of 0.000001 ETH");
   await page.getByLabel("Send amount (ETH)").fill("0.01");
   await expect(page.getByLabel("Messaging fee (wei)")).toHaveValue("");
   await page.getByLabel("Minimum received (ETH)").fill("0.00999");
@@ -74,6 +74,7 @@ test("direct ETH uses a native pool, separate messaging fee and zero approval of
   await expect(dialog).toContainText("sendToken");
   await expect(dialog).toContainText("OP Mainnet → Base");
   await expect(dialog).toContainText("0.00999 ETH");
+  await expect(dialog).toContainText("Refund on source");
   await expect(dialog).toContainText(refund);
   expect(outside).toEqual([]);
 });
