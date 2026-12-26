@@ -11,6 +11,7 @@ import { OftTransfer } from "./oft";
 import { useBridgeCheck } from "./use-bridge-check";
 
 type Props = {
+  initial?: { hash: string; destinationHash?: string };
   route: DirectRoute;
   asset: "USDT0" | "ETH";
   select: (route: DirectRoute) => void;
@@ -54,12 +55,12 @@ export function LayerZeroBridge(props: Props) {
   );
 }
 
-function Delivery({ asset, route, select, openBuilder }: Props) {
+function Delivery({ initial, asset, route, select, openBuilder }: Props) {
   const { source, destination } = route;
   const { offline } = useNetwork();
   const native = asset === "ETH";
-  const [hash, setHash] = useState("");
-  const [target, setTarget] = useState("");
+  const [hash, setHash] = useState(initial?.hash ?? "");
+  const [target, setTarget] = useState(initial?.destinationHash ?? "");
   const [scan, setScan] = useState(false);
   const [approved, setApproved] = useState(false);
   const [reviewed, setReviewed] = useState(false);

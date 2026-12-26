@@ -2,6 +2,8 @@
 
 Choose **Bridge** on the source network to prepare a deposit or withdrawal. **Track & claim** runs on the Ethereum parent. Mainnet and Sepolia never mix. Preparing transfers works offline. Checking withdrawal status requires explicit online access.
 
+[Bridge history](bridge-history.md) tracks deposits, withdrawals and direct transfers across the routes below.
+
 ## Direct transfers
 
 Open **Bridge** on the source network. Direct routes do not require an Ethereum withdrawal or redeposit. The route depends on the selected asset.
@@ -20,7 +22,7 @@ For **Direct ETH** and **Direct USDT0**, use **Track delivery** on the source ne
 
 1. Keep the **original L2 transaction hash**. On the L2, choose **Track on Ethereum Mainnet** or **Track on Ethereum Sepolia** to select its parent. Alternatively, select the correct Ethereum network and open **Bridge → Track & claim**. Switching clears the active form. For mainnet, enable online tools in the network menu first.
 2. Select the withdrawal network and paste the original hash. Verify both RPC addresses and approve read-only checks. **Check status** reads the source receipt and destination settlement state. Optional one-minute refresh runs only on this screen until an actionable result, a terminal state, or an error. Editing the lookup cancels the current check.
-3. For [OP, Base, Unichain, Zora, World Chain, Mode, Ink, Soneium and Shape](op-claims.md), wait for an eligible proposal. When ready, verify the generated proof and submit the L1 proof transaction separately. Check again using the same L2 hash after the proof matures. The final claim is a second L1 transaction. For [Arbitrum](arbitrum-claims.md), the Outbox verifies the proof during the claim itself.
+3. For [OP, Base, Unichain, Zora, World Chain, Mode, Ink, Soneium, Shape and Metal L2](op-claims.md), wait for an eligible proposal. When ready, verify the generated proof and submit the L1 proof transaction separately. Check again using the same L2 hash after the proof matures. The final claim is a second L1 transaction. For [Arbitrum](arbitrum-claims.md), the Outbox verifies the proof during the claim itself.
 4. Compare the amount, recipient, matched contracts, evidence and raw calldata with independent records. **Download L1 draft** saves the proposed call and source reference without signing fields. To sign, open the proof or claim in Builder. Simulate and review it, then use **Prepare signing file** for full EIP-1559 JSON or HEX. Signing and broadcasting each need their own confirmation. Each L1 action has zero native value and needs ETH for gas.
 5. Check the original hash again after settlement. If a withdrawal is already claimed, inspect the recipient balance and transfer events. Do not retry based only on a missing balance. An RPC error, missing history or unavailable proof method can prevent verification even when a withdrawal is valid.
 
@@ -44,9 +46,9 @@ For **Direct ETH** and **Direct USDT0**, use **Track delivery** on the source ne
 | Soneium | EL, QUICK, rETH, SUPER, TRALA |
 | [Arbitrum One](arbitrum-bridge.md) | WBTC, AAVE, LINK, UNI, CRV |
 
-The [pair table](../packages/core/src/bridge-deployments.ts) includes 204 [Standard Bridge](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/StandardBridge.sol) pairs and five [Arbitrum gateway pairs](../packages/core/src/arb-bridge.ts). Each pair uses the same decimals on both sides. Sepolia routes are ETH only.
+The [pair table](../packages/core/src/bridge-deployments.ts) includes 237 [Standard Bridge](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/universal/StandardBridge.sol) pairs and five [Arbitrum gateway pairs](../packages/core/src/arb-bridge.ts). Each pair uses the same decimals on both sides. Sepolia routes are ETH only.
 
-- OP, Base, Unichain, Mode, Ink and Soneium use the [Superchain token list](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/optimism.tokenlist.json) entries with the matching standard bridge addresses on both sides.
+- OP, Base, Unichain, Mode, Ink, Soneium and Metal L2 use the [Superchain token list](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/optimism.tokenlist.json) entries with the matching standard bridge addresses on both sides.
 - World Chain [WBTC](https://sourcify.dev/server/v2/contract/480/0x03c7054bcb39f7b2e5b2c7acb37583e32d70cfa3?fields=all) and [WLD](https://sourcify.dev/server/v2/contract/480/0x2cFc85d8E48F8EAB294be644d9E25C3030863003?fields=all) use the L1 token, L2 Standard Bridge and decimals embedded in the verified runtime.
 - Ethereum USDC pairs with legacy USDC.e on OP, USDbC on Base and [USDzC on Zora](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts). Verify the [Zora token](https://sourcify.dev/server/v2/contract/7777777/0xCccCCccc7021b32EBb4e8C08314bD62F7c653EC4?fields=all) mapping and pause state before use. For native USDC use the separate [CCTP flow](cctp.md).
 
@@ -78,7 +80,9 @@ The call is `bridgeERC20To(localToken,remoteToken,recipient,amount,minGasLimit,e
 | Sepolia · 11155111 | Ink Sepolia · 763373 | `0x33f60714BbD74d62b66D79213C348614DE51901C` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 | Mainnet · 1 | Soneium · 1868 | `0xeb9bf100225c214Efc3E7C651ebbaDcF85177607` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 | Sepolia · 11155111 | Soneium Minato · 1946 | `0x5f5a404A5edabcDD80DB05E8e54A78c9EBF000C2` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
+| Mainnet · 1 | Metal L2 · 1750 | `0x6d0f65D59b55B0FEC5d2d15365154DcADC140BF3` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 | Mainnet · 1 | Shape · 360 | `0x62Edd5f4930Ea92dCa3fB81689bDD9b9d076b57B` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
+| Sepolia · 11155111 | Metal L2 Testnet · 1740 | `0x21530aAdF4DCFb9c477171400E40d4ef615868BE` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 | Sepolia · 11155111 | Shape Sepolia · 11011 | `0x341ab1DAFdfB73b3D6D075ef10b29e3cACB2A653` | [Superchain registry](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/extra/addresses/addresses.json) |
 
 ## OP Stack native ETH

@@ -1,6 +1,6 @@
 import { getAddress, parseUnits, type Address } from "viem";
 import { buildAssetCall } from "./assets";
-import { bridgeTokenPairs } from "./bridge-deployments";
+import { bridgeTokenPairs, ethereumTokens } from "./bridge-deployments";
 import { encodeCall } from "./calldata";
 import { buildTransfer, parseAddress, type DraftChainId, type Transaction } from "./transaction";
 import { V3_FEES, v3Deployment, v3Query, v3Swap, type V3Fee } from "./v3";
@@ -87,8 +87,101 @@ const decimals = {
   USAT: 6,
   syrupUSDC: 6,
   "USDT.e": 6,
+  vbUSDC: 6,
+  vbUSDT: 6,
+  vbWBTC: 8,
+  vbUSDS: 18,
+  AUSD: 6,
+  KAT: 18,
+  POL: 18,
 } as const;
-export type SwapSymbol = keyof typeof decimals;
+
+// Keep the swap list explicit even when a new Standard Bridge asset is registered.
+const sharedSymbols = [
+  "1INCH",
+  "ABT",
+  "ACX",
+  "ADX",
+  "AJNA",
+  "ALI",
+  "ALT",
+  "AMKT",
+  "ARPA",
+  "ATH",
+  "BANK",
+  "BICO",
+  "BOBA",
+  "BOSON",
+  "BTRST",
+  "CTRAVL",
+  "CTSI",
+  "CTX",
+  "DF",
+  "DIMO",
+  "DOLA",
+  "FARM",
+  "FIS",
+  "FLAY",
+  "FOAM",
+  "FORT",
+  "FORTH",
+  "FOX",
+  "FXN",
+  "GFI",
+  "GHST",
+  "GIV",
+  "GRG",
+  "GTC",
+  "HAUS",
+  "IOTX",
+  "IPOR",
+  "KNC",
+  "KRL",
+  "LCX",
+  "LQTY",
+  "LRC",
+  "MASK",
+  "MASQ",
+  "MET",
+  "MLN",
+  "MORPHO",
+  "MTL",
+  "NCT",
+  "OGN",
+  "OLAS",
+  "PERP",
+  "POLS",
+  "POOL",
+  "PREMIA",
+  "PRO",
+  "PSTAKE",
+  "QUICK",
+  "RAI",
+  "RSR",
+  "RSS3",
+  "SIPHER",
+  "SMT",
+  "SNT",
+  "SUDO",
+  "SUKU",
+  "Silo",
+  "T",
+  "THALES",
+  "TRAC",
+  "TRB",
+  "UDT",
+  "UMA",
+  "VITA",
+  "WAMPL",
+  "WCT",
+  "WOO",
+  "XYO",
+  "YGG",
+  "ZRX",
+  "ZUN",
+] as const satisfies readonly (keyof typeof ethereumTokens)[];
+type SharedSymbol = (typeof sharedSymbols)[number];
+export type SwapSymbol = keyof typeof decimals | SharedSymbol;
 export type SwapRouter = (typeof SWAP_ROUTERS)[number]["name"] | "BulbaSwap V2" | "Velodrome" | "Uniswap V3";
 export type SwapProtocol = "v2" | "v3" | "velodrome";
 type Token = { symbol: SwapSymbol; decimals: number; pathToken: Address };
@@ -99,17 +192,35 @@ type Market = {
   tokens: readonly Token[];
 };
 
+const sharedAssets = Object.fromEntries(
+  sharedSymbols.map((symbol) => {
+    const { l1, decimals } = ethereumTokens[symbol];
+    return [symbol, { symbol, decimals, pathToken: l1 }];
+  }),
+) as Record<SharedSymbol, Token>;
+
+function isShared(symbol: SwapSymbol): symbol is SharedSymbol {
+  return Object.hasOwn(sharedAssets, symbol);
+}
+
 // ETH is native at the endpoints. In a V2 path its address always refers to WETH.
 function token(symbol: SwapSymbol, address: Address): Token {
-  return { symbol, decimals: decimals[symbol], pathToken: getAddress(address) };
+  const precision = isShared(symbol) ? sharedAssets[symbol].decimals : decimals[symbol];
+  return { symbol, decimals: precision, pathToken: getAddress(address) };
 }
 
 // Share pinned Standard Bridge deployments for the explicitly listed L2 tokens.
-function bridgedTokens(chainId: DraftChainId, ...symbols: SwapSymbol[]): Token[] {
+function bridgedTokens(chainId: DraftChainId, ...symbols: (keyof typeof SWAP_TOKENS)[]): Token[] {
   const pairs = bridgeTokenPairs(chainId);
   return symbols.map((symbol) => {
     const pair = pairs.find((p) => p.symbol === symbol);
-    if (!pair || pair.decimals !== decimals[symbol]) throw new Error("Invalid bridged asset " + symbol);
+    if (
+      !pair ||
+      pair.decimals !== SWAP_TOKENS[symbol].decimals ||
+      pair.l1 !== SWAP_TOKENS[symbol].pathToken
+    ) {
+      throw new Error("Invalid bridged asset " + symbol);
+    }
     return token(symbol, pair.l2);
   });
 }
@@ -177,13 +288,17 @@ export const SWAP_TOKENS = {
   USDG: token("USDG", "0xe343167631d89b6ffc58b88d6b7fb0228795491d"),
   cirBTC: token("cirBTC", "0x72dfb2e44f59c5ad2bafe84314e5b99a7cd5075e"),
   USAT: token("USAT", "0x07041776f5007aca2a54844f50503a18a72a8b68"),
+  ...sharedAssets,
 } as const;
 
 const markets = {
   1: { name: "Ethereum Mainnet", routers: SWAP_ROUTERS, tokens: Object.values(SWAP_TOKENS) },
   10: {
     name: "OP Mainnet",
-    routers: [{ name: "Uniswap V2", address: getAddress("0x4a7b5da61326a6379179b40d00f57e5bbdc962c2") }],
+    routers: [
+      { name: "Uniswap V2", address: getAddress("0x4a7b5da61326a6379179b40d00f57e5bbdc962c2") },
+      { name: "SushiSwap V2", address: getAddress("0x2abf469074dc0b54d793850807e6eb5faf2625b1") },
+    ],
     tokens: [
       opWeth,
       token("USDC", "0x0b2c639c533813f4aa9d7837caf62653d097ff85"),
@@ -215,12 +330,63 @@ const markets = {
         "crvUSD",
         "sDAI",
         "PEPE",
+        "1INCH",
+        "ACX",
+        "AJNA",
+        "AMKT",
+        "ARPA",
+        "ATH",
+        "BANK",
+        "BICO",
+        "BOBA",
+        "BOSON",
+        "BTRST",
+        "CTSI",
+        "DF",
+        "DIMO",
+        "DOLA",
+        "FIS",
+        "FOAM",
+        "FOX",
+        "GIV",
+        "GRG",
+        "GTC",
+        "HAUS",
+        "KNC",
+        "KRL",
+        "LRC",
+        "MASK",
+        "MET",
+        "OLAS",
+        "PERP",
+        "POOL",
+        "PREMIA",
+        "RAI",
+        "SIPHER",
+        "SMT",
+        "SNT",
+        "SUKU",
+        "Silo",
+        "T",
+        "THALES",
+        "TRB",
+        "UDT",
+        "UMA",
+        "VITA",
+        "WCT",
+        "WOO",
+        "XYO",
+        "ZRX",
+        "ZUN",
       ),
     ],
   },
   8453: {
     name: "Base",
-    routers: [{ name: "Uniswap V2", address: baseAndArbitrumRouter }],
+    routers: [
+      { name: "Uniswap V2", address: baseAndArbitrumRouter },
+      { name: "SushiSwap V2", address: getAddress("0x6bded42c6da8fbf0d2ba55b2fa120c5e0c8d7891") },
+    ],
     tokens: [
       opWeth,
       token("USDC", "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"),
@@ -257,13 +423,82 @@ const markets = {
         "sDAI",
         "SNX",
         "PEPE",
+        "1INCH",
+        "ABT",
+        "ADX",
+        "AJNA",
+        "ALI",
+        "ALT",
+        "AMKT",
+        "ARPA",
+        "ATH",
+        "BICO",
+        "BOBA",
+        "BOSON",
+        "BTRST",
+        "CTSI",
+        "CTX",
+        "DF",
+        "DIMO",
+        "DOLA",
+        "FARM",
+        "FLAY",
+        "FOAM",
+        "FORT",
+        "FORTH",
+        "FOX",
+        "FXN",
+        "GFI",
+        "GHST",
+        "GRG",
+        "IOTX",
+        "IPOR",
+        "KNC",
+        "KRL",
+        "LCX",
+        "LQTY",
+        "LRC",
+        "MASK",
+        "MASQ",
+        "MET",
+        "MLN",
+        "MORPHO",
+        "NCT",
+        "OGN",
+        "OLAS",
+        "PERP",
+        "POLS",
+        "POOL",
+        "PRO",
+        "PSTAKE",
+        "QUICK",
+        "RSR",
+        "RSS3",
+        "SIPHER",
+        "SMT",
+        "SNT",
+        "SUDO",
+        "Silo",
+        "THALES",
+        "TRAC",
+        "TRB",
+        "UDT",
+        "VITA",
+        "WAMPL",
+        "XYO",
+        "YGG",
+        "ZRX",
+        "ZUN",
       ),
       token("syrupUSDC", "0x660975730059246a68521a3e2fbd4740173100f5"),
     ],
   },
   42161: {
     name: "Arbitrum One",
-    routers: [{ name: "Uniswap V2", address: baseAndArbitrumRouter }],
+    routers: [
+      { name: "Uniswap V2", address: baseAndArbitrumRouter },
+      { name: "SushiSwap V2", address: getAddress("0x1b02da8cb0d097eb8d57a175b88c7d8b47997506") },
+    ],
     tokens: [
       token("ETH", "0x82af49447d8a07e3bd95bd0d56f35241523fbab1"),
       token("USDC", "0xaf88d065e77c8cc2239327c5edb3a432268e5831"),
@@ -306,7 +541,58 @@ const markets = {
       token("rETH", "0x94cac393f3444cef63a651ffc18497e7e8bd036a"),
       token("cbETH", "0xeb64b50fef2a363940369285f86ae9a68211db59"),
       token("ezETH", "0x2416092f143378750bb29b79ed961ab195cceea5"),
-      ...bridgedTokens(130, "BAL", "CRV", "LDO", "ENS", "GRT", "SUSHI", "YFI", "PEPE"),
+      ...bridgedTokens(
+        130,
+        "BAL",
+        "CRV",
+        "LDO",
+        "ENS",
+        "GRT",
+        "SUSHI",
+        "YFI",
+        "PEPE",
+        "1INCH",
+        "ABT",
+        "ACX",
+        "ALI",
+        "ALT",
+        "ARPA",
+        "BOBA",
+        "BTRST",
+        "CTSI",
+        "CTX",
+        "FARM",
+        "FIS",
+        "FORTH",
+        "FOX",
+        "GHST",
+        "GRG",
+        "GTC",
+        "IOTX",
+        "LCX",
+        "LQTY",
+        "LRC",
+        "MASK",
+        "MLN",
+        "NCT",
+        "OGN",
+        "PERP",
+        "PRO",
+        "PSTAKE",
+        "RAI",
+        "RSR",
+        "SNT",
+        "SUKU",
+        "T",
+        "TRAC",
+        "TRB",
+        "UMA",
+        "WAMPL",
+        "WOO",
+        "XYO",
+        "YGG",
+        "ZRX",
+      ),
     ],
   },
   7777777: {
@@ -344,7 +630,7 @@ const markets = {
       token("UNI", "0x3e7ef8f50246f725885102e8238cbba33f276747"),
       token("DAI", "0xe7798f023fc62146e8aa1b36da45fb70855a77ea"),
       token("ezETH", "0x2416092f143378750bb29b79ed961ab195cceea5"),
-      ...bridgedTokens(34443, "AAVE", "BAL", "LINK", "sDAI", "SNX"),
+      ...bridgedTokens(34443, "AAVE", "BAL", "LINK", "sDAI", "SNX", "SMT"),
     ],
   },
   57073: {
@@ -362,7 +648,10 @@ const markets = {
   },
   59144: {
     name: "Linea",
-    routers: [{ name: "Uniswap V2", address: getAddress("0x8702463e73f74d0b6765abceb314ef07acb92650") }],
+    routers: [
+      { name: "Uniswap V2", address: getAddress("0x8702463e73f74d0b6765abceb314ef07acb92650") },
+      { name: "SushiSwap V2", address: getAddress("0x2abf469074dc0b54d793850807e6eb5faf2625b1") },
+    ],
     tokens: [
       token("ETH", "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f"),
       token("USDC", "0x176211869ca2b568f2a7d4ee941e073a821ee1ff"),
@@ -389,7 +678,7 @@ const markets = {
       token("LINK", "0x32d8f819c8080ae44375f8d383ffd39fc642f3ec"),
       token("wstETH", "0xaa9bd8c957d803466fa92504bdd728cc140f8941"),
       token("rETH", "0x94cac393f3444cef63a651ffc18497e7e8bd036a"),
-      ...bridgedTokens(1868, "EL", "SUPER", "TRALA"),
+      ...bridgedTokens(1868, "EL", "SUPER", "TRALA", "QUICK"),
     ],
   },
   4326: {
@@ -436,6 +725,38 @@ const markets = {
       token("USDG", "0x5fc5360d0400a0fd4f2af552add042d716f1d168"),
     ],
   },
+  747474: {
+    name: "Katana",
+    defaultReceive: "vbUSDC",
+    routers: [{ name: "SushiSwap V2", address: getAddress("0x69cc349932ae18ed406eeb917d79b9b3033fb68e") }],
+    tokens: [
+      // Katana wraps ETH using the Vault Bridge token.
+      token("ETH", "0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62"),
+      token("vbUSDC", "0x203a662b0bd271a6ed5a60edfbd04bfce608fd36"),
+      token("vbUSDT", "0x2dca96907fde857dd3d816880a0df407eeb2d2f2"),
+      token("vbWBTC", "0x0913da6da4b42f538b445599b46bb4622342cf52"),
+      token("vbUSDS", "0x62d6a123e8d19d06d68cf0d2294f9a3a0362c6b3"),
+      token("KAT", "0x7f1f4b4b29f5058fa32cc7a97141b8d7e5abdc2d"),
+      token("AUSD", "0x00000000efe302beaa2b3e6e1b18d08d69a9012a"),
+      token("LBTC", "0xecac9c5f704e954931349da37f60e39f515c11c1"),
+      token("weETH", "0x9893989433e7a383cb313953e4c2365107dc19a7"),
+      token("wstETH", "0x7fb4d0f51544f24f385a421db6e7d4fc71ad8e5c"),
+      token("MORPHO", "0x1e5efca3d0db2c6d5c67a4491845c43253eb9e4e"),
+      token("POL", "0xb24e3035d1fcbc0e43cf3143c3fd92e53df2009b"),
+      token("SUSHI", "0x17bff452dae47e07cea877ff0e1aba17eb62b0ab"),
+      token("YFI", "0x476eacd417cd65421bd34fca054377658bb5e02b"),
+    ],
+  },
+  1750: {
+    name: "Metal L2",
+    defaultReceive: "USDC.e",
+    routers: [],
+    tokens: [
+      opWeth,
+      token("USDC.e", "0x51e85d70944256710cb141847f1a04f568c1db0e"),
+      ...bridgedTokens(1750, "MTL", "CTRAVL"),
+    ],
+  },
 } as const satisfies Record<number, Market>;
 
 export function isSwapChain(chainId: number): chainId is keyof typeof markets {
@@ -447,7 +768,7 @@ export function hasV2(chainId: number) {
 }
 
 export function hasVelodrome(chainId: number) {
-  return chainId === 34443 || chainId === 57073;
+  return chainId === 34443 || chainId === 57073 || chainId === 1750;
 }
 
 type ActiveMarket = Market & {
@@ -465,8 +786,8 @@ export function swapMarket(
   const market: Market = markets[chainId];
   const weth = market.tokens.find((asset) => asset.symbol === "ETH")!.pathToken;
   const defaultReceive = market.defaultReceive ?? "USDC";
-  // Preserve existing Mode drafts that used the V2 protocol key for the leaf router.
-  if (hasVelodrome(chainId) && (protocol === "velodrome" || (chainId === 34443 && protocol === "v2"))) {
+  // Keep the default V2 key for markets with only a Velodrome leaf router.
+  if (hasVelodrome(chainId) && (protocol === "velodrome" || (!hasV2(chainId) && protocol === "v2"))) {
     return { ...market, protocol: "velodrome", weth, defaultReceive, routers: [leafRouter] };
   }
   if (protocol === "v2" && market.routers.length) return { ...market, protocol, weth, defaultReceive };

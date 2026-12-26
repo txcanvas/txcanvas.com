@@ -25,6 +25,7 @@ describe("canonical token bridges", () => {
     "mode",
     "ink",
     "soneium",
+    "metal",
   ] as const) {
     const route = BRIDGE_ROUTES[1][destination];
     it.each(bridgeTokenPairs(route.chainId))(route.name + " round trips $symbol in raw units", (pair) => {
@@ -133,6 +134,8 @@ describe("canonical token bridges", () => {
   });
 
   it.each([
+    [1, "metal", 1750, "0x6d0f65d59b55b0fec5d2d15365154dcadc140bf3"],
+    [11155111, "metal", 1740, "0x21530aadf4dcfb9c477171400e40d4ef615868be"],
     [1, "shape", 360, "0x62edd5f4930ea92dca3fb81689bdd9b9d076b57b"],
     [11155111, "shape", 11011, "0x341ab1dafdfb73b3d6d075ef10b29e3cacb2a653"],
     [1, "soneium", 1868, "0xeb9bf100225c214efc3e7c651ebbadcf85177607"],

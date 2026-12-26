@@ -11,6 +11,16 @@ import {
   type DraftChainId,
 } from "@txcanvas/core";
 import { concatHex, formatUnits, isHash, toFunctionSelector, toHex, type Address, type Hex } from "viem";
+import {
+  findIndexedEvent,
+  logWindow,
+  notFound,
+  readJson,
+  receiptRpc,
+  record,
+  request,
+  type Read,
+} from "./delivery-discovery-rpc";
 
 type Route = {
   source: DraftChainId;
@@ -27,7 +37,6 @@ type Report =
   | { status: "paid"; receipt: Hex; recipient: Address; paid: bigint; fee: bigint; nonce: Hex };
 
 const iris = "https://iris-api.circle.com/v2";
-const maxBytes = 64 * 1024;
 
 function domains(input: Route) {
   input.signal.throwIfAborted();
@@ -40,87 +49,6 @@ function domains(input: Route) {
     throw new Error("Choose two different supported CCTP mainnets.");
   }
   return { from: source.domain, to: destination.domain };
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// Bound the decoded body even for compressed or chunked responses. Count JSON
-// members before JSON.parse can silently discard duplicate keys.
-async function readJson(response: Response, signal: AbortSignal, limit = maxBytes): Promise<unknown> {
-  if (!response.body || Number(response.headers.get("content-length")) > limit) {
-    void response.body?.cancel().catch(() => undefined);
-    throw new Error();
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let size = 0;
-  let text = "";
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      signal.throwIfAborted();
-      if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > limit) throw new Error();
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-    text += decoder.decode();
-  } finally {
-    void reader.cancel().catch(() => undefined);
-  }
-  const keys = text.match(/"(?:[^"\\]|\\.)*"|:/g)?.filter((token) => token === ":").length ?? 0;
-  let members = 0;
-  const result: unknown = JSON.parse(text, (key, value: unknown, context?: { source?: string }) => {
-    if (record(value)) members += Object.keys(value).length;
-    // Use the actual decimal token. Never multiply a floating point bps value.
-    if (key === "minimumFee") {
-      if (typeof value !== "number" || !context?.source) throw new Error();
-      return context.source;
-    }
-    if (typeof value === "number" && (!Number.isSafeInteger(value) || context?.source !== String(value))) {
-      throw new Error();
-    }
-    return value;
-  });
-  if (keys !== members) throw new Error();
-  return result;
-}
-
-const notFound = Symbol("unindexed burn");
-
-// Both Iris and the selected destination RPC use one bounded, no-retry request.
-// Only a message lookup may interpret a 404 as an unindexed transaction.
-async function request(url: string, signal: AbortSignal, body?: string, allowMissing = false) {
-  signal.throwIfAborted();
-  const active = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
-  try {
-    const response = await fetch(url, {
-      signal: active,
-      method: body ? "POST" : "GET",
-      body,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      cache: "no-store",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      redirect: "error",
-    });
-    active.throwIfAborted();
-    if (response.redirected || response.status !== 200) {
-      void response.body?.cancel().catch(() => undefined);
-      if (!response.redirected && response.status === 404 && allowMissing) return notFound;
-      throw new Error();
-    }
-    const result = await readJson(response, active, body ? 1024 * 1024 : maxBytes);
-    active.throwIfAborted();
-    return result;
-  } catch {
-    signal.throwIfAborted();
-    throw new Error(
-      body ? "Could not verify the bridge RPC response." : "Could not verify Circle’s response.",
-    );
-  }
 }
 
 /** One explicit lookup. The requested amount and addresses never go to Iris. */
@@ -158,47 +86,6 @@ export async function quoteCctpFee(input: Route & { amount: string; fast: boolea
   if (fee >= amount) throw new Error("The quoted fee must be smaller than the USDC amount.");
   return { maxFee: formatUnits(fee, 6), bps };
 }
-
-function receiptRpc(url: string, signal: AbortSignal) {
-  const endpoint = URL.canParse(url) ? new URL(url) : undefined;
-  if (
-    !endpoint ||
-    endpoint.protocol !== "https:" ||
-    endpoint.username ||
-    endpoint.password ||
-    endpoint.hash
-  ) {
-    throw new Error("Check the HTTPS RPC endpoint.");
-  }
-  let nextId = 0;
-  async function read(method: string, params: unknown[] = []) {
-    const id = ++nextId;
-    const response = await request(url, signal, JSON.stringify({ jsonrpc: "2.0", method, id, params }));
-    signal.throwIfAborted();
-    if (
-      !record(response) ||
-      response.id !== id ||
-      response.jsonrpc !== "2.0" ||
-      "error" in response ||
-      !("result" in response)
-    )
-      throw new Error("The RPC could not verify the CCTP transfer.");
-    return response.result;
-  }
-  async function rpc(method: string, params: unknown[] = []) {
-    const result = await read(method, params);
-    if (typeof result !== "string") throw new Error("Expected a CCTP RPC data string.");
-    return result;
-  }
-  async function word(to: Address, data: Hex, block: string) {
-    const result = await rpc("eth_call", [{ to, data }, block]);
-    if (!/^0x[0-9a-fA-F]{64}$/.test(result)) throw new Error("Invalid CCTP contract response.");
-    return BigInt(result);
-  }
-  return { rpc, word, read };
-}
-
-type Read = (method: string, params?: unknown[]) => Promise<unknown>;
 
 async function readReceipt(read: Read, hash: Hex) {
   const receipt = await read("eth_getTransactionReceipt", [hash]);
@@ -310,17 +197,55 @@ export async function requestCctpReattestation(input: Route & { nonce: string })
   }
 }
 
+/** The V2 nonce is consumed once. On an archive RPC this locates an old
+ * mint without scanning every intervening block or querying an open range. */
+async function locateMint(
+  read: Read,
+  expected: CctpEvidence,
+  nonceData: Hex,
+  head: bigint,
+  historical: boolean,
+) {
+  const first = head > logWindow ? head - logWindow + 1n : 1n;
+  const recent = await findIndexedEvent(read, expected, first, head);
+  if (recent || !historical || first === 1n) return recent;
+  let lo = 1n,
+    hi = first - 1n;
+  // Always bounded, including very large or malicious block numbers. A
+  // pre-deployment eth_call can return empty bytes before the proxy existed.
+  for (let step = 0; step < 22 && hi - lo >= logWindow; step++) {
+    const mid = (lo + hi) / 2n;
+    const result = await read("eth_call", [{ to: cctpTransmitter, data: nonceData }, toHex(mid)]);
+    if (result === "0x" || result === toHex(0n, { size: 32 })) lo = mid + 1n;
+    else if (result === toHex(1n, { size: 32 })) hi = mid;
+    else throw new Error("Invalid historical CCTP nonce status.");
+  }
+  if (hi - lo >= logWindow) return;
+  return findIndexedEvent(read, expected, lo, hi);
+}
+
 /** One explicit check. Iris supplies the hash-to-message association. Only
  * destination contract execution can validate the attestation for a new claim. */
 export async function trackCctp(
-  input: Route & { hash: string; destinationUrl: string; sourceUrl?: string; destinationHash?: string },
+  input: Route & {
+    hash: string;
+    destinationUrl: string;
+    sourceUrl?: string;
+    destinationHash?: string;
+    discover?: boolean;
+    historical?: boolean;
+  },
 ): Promise<Report> {
   const { from, to } = domains(input);
-  const { source, destination, signal } = input;
+  const { source, destination } = input;
+  const discover = input.discover === true;
+  const historical = input.historical !== false;
+  if (discover && !input.sourceUrl) throw new Error("Both RPCs are required for USDC receipt discovery.");
+  const signal = discover ? AbortSignal.any([input.signal, AbortSignal.timeout(45000)]) : input.signal;
   const hash = input.hash.trim().toLowerCase();
   if (!isHash(hash) || BigInt(hash) === 0n) throw new Error("Enter a 32-byte source transaction hash.");
   const target = input.destinationHash?.trim().toLowerCase();
-  const destinationHash = target && isHash(target) ? target : undefined;
+  let destinationHash = target && isHash(target) ? target : undefined;
   if (target && (!input.sourceUrl || !destinationHash || BigInt(destinationHash) === 0n))
     throw new Error("Provide the source RPC and a nonzero destination transaction hash.");
   const origin = input.sourceUrl ? receiptRpc(input.sourceUrl, signal) : undefined;
@@ -381,7 +306,7 @@ export async function trackCctp(
       throw new Error("A successful direct burn from the attested sender is required.");
     burn.matching(evidence.sent);
   }
-  const receipt = destinationHash ? await readReceipt(read, destinationHash) : undefined;
+  let receipt = destinationHash ? await readReceipt(read, destinationHash) : undefined;
   if (destinationHash && !receipt) return { status: "pending" };
   // Pin all reads and the exact draft simulation to the same destination block.
   const block = await rpc("eth_blockNumber");
@@ -392,10 +317,41 @@ export async function trackCctp(
   if (receipt && receipt.blockNumber > BigInt(block))
     throw new Error("The destination snapshot predates the receipt.");
   if (used === 1n) {
+    let found: Awaited<ReturnType<typeof locateMint>>;
+    if (discover && !receipt?.success) {
+      // Circle's optional forwarding hash can save a historical search. It
+      // never substitutes for any receipt, event, amount or chain check.
+      const hint = item.forwardTxHash;
+      if (
+        typeof hint === "string" &&
+        isHash(hint) &&
+        BigInt(hint) !== 0n &&
+        hint.toLowerCase() !== destinationHash
+      ) {
+        destinationHash = hint.toLowerCase() as Hex;
+        receipt = await readReceipt(read, destinationHash);
+      }
+      if (!receipt?.success) {
+        found = await locateMint(read, evidence.received, nonceData, BigInt(block), historical);
+        if (!found) return { status: "claimed" };
+        destinationHash = found.hash;
+        receipt = await readReceipt(read, destinationHash);
+        if (
+          !receipt?.success ||
+          receipt.blockHash !== found.blockHash ||
+          receipt.blockNumber !== found.blockNumber ||
+          receipt.index !== found.index
+        )
+          throw new Error("The discovered CCTP event is no longer in its canonical receipt.");
+      }
+      if (receipt.blockNumber > BigInt(block))
+        throw new Error("The destination snapshot predates the discovered receipt.");
+    }
     if (!receipt || !destinationHash || !receipt.success) return { status: "claimed" };
     const mint = receipt.matching(evidence.mint),
       payout = receipt.matching(evidence.payout),
       received = receipt.matching(evidence.received);
+    if (found && found.logIndex !== received) throw new Error("The discovered CCTP log index changed.");
     if (mint >= payout || payout >= received) throw new Error("Unexpected CCTP event order.");
     return {
       status: "paid",

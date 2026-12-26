@@ -2,6 +2,8 @@ export { chainRegistry, supportedChains, isSupportedChainId, isProductionChain, 
 export { decodeCall, encodeCall, parseFunction, protocolParameters } from "./calldata";
 export * from "./assets";
 export * from "./arb-bridge";
+export * from "./bridge-history";
+export * from "./standard-delivery";
 export * from "./cctp";
 export * from "./cctp-evidence";
 export * from "./oft";

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useBridgeHistory } from "./use-bridge-history";
 import { SubmissionUnconfirmed } from "@txcanvas/sdk";
 import { FileCheck2, Radio, RotateCcw } from "lucide-react";
 import { formatEther } from "viem";
 import {
   isProductionChain,
   inspectSignedTransaction,
+  recognizeBridgeSend,
   MAX_SIGNING_FILE_BYTES,
   type SignedReview,
 } from "@txcanvas/core";
@@ -32,6 +34,8 @@ function setStatus(hash: string, state?: Status) {
 
 function SignedDetails({ review }: { review: SignedReview }) {
   const { chainId, submission, name, endpoint } = useNetwork();
+  const history = useBridgeHistory();
+  const [historyNote, setHistoryNote] = useState("");
   const { hash, from, unsigned } = review;
   const { tx, fees, maxGasCost } = unsigned;
   const compatible = chainId === unsigned.chainId;
@@ -63,6 +67,15 @@ function SignedDetails({ review }: { review: SignedReview }) {
       try {
         const result = await submission.broadcast(review, controller.signal);
         setStatus(hash, "accepted");
+        try {
+          const route = recognizeBridgeSend(chainId, tx);
+          if (route) {
+            history.save({ ...route, hash, addedAt: Date.now() });
+            setHistoryNote("Saved in Bridge history. Select the destination there to check delivery.");
+          }
+        } catch {
+          setHistoryNote("Could not add this transfer to Bridge history. Keep the hash for a manual lookup.");
+        }
         return result;
       } catch (e) {
         setStatus(hash, e instanceof SubmissionUnconfirmed ? "unknown" : undefined);
@@ -115,6 +128,7 @@ function SignedDetails({ review }: { review: SignedReview }) {
               Submitted to {name}. Check the receipt for execution status.
             </p>
           )}
+          {historyNote && <p>{historyNote}</p>}
           {status === "pending" && <p role="status">Checking network and submitting…</p>}
           {status === "mined" && !receipt.result && (
             <p role="status">

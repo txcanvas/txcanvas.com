@@ -30,6 +30,7 @@ export const BRIDGE_ROUTES = {
     worldchain: standardDeposit(480, "World Chain"),
     mode: standardDeposit(34443, "Mode Mainnet"),
     ink: standardDeposit(57073, "Ink"),
+    metal: standardDeposit(1750, "Metal L2"),
     shape: standardDeposit(360, "Shape"),
     soneium: standardDeposit(1868, "Soneium"),
     arbitrum: {
@@ -47,6 +48,7 @@ export const BRIDGE_ROUTES = {
     worldchain: standardDeposit(4801, "World Chain Sepolia"),
     mode: standardDeposit(919, "Mode Sepolia"),
     ink: standardDeposit(763373, "Ink Sepolia"),
+    metal: standardDeposit(1740, "Metal L2 Testnet"),
     shape: standardDeposit(11011, "Shape Sepolia"),
     soneium: standardDeposit(1946, "Soneium Minato"),
     arbitrum: {

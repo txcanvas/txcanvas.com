@@ -222,7 +222,7 @@ function fixture(
 describe("Standard Bridge withdrawal review", () => {
   it.each([
     10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919, 57073, 763373, 1868,
-    1946, 360, 11011,
+    1946, 360, 11011, 1750, 1740,
   ] as const)("constructs a proof only for the paired L1 portal from chain %d", async (id) => {
     const f = fixture(id);
     const report = await trackOptimism(f.input);

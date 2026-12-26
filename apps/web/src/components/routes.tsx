@@ -45,7 +45,8 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
         <div className="panel-body grid gap-3">
           <p>
             Choose a mainnet for swaps. Supported networks include Ethereum, OP, Base, Arbitrum One, Unichain,
-            Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph and Robinhood Chain.
+            Zora, World Chain, Mode, Ink, Linea, Soneium, MegaETH, Morph, Robinhood Chain, Katana and Metal
+            L2.
           </p>
           <p className={note}>
             {session.name} pools are unsupported. On a mainnet, enter a manual quote offline or enable online
@@ -157,6 +158,7 @@ function WethConversion({ action, openBuilder }: { action: "wrap" | "unwrap"; op
           <p className={note}>
             The WETH contract converts 1 ETH to 1 WETH and back. This local preview needs no pool, price quote
             or approval. Keep ETH available to pay network fees.
+            {chainId === 747474 && " Katana uses the Vault Bridge WETH contract (vbETH)."}
           </p>
           <ErrorNote>{error}</ErrorNote>
           <Button type="submit" size="lg">
@@ -405,6 +407,7 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
               <span className={note}>
                 Applies to each hop. Check that a classic pool exists for each pair.
                 {chainId === 57073 && " This route excludes concentrated liquidity pools on Ink."}
+                {chainId === 1750 && " Check available liquidity on Metal L2 before using a manual quote."}
               </span>
             </label>
           )}
@@ -498,6 +501,12 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
               </Row>
             ))}
           </dl>
+          {chainId === 747474 && path.some((symbol) => symbol === "ETH" || symbol.startsWith("vb")) && (
+            <p className={note}>
+              Katana uses Vault Bridge assets. WETH is vbETH. Verify the vault token address and review the
+              underlying lending and bridge risks.
+            </p>
+          )}
           {chainId === 34443 && path.includes("USDC") && (
             <p className={note}>USDC on Mode is bridged from Ethereum. Verify the token contract.</p>
           )}

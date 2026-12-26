@@ -10,6 +10,7 @@ import { downloadText } from "@/lib/download";
 import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
 
 type Props = {
+  initial?: string;
   source: DraftChainId;
   select: (source: DraftChainId) => void;
   openBuilder: (draft: Transaction) => void;
@@ -30,10 +31,10 @@ function waiting(status: WithdrawalReport["status"]) {
   return status === "waiting" || status === "pending" || status === "proven";
 }
 
-export function WithdrawalTracker({ source, select, openBuilder }: Props) {
+export function WithdrawalTracker({ initial, source, select, openBuilder }: Props) {
   const parent = useNetwork();
   const { chainId, offline } = parent;
-  const [hash, setHash] = useState("");
+  const [hash, setHash] = useState(initial ?? "");
   const [submitter, setSubmitter] = useState("");
   const [consent, setConsent] = useState(false);
   const [monitor, setMonitor] = useState(false);

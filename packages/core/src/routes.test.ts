@@ -138,6 +138,25 @@ describe("chain-specific swap routes", () => {
     }
   });
 
+  it.each([
+    [10, "0x2abf469074dc0b54d793850807e6eb5faf2625b1"],
+    [8453, "0x6bded42c6da8fbf0d2ba55b2fa120c5e0c8d7891"],
+    [42161, "0x1b02da8cb0d097eb8d57a175b88c7d8b47997506"],
+    [59144, "0x2abf469074dc0b54d793850807e6eb5faf2625b1"],
+  ] as const)("only approves the selected SushiSwap spender on %i", (chainId, address) => {
+    const trade = { ...input, chainId, pay: "USDC" } as const;
+    const sushi = buildSwapQuote(trade, "SushiSwap V2", "1", startedAt);
+    const uni = buildSwapQuote(trade, "Uniswap V2", "1", startedAt);
+    expect(sushi.path).toEqual(uni.path);
+    expect(sushi.tx.to.toLowerCase()).toBe(address);
+    expect(sushi.tx.to).not.toBe(uni.tx.to);
+    expect(decodeCall(sushi.approval!.data).args).toEqual([sushi.tx.to, "125000"]);
+    expect(() => buildSwapQuery({ ...trade, recipient: sushi.tx.to })).toThrow(/recipient/);
+    expect(() =>
+      buildSwapQuery({ ...trade, protocol: "v3", receive: "WETH", recipient: sushi.tx.to }),
+    ).toThrow(/recipient/);
+  });
+
   it("uses the exact path, 8-decimal input, 6-decimal minimum and matching allowance on Base", () => {
     const trade = {
       ...input,
@@ -181,12 +200,14 @@ describe("chain-specific swap routes", () => {
 
   it("rejects testnets, unlisted tokens, unsupported routers and looping paths", () => {
     const testnets = [
-      11155111, 11155420, 84532, 421614, 1301, 999999999, 4801, 919, 763373, 59141, 1946, 6343,
+      11155111, 11155420, 84532, 421614, 1301, 999999999, 4801, 919, 763373, 59141, 1946, 6343, 1740, 737373,
     ] as const;
     for (const chainId of testnets) {
       expect(() => buildSwapQuery({ ...input, chainId })).toThrow(/mainnet/);
     }
-    expect(() => buildSwapQuote({ ...input, chainId: 10 }, "SushiSwap V2", "1", startedAt)).toThrow(/router/);
+    expect(() => buildSwapQuote({ ...input, chainId: 130 }, "SushiSwap V2", "1", startedAt)).toThrow(
+      /router/,
+    );
     expect(() => buildSwapQuery({ ...input, chainId: 10, receive: "ARB" })).toThrow(/OP Mainnet/);
     expect(() => buildSwapQuery({ ...input, chainId: 8453, via: "ARB" })).toThrow(/Base/);
     expect(() => buildSwapQuery({ ...input, via: "ETH" })).toThrow(/different/);
@@ -237,7 +258,9 @@ describe("Standard Bridge ETH deposits", () => {
 
 describe("extended mainnet routes", () => {
   const wrapped = "0x4200000000000000000000000000000000000006";
-  const chains = [1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326, 2818, 4663] as const;
+  const chains = [
+    1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326, 2818, 4663, 747474, 1750,
+  ] as const;
 
   it("uses native USDC on Unichain and bridged USDzC on Zora", () => {
     for (const [chainId, router, stable, symbol] of [
@@ -297,6 +320,7 @@ describe("extended mainnet routes", () => {
       [59144, "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f"],
       [2818, "0x5300000000000000000000000000000000000011"],
       [4663, "0x0bd7d308f8e1639fab988df18a8011f41eacad73"],
+      [747474, "0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62"],
     ]);
     for (const chainId of chains) {
       const address = otherWeth.get(chainId) ?? wrapped;
@@ -506,6 +530,12 @@ describe("additional token deployments", () => {
 describe("additional exact-input markets", () => {
   it.each([
     [
+      747474,
+      "SushiSwap V2",
+      "0x69cc349932ae18ed406eeb917d79b9b3033fb68e",
+      "0x203a662b0bd271a6ed5a60edfbd04bfce608fd36",
+    ],
+    [
       2818,
       "BulbaSwap V2",
       "0x81606e6f8aad6c75c2f383ea595c2b9f8ce8ae3a",
@@ -532,13 +562,57 @@ describe("additional exact-input markets", () => {
     expect(quote.minimumOut).toBe(2985001n);
     expect(quote.tx.value).toBe(125000000000000000n);
     expect(() => buildSwapQuery({ ...trade, recipient: address })).toThrow(/recipient/);
-    if (chainId === 2818) {
+    if (chainId === 2818 || chainId === 747474) {
       expect(() => swapMarket(chainId, "v3")).toThrow(/protocol/);
     } else {
       const v3 = { ...trade, protocol: "v3", pay: "WETH" } as const;
       expect(() => buildSwapQuery({ ...v3, recipient: address })).toThrow(/recipient/);
       expect(buildSwapQuery(v3).path).toEqual(quote.path);
     }
+  });
+
+  it("uses the Vault Bridge WETH on Katana and keeps vb tokens local to Katana", () => {
+    const trade = { ...input, chainId: 747474 } as const;
+    const quote = buildSwapQuote(trade, "SushiSwap V2", "1", startedAt);
+    expect(quote.path[0].toLowerCase()).toBe("0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62");
+    expect(quote.receive.symbol).toBe("vbUSDC");
+    expect(() => buildSwapQuery({ ...trade, receive: "USDC" })).toThrow(/asset/);
+    expect(() => buildSwapQuery({ ...input, receive: "vbUSDC" })).toThrow(/asset/);
+    const sell = buildSwapQuery({
+      ...trade,
+      pay: "vbWBTC",
+      amount: "0.00000001",
+      via: "vbUSDT",
+      receive: "vbUSDC",
+    });
+    expect(sell.amountIn).toBe(1n);
+    expect(sell.path.map((token) => token.toLowerCase())).toEqual([
+      "0x0913da6da4b42f538b445599b46bb4622342cf52",
+      "0x2dca96907fde857dd3d816880a0df407eeb2d2f2",
+      "0x203a662b0bd271a6ed5a60edfbd04bfce608fd36",
+    ]);
+  });
+
+  it("uses a classic volatile pool and eight-decimal MTL on Metal L2", () => {
+    const trade = { ...input, chainId: 1750, pay: "MTL", receive: "USDC.e", amount: "0.00000001" } as const;
+    const quote = buildSwapQuote(trade, "Velodrome", "1", startedAt);
+    expect(quote.tx.to.toLowerCase()).toBe("0x3a63171dd9bebf4d07bc782fecc7eb0b890c2a45");
+    expect(quote.path.map((token) => token.toLowerCase())).toEqual([
+      "0xbcfc435d8f276585f6431fc1b9ee9a850b5c00a9",
+      "0x51e85d70944256710cb141847f1a04f568c1db0e",
+    ]);
+    expect(quote.receive.symbol).toBe("USDC.e");
+    expect(decodeCall(quote.approval!.data).args).toEqual([quote.tx.to, "1"]);
+    expect(decodeCall(quote.tx.data, quote.signature).args).toEqual([
+      "1",
+      "995000",
+      [[...quote.path, false]],
+      recipient,
+      String(startedAt + 600),
+    ]);
+    expect(() => buildSwapQuery({ ...trade, receive: "USDC" })).toThrow(/asset/);
+    expect(() => buildSwapQuote(trade, "Uniswap V2", "1", startedAt)).toThrow(/router/);
+    expect(() => buildSwapQuery({ ...trade, protocol: "v3" })).toThrow(/protocol/);
   });
 
   it("uses separate contracts for bridged and native stablecoins on Morph", () => {

@@ -103,15 +103,19 @@ describe("multi-chain path comparison", () => {
     const session = { ...mockSession(), chainId: 8453 as const };
     session.rpc.readContract
       .mockResolvedValueOnce([10000000n, 20n])
-      .mockResolvedValueOnce([10000000n, 3333333n, 25n]);
+      .mockResolvedValueOnce([10000000n, 21n])
+      .mockResolvedValueOnce([10000000n, 3333333n, 25n])
+      .mockResolvedValueOnce([10000000n, 4000000n, 26n]);
     const quotes = await compareSwapQuotes(session, base);
-    expect(quotes.map((q) => q.amountOut)).toEqual([25n, 20n]);
+    expect(quotes.map((q) => q.amountOut)).toEqual([26n, 25n, 21n, 20n]);
+    expect(quotes[0].router.name).toBe("SushiSwap V2");
+    expect(quotes[1].router.name).toBe("Uniswap V2");
     expect(quotes[0].receive.decimals).toBe(8);
     expect(quotes[0].via?.symbol).toBe("ETH");
-    expect(quotes[1].via).toBeUndefined();
-    expect(session.rpc.readContract).toHaveBeenCalledTimes(2);
+    expect(quotes[2].via).toBeUndefined();
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(4);
     for (const [index, [to, data, signature]] of session.rpc.readContract.mock.calls.entries()) {
-      const quote = quotes[1 - index];
+      const quote = quotes[3 - index];
       expect(to).toBe(quote.tx.to);
       expect(decodeCall(data, signature).args).toEqual(["10000000", quote.path]);
     }
@@ -124,12 +128,20 @@ describe("multi-chain path comparison", () => {
       [10000000n, 0n, 1n],
       [10000000n, 1n << 112n, 1n],
     ]) {
-      session.rpc.readContract.mockResolvedValueOnce([10000000n, 4n]).mockResolvedValueOnce(invalid);
+      session.rpc.readContract
+        .mockResolvedValueOnce([10000000n, 4n])
+        .mockRejectedValueOnce(new Error("No direct pool"))
+        .mockResolvedValueOnce(invalid)
+        .mockRejectedValueOnce(new Error("No route"));
       const quotes = await compareSwapQuotes(session, base);
       expect(quotes).toHaveLength(1);
       expect(quotes[0].via).toBeUndefined();
     }
-    session.rpc.readContract.mockRejectedValueOnce(new Error()).mockResolvedValueOnce([10000000n, 5n, 1n]);
+    session.rpc.readContract
+      .mockRejectedValueOnce(new Error("No direct pool"))
+      .mockRejectedValueOnce(new Error("No direct pool"))
+      .mockRejectedValueOnce(new Error("No route"))
+      .mockResolvedValueOnce([10000000n, 5n, 1n]);
     expect((await compareSwapQuotes(session, base))[0].via?.symbol).toBe("ETH");
   });
 
@@ -155,6 +167,37 @@ describe("multi-chain path comparison", () => {
       /Arbitrum/,
     );
     expect(session.rpc.readContract).not.toHaveBeenCalled();
+  });
+});
+
+describe("Katana and Metal L2 quoting", () => {
+  it.each([
+    [747474, "vbUSDC", "0x69cc349932ae18ed406eeb917d79b9b3033fb68e", "getAmountsOut(uint256,address[])"],
+    [
+      1750,
+      "USDC.e",
+      "0x3a63171dd9bebf4d07bc782fecc7eb0b890c2a45",
+      "getAmountsOut(uint256,(address,address,bool)[])",
+    ],
+  ] as const)("uses only the matching router and ABI on %i", async (chainId, pay, address, signature) => {
+    const session = { ...mockSession(), chainId };
+    const trade = { ...input, chainId, pay };
+    await expect(compareSwapQuotes({ ...session, offline: true }, trade)).rejects.toThrow(/session/);
+    expect(session.rpc.readContract).not.toHaveBeenCalled();
+    session.rpc.readContract.mockResolvedValueOnce([10000000n, 1n]).mockResolvedValueOnce(10000000n);
+    const [quote] = await compareSwapQuotes(session, trade);
+    const [target, data] = session.rpc.readContract.mock.calls[0];
+    expect(target.toLowerCase()).toBe(address);
+    expect(quote.tx.to).toBe(target);
+    expect(decodeCall(data, signature).args).toEqual([
+      "10000000",
+      chainId === 1750 ? [[...quote.path, false]] : quote.path,
+    ]);
+    expect(await readSwapAllowance(session, quote, owner)).toBe(10000000n);
+    const [token, call, abi] = session.rpc.readContract.mock.calls[1];
+    expect(token).toBe(quote.path[0]);
+    expect(decodeCall(call, abi).args).toEqual([owner, target]);
+    expect(session.rpc.readContract).toHaveBeenCalledTimes(2);
   });
 });
 

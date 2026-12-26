@@ -235,3 +235,36 @@ test("changing input while checking RPC chain cancels submission before the raw 
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Invalid signed");
   expect(calls.map((c) => c.method)).toEqual(["eth_chainId"]);
 });
+
+test("accepted bridge submissions appear in history without persisting signed bytes", async ({
+  page,
+  baseURL,
+}) => {
+  const bridge = {
+    ...testnet,
+    raw:
+      "0x02f8b483aa36a707843b9aca008506fc23ac0083030d409421530aadf4dcfb9c477171400e40d4ef615868be01b884e11013dd" +
+      "1".repeat(40).padStart(64, "0") +
+      "30d40".padStart(64, "0") +
+      "60".padStart(64, "0") +
+      "0".repeat(64) +
+      "c0800101",
+    hash: "0xfeb55bd5509e239f697408e7fbcd4f6a4cbae2cc6a6e1d7ae8d558fe182daa26",
+  };
+  const { calls } = await mock(page, baseURL!, bridge);
+  await button(page, "Broadcast").click();
+  await page.getByLabel("Signed HEX").fill(bridge.raw);
+  await button(page, "Review signed transaction").click();
+  await page.getByRole("checkbox", { name: /I verified/ }).check();
+  await button(page, "Broadcast on Sepolia").click();
+  await expect(page.getByText(/Saved in Bridge history/)).toBeVisible();
+  await button(page, "Bridge").click();
+  await button(page, "Bridge history").click();
+  await expect(page.getByText(bridge.hash, { exact: true })).toBeVisible();
+  await expect(button(page, "Switch to Metal L2 Testnet")).toBeVisible();
+  await page.getByLabel("Remember on this device").check();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("txcanvas.bridge-history.v1")!))).toEqual([
+    { hash: bridge.hash, kind: "standard", source: 11155111, destination: 1740, addedAt: expect.any(Number) },
+  ]);
+  expect(calls.map((c) => c.method)).toEqual(["eth_chainId", "eth_sendRawTransaction"]);
+});

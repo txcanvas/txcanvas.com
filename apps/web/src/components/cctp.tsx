@@ -25,6 +25,7 @@ export type DirectRoute = {
   asset?: "ETH" | "USDT0";
 };
 type Props = {
+  initial?: { hash: string; destinationHash?: string };
   route: DirectRoute;
   select: (next: DirectRoute) => void;
   openBuilder: (tx: Transaction) => void;
@@ -312,11 +313,11 @@ const statusText = {
     "The mint reverted. The nonce is unused and a new simulation succeeded. Retry only the destination mint.",
 };
 
-function Receive({ route, select, openBuilder }: Props) {
+function Receive({ initial, route, select, openBuilder }: Props) {
   const { source, destination } = route;
   const { offline } = useNetwork();
-  const [hash, setHash] = useState("");
-  const [destinationHash, setDestinationHash] = useState("");
+  const [hash, setHash] = useState(initial?.hash ?? "");
+  const [destinationHash, setDestinationHash] = useState(initial?.destinationHash ?? "");
   const [renewConsent, setRenewConsent] = useState(false);
   const renewal = useBridgeCheck<boolean>();
   const [consent, setConsent] = useState(false);

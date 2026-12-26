@@ -22,6 +22,8 @@ import {
   lineaSepolia,
   soneium,
   megaeth,
+  metalL2,
+  katana,
   morph as viemMorph,
   shape,
   robinhood,
@@ -31,6 +33,22 @@ import {
   robinhoodTestnet,
 } from "viem/chains";
 
+const metalTestnet = defineChain({
+  id: 1740,
+  name: "Metal L2 Testnet",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://testnet.rpc.metall2.com"] } },
+  blockExplorers: { default: { name: "Metal L2 Testnet Explorer", url: "https://testnet.explorer.metall2.com" } },
+  testnet: true,
+});
+const bokuto = defineChain({
+  id: 737373,
+  name: "Katana Bokuto",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://rpc-bokuto.katanarpc.com"] } },
+  blockExplorers: { default: { name: "Katana Bokuto Explorer", url: "https://bokuto.katanascan.com" } },
+  testnet: true,
+});
 const morph = {
   ...viemMorph,
   blockExplorers: { default: { name: "Morph Explorer", url: "https://explorer.morph.network" } },
@@ -76,6 +94,10 @@ export const chainRegistry = {
   [morphHoodi.id]: morphHoodi,
   [shapeSepolia.id]: shapeSepolia,
   [robinhoodTestnet.id]: robinhoodTestnet,
+  [metalL2.id]: metalL2,
+  [katana.id]: katana,
+  [metalTestnet.id]: metalTestnet,
+  [bokuto.id]: bokuto,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -98,6 +120,8 @@ export const supportedChains = [
   morph,
   shape,
   robinhood,
+  metalL2,
+  katana,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -112,6 +136,8 @@ export const supportedChains = [
   morphHoodi,
   shapeSepolia,
   robinhoodTestnet,
+  metalTestnet,
+  bokuto,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -154,4 +180,8 @@ export const rpcDefaults = {
   [morphHoodi.id]: "https://rpc-hoodi-bgw.morph.network",
   [shapeSepolia.id]: "https://sepolia.shape.network",
   [robinhoodTestnet.id]: "https://rpc.testnet.chain.robinhood.com",
+  [metalL2.id]: "https://rpc.metall2.com",
+  [katana.id]: "https://rpc.katana.network",
+  [metalTestnet.id]: "https://testnet.rpc.metall2.com",
+  [bokuto.id]: "https://rpc-bokuto.katanarpc.com",
 } satisfies Record<DraftChainId, string>;

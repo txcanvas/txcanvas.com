@@ -1,0 +1,235 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  bridgeTransfer,
+  historyLimit,
+  readBridgeHistory,
+  transferKey,
+  type BridgeTransfer,
+} from "@txcanvas/core";
+import { checkBridgeTransfer, type TransferStatus } from "@txcanvas/sdk";
+import { message, rpcUrls } from "@/lib/ethereum";
+import { useNetwork } from "@/lib/network";
+
+const storageKey = "txcanvas.bridge-history.v1";
+export const maxTrackers = 3;
+type Entry = {
+  transfer: BridgeTransfer;
+  report?: TransferStatus;
+  checked?: number;
+  error?: string;
+  activity?: "checking" | "tracking";
+  scan?: boolean;
+};
+type Operation = { controller: AbortController; timer?: number };
+function useTransferLog() {
+  const { chainId, offline, signal: session } = useNetwork();
+  const [open, setOpen] = useState(false);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [selected, setSelected] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [warning, setWarning] = useState("");
+  const latest = useRef<Entry[]>([]);
+  const persistent = useRef(false);
+  const operations = useRef(new Map<string, Operation>());
+
+  function store(rows: Entry[], save: boolean) {
+    try {
+      if (save) localStorage.setItem(storageKey, JSON.stringify(rows.map((e) => bridgeTransfer(e.transfer))));
+      else localStorage.removeItem(storageKey);
+      persistent.current = save;
+      setRemember(save);
+      setWarning("");
+    } catch {
+      persistent.current = false;
+      setRemember(false);
+      setWarning(
+        "Device storage unavailable. Changes stay in this tab. Clear site data to remove any older saved copies.",
+      );
+    }
+  }
+  function replace(rows: Entry[], save = false) {
+    latest.current = rows;
+    setEntries(rows);
+    if (save && persistent.current) store(rows, true);
+  }
+  function update(key: string, fields: Partial<Entry>) {
+    replace(latest.current.map((e) => (transferKey(e.transfer) === key ? { ...e, ...fields } : e)));
+  }
+  function stop(key: string) {
+    operations.current.get(key)?.controller.abort();
+  }
+  useEffect(() => {
+    const running = operations.current;
+    function restore() {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw === null) return;
+        const restored = readBridgeHistory(raw).map((transfer) => ({ transfer }));
+        persistent.current = true;
+        setRemember(true);
+        latest.current = restored;
+        setEntries(restored);
+      } catch {
+        setWarning("Saved history could not be read. Use Clear history to remove the saved copy.");
+      }
+    }
+    function storage(event: StorageEvent) {
+      if (event.key !== storageKey && event.key !== null) return;
+      persistent.current = false;
+      setRemember(false);
+      setWarning("Device history changed in another tab. Saving here is paused. Reload to use that copy.");
+    }
+    restore();
+    window.addEventListener("storage", storage);
+    return () => {
+      window.removeEventListener("storage", storage);
+      for (const op of running.values()) op.controller.abort();
+    };
+  }, []);
+  function save(value: unknown, editReceipt = false) {
+    const transfer = bridgeTransfer(value),
+      key = transferKey(transfer);
+    const old = latest.current.find((e) => transferKey(e.transfer) === key);
+    if (old && (old.transfer.destination !== transfer.destination || old.transfer.kind !== transfer.kind))
+      throw new Error("This source hash already has a different route. Remove that entry first.");
+    if (!old || (editReceipt && old.transfer.destinationHash !== transfer.destinationHash)) {
+      stop(key);
+      const others = latest.current.filter((e) => transferKey(e.transfer) !== key);
+      if (others.length >= historyLimit) {
+        const oldest = [...others].reverse().find((e) => !e.activity);
+        if (oldest) others.splice(others.indexOf(oldest), 1);
+      }
+      replace(
+        [{ transfer: { ...transfer, addedAt: old?.transfer.addedAt ?? transfer.addedAt } }, ...others],
+        true,
+      );
+    }
+    setSelected(key);
+  }
+  function remove(key: string) {
+    stop(key);
+    replace(
+      latest.current.filter((e) => transferKey(e.transfer) !== key),
+      true,
+    );
+    if (key === selected) setSelected("");
+  }
+  function clear() {
+    for (const op of operations.current.values()) op.controller.abort();
+    replace([]);
+    setSelected("");
+    store([], false);
+  }
+
+  function check(transfer: BridgeTransfer, confirmed: boolean, auto: boolean, scan: boolean) {
+    const key = transferKey(transfer);
+    const running = operations.current;
+    if (
+      !confirmed ||
+      offline ||
+      session.aborted ||
+      transfer.destination !== chainId ||
+      running.has(key) ||
+      running.size >= maxTrackers ||
+      !latest.current.some((e) => e.transfer === transfer)
+    )
+      return;
+    const controller = new AbortController();
+    const op: Operation = { controller };
+    running.set(key, op);
+    const { signal } = controller;
+    const cancel = () => controller.abort();
+    session.addEventListener("abort", cancel, { once: true });
+    signal.addEventListener(
+      "abort",
+      () => {
+        session.removeEventListener("abort", cancel);
+        window.clearTimeout(op.timer);
+        running.delete(key);
+        update(key, { activity: undefined, scan: undefined });
+      },
+      { once: true },
+    );
+    update(key, { activity: auto ? "tracking" : "checking", error: undefined, scan });
+    let first = true,
+      failures = 0,
+      attempts = 0;
+    async function poll() {
+      if (signal.aborted) return;
+      if (auto && document.hidden) {
+        op.timer = window.setTimeout(poll, 10000);
+        return;
+      }
+      attempts++;
+      try {
+        const report = await checkBridgeTransfer({
+          transfer,
+          offline,
+          confirmed,
+          scan,
+          signal,
+          historical: first,
+          sourceUrl: rpcUrls[transfer.source],
+          destinationUrl: rpcUrls[transfer.destination],
+        });
+        if (signal.aborted) return;
+        first = false;
+        failures = 0;
+        update(key, { report, checked: Date.now(), error: undefined });
+        if (["delivered", "claimed", "failed", "expired"].includes(report.status)) return cancel();
+      } catch (error) {
+        if (signal.aborted) return;
+        failures++;
+        update(key, { report: undefined, checked: Date.now(), error: message(error) });
+      }
+      if (!auto || failures >= 3 || attempts >= 120) return cancel();
+      op.timer = window.setTimeout(poll, 60000);
+    }
+    void poll();
+  }
+  return {
+    open,
+    setOpen,
+    entries,
+    selected,
+    setSelected,
+    remember,
+    warning,
+    toggle: (on: boolean) => store(latest.current, on),
+    save,
+    remove,
+    clear,
+    check,
+    stop,
+  };
+}
+
+export function TrackingIndicator({ show }: { show: () => void }) {
+  const { entries, setOpen } = useBridgeHistory();
+  const active = entries.filter((e) => e.activity);
+  if (!active.length) return null;
+  return (
+    <button
+      type="button"
+      className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-accent"
+      onClick={() => {
+        setOpen(true);
+        show();
+      }}
+    >
+      <span aria-hidden="true" className="size-2 rounded-full bg-emerald-300" /> {active.length} active bridge{" "}
+      {active.length === 1 ? "check" : "checks"} · Manage tracking
+    </button>
+  );
+}
+
+const Context = createContext<ReturnType<typeof useTransferLog> | null>(null);
+export function BridgeHistoryProvider({ children }: { children: ReactNode }) {
+  const history = useTransferLog();
+  return <Context.Provider value={history}>{children}</Context.Provider>;
+}
+export function useBridgeHistory() {
+  const history = useContext(Context);
+  if (!history) throw new Error("Missing history context.");
+  return history;
+}

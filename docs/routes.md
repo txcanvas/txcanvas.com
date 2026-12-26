@@ -8,20 +8,22 @@ OP Mainnet USDT and [USDT0](oft.md) have different contracts. For a direct USDT0
 
 | Network | Routers | Pay and receive assets |
 | --- | --- | --- |
-| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH, cbETH, rETH, GHO, PYUSD, weETH, LUSD, USDS, RPL, osETH, USDe, CRV, rsETH, LBTC, ezETH, pufETH, sUSDe, tBTC, mUSD, BAL, LDO, ENS, SUSHI, YFI, PENDLE, crvUSD, sDAI, PEPE, GRT, EL, SUPER, TRALA, SNX, WLD, ETHx, eBTC, RLUSD, USDtb, FBTC, syrupUSDT, USDG, cirBTC, USAT |
-| OP Mainnet · 10 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT, USDT0, rETH, USDC.e, sUSD, LUSD, SNX, cbETH, BAL, CRV, LDO, ENS, SUSHI, YFI, PENDLE, RPL, crvUSD, sDAI, PEPE |
-| Base · 8453 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT, cbETH, USDbC, GHO, weETH, ezETH, AERO, ZORA, wrsETH, LBTC, tBTC, rETH, LUSD, BAL, CRV, GRT, SUSHI, YFI, PENDLE, RPL, crvUSD, sDAI, SNX, PEPE, syrupUSDC |
-| Arbitrum One · 42161 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0, rETH, USDC.e, weETH, GHO, ezETH, LUSD, tBTC, rsETH, USDG |
-| Unichain · 130 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT, WBTC, tBTC, SNX, LUSD, rETH, cbETH, ezETH, BAL, CRV, LDO, ENS, GRT, SUSHI, YFI, PEPE |
+| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH, cbETH, rETH, GHO, PYUSD, weETH, LUSD, USDS, RPL, osETH, USDe, CRV, rsETH, LBTC, ezETH, pufETH, sUSDe, tBTC, mUSD, BAL, LDO, ENS, SUSHI, YFI, PENDLE, crvUSD, sDAI, PEPE, GRT, EL, SUPER, TRALA, SNX, WLD, ETHx, eBTC, RLUSD, USDtb, FBTC, syrupUSDT, USDG, cirBTC, USAT, 1INCH, ABT, ACX, ADX, AJNA, ALI, ALT, AMKT, ARPA, ATH, BANK, BICO, BOBA, BOSON, BTRST, CTRAVL, CTSI, CTX, DF, DIMO, DOLA, FARM, FIS, FLAY, FOAM, FORT, FORTH, FOX, FXN, GFI, GHST, GIV, GRG, GTC, HAUS, IOTX, IPOR, KNC, KRL, LCX, LQTY, LRC, MASK, MASQ, MET, MLN, MORPHO, MTL, NCT, OGN, OLAS, PERP, POLS, POOL, PREMIA, PRO, PSTAKE, QUICK, RAI, RSR, RSS3, SIPHER, SMT, SNT, SUDO, SUKU, Silo, T, THALES, TRAC, TRB, UDT, UMA, VITA, WAMPL, WCT, WOO, XYO, YGG, ZRX, ZUN |
+| OP Mainnet · 10 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT, USDT0, rETH, USDC.e, sUSD, LUSD, SNX, cbETH, BAL, CRV, LDO, ENS, SUSHI, YFI, PENDLE, RPL, crvUSD, sDAI, PEPE, 1INCH, ACX, AJNA, AMKT, ARPA, ATH, BANK, BICO, BOBA, BOSON, BTRST, CTSI, DF, DIMO, DOLA, FIS, FOAM, FOX, GIV, GRG, GTC, HAUS, KNC, KRL, LRC, MASK, MET, OLAS, PERP, POOL, PREMIA, RAI, SIPHER, SMT, SNT, SUKU, Silo, T, THALES, TRB, UDT, UMA, VITA, WCT, WOO, XYO, ZRX, ZUN |
+| Base · 8453 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT, cbETH, USDbC, GHO, weETH, ezETH, AERO, ZORA, wrsETH, LBTC, tBTC, rETH, LUSD, BAL, CRV, GRT, SUSHI, YFI, PENDLE, RPL, crvUSD, sDAI, SNX, PEPE, syrupUSDC, 1INCH, ABT, ADX, AJNA, ALI, ALT, AMKT, ARPA, ATH, BICO, BOBA, BOSON, BTRST, CTSI, CTX, DF, DIMO, DOLA, FARM, FLAY, FOAM, FORT, FORTH, FOX, FXN, GFI, GHST, GRG, IOTX, IPOR, KNC, KRL, LCX, LQTY, LRC, MASK, MASQ, MET, MLN, MORPHO, NCT, OGN, OLAS, PERP, POLS, POOL, PRO, PSTAKE, QUICK, RSR, RSS3, SIPHER, SMT, SNT, SUDO, Silo, THALES, TRAC, TRB, UDT, VITA, WAMPL, XYO, YGG, ZRX, ZUN |
+| Arbitrum One · 42161 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0, rETH, USDC.e, weETH, GHO, ezETH, LUSD, tBTC, rsETH, USDG |
+| Unichain · 130 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT, WBTC, tBTC, SNX, LUSD, rETH, cbETH, ezETH, BAL, CRV, LDO, ENS, GRT, SUSHI, YFI, PEPE, 1INCH, ABT, ACX, ALI, ALT, ARPA, BOBA, BTRST, CTSI, CTX, FARM, FIS, FORTH, FOX, GHST, GRG, GTC, IOTX, LCX, LQTY, LRC, MASK, MLN, NCT, OGN, PERP, PRO, PSTAKE, RAI, RSR, SNT, SUKU, T, TRAC, TRB, UMA, WAMPL, WOO, XYO, YGG, ZRX |
 | Zora · 7777777 | Uniswap V2, Uniswap V3 | ETH, USDzC, LINK, ENJOY, IMAGINE |
 | World Chain · 480 | Uniswap V2, Uniswap V3 | ETH, USDC, WLD, WBTC, LINK |
-| Mode Mainnet · 34443 | Velodrome | ETH, USDC, MODE, USDT, WBTC, UNI, DAI, ezETH, AAVE, BAL, LINK, sDAI, SNX |
+| Mode Mainnet · 34443 | Velodrome | ETH, USDC, MODE, USDT, WBTC, UNI, DAI, ezETH, AAVE, BAL, LINK, sDAI, SNX, SMT |
 | Ink · 57073 | Uniswap V2, Uniswap V3, Velodrome | ETH, USDC, LINK, USDC.e, USDT0, rETH, USDG |
-| Linea · 59144 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, LINEA, WBTC, USDT, wstETH, ezETH, weETH, wrsETH, mUSD |
-| Soneium · 1868 | Uniswap V2, Uniswap V3 | ETH, USDC.e, USDT, ASTR, LINK, wstETH, rETH, EL, SUPER, TRALA |
+| Linea · 59144 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, LINEA, WBTC, USDT, wstETH, ezETH, weETH, wrsETH, mUSD |
+| Soneium · 1868 | Uniswap V2, Uniswap V3 | ETH, USDC.e, USDT, ASTR, LINK, wstETH, rETH, EL, SUPER, TRALA, QUICK |
 | MegaETH · 4326 | Uniswap V2, Uniswap V3 | ETH, USDm, USDT0, MEGA, LINK, WBTC, LBTC, wstETH, ezETH, rsETH, wrsETH, pufETH, USDe, sUSDe |
 | Morph · 2818 | BulbaSwap V2 | ETH, USDC, USDT0, WBTC, DAI, weETH, USDC.e, USDT.e |
 | Robinhood Chain · 4663 | Uniswap V2, Uniswap V3 | ETH, USDG |
+| Katana · 747474 | SushiSwap V2 | ETH, vbUSDC, vbUSDT, vbWBTC, vbUSDS, KAT, AUSD, LBTC, weETH, wstETH, MORPHO, POL, SUSHI, YFI |
+| Metal L2 · 1750 | Velodrome | ETH, USDC.e, MTL, CTRAVL |
 
 A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. **V2 trade** and **Velodrome** handle native ETH using the chain's WETH address in the pool path. **V3 trade** replaces ETH in the table with WETH, a token that requires an allowance.
 
@@ -30,6 +32,8 @@ Nine networks use [Circle's native USDC](https://developers.circle.com/stablecoi
 On Soneium, the initial ETH pair uses **USDC.e**, the network's [bridged USDC](https://docs.soneium.org/docs/builders/contracts). On MegaETH, the initial pair uses **USDm**, [MegaUSD](https://mega.etherscan.io/token/0xFAfDdbb3FC7688494971a79cc65DCa3EF82079E7) with 18 decimals. The [MegaETH token registry](https://github.com/megaeth-labs/mega-tokenlist/blob/main/megaeth.tokenlist.json) spells its symbol USDM. The similarly named [MetaMask USD](https://governance.aave.com/t/arfc-add-metamask-usd-musd-to-aave-v3-core-instance-on-ethereum-and-linea/23097) on Ethereum and Linea uses the symbol **mUSD** and 6 decimals. Both networks use ETH for gas.
 
 **World Chain** opens on V3. Choose **V2 trade** to pay with native ETH or to route through one intermediate token. On **Morph**, use native USDC or USDT0 for [direct transfers](bridge.md). USDC.e and USDT.e have separate balances. On **Robinhood Chain** the only pair in this table is ETH and Global Dollar (USDG), with WETH used on V3. Each network still needs ETH for gas.
+
+On **Katana**, the default route uses the [Vault Bridge assets](https://docs.katana.network/katana/technical-reference/contract-addresses/) WETH (vbETH) and vbUSDC. TxCanvas shows the vb prefix on vbUSDC, vbUSDT, vbWBTC and vbUSDS to identify the token contract. Review the underlying lending and bridge risks. Katana’s [wrap and unwrap guide](https://docs.katana.network/katana/how-to/read-balances-and-wrap-eth/) identifies the WETH wrapper used for native ETH.
 
 ## Wrap ETH or unwrap WETH
 
@@ -59,11 +63,13 @@ V3 supports ERC-20 pairs, including WETH. Wrap ETH separately before a WETH-inpu
 - The [SwapRouter02 call](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IV3SwapRouter.sol) is `exactInputSingle((tokenIn, tokenOut, fee, recipient, amountIn, amountOutMinimum, 0))`. A [deadline-checked multicall](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/interfaces/IMulticallExtended.sol) contains just that one call. The minimum limits output loss. The zero price limit selects the router's default bound. Verify the [special recipient behavior](https://github.com/Uniswap/swap-router-contracts/blob/main/contracts/V3SwapRouter.sol) when reviewing external files. TxCanvas rejects addresses 1 and 2 because the router gives them special meanings.
 - Approvals target SwapRouter02. QuoterV2 receives no approval. This flow uses neither Permit2 nor Universal Router.
 
-## Velodrome on Mode and Ink
+## Velodrome on Mode, Ink and Metal L2
 
 The [Mode](https://github.com/velodrome-finance/superchain-contracts/blob/main/deployment-addresses/mode.json) and [Ink](https://github.com/velodrome-finance/superchain-contracts/blob/main/deployment-addresses/ink.json) deployments use leaf router `0x3a63171DD9BebF4D07BC782FECC7eb0b890C2A45`. Each hop is a [three-field route](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/interfaces/IRouter.sol) with input token, output token and a stable-pool flag. The same route tuples go into `getAmountsOut` and the [swap](https://github.com/velodrome-finance/superchain-contracts/blob/main/src/Router.sol). Choose volatile or stable for the entire path. Mixed pool types and concentrated liquidity are outside this flow. The [Mode deployment script](https://github.com/velodrome-finance/superchain-contracts/blob/main/script/createRootPools/createRootPoolsMode.s.sol) lists volatile WETH/MODE, USDC/MODE and WETH/USDC pools. Confirm current liquidity before trading.
 
 On Ink, select **Velodrome** to use the leaf router separately from Uniswap. The [Ink deployment script](https://github.com/velodrome-finance/superchain-contracts/blob/main/script/createRootPools/createRootPoolsInk.s.sol) creates concentrated liquidity pools only. Its WETH/USDC.e pool cannot be accessed with these tuples. Use this option only after verifying a separate classic pool for every hop. An empty pool list or a failed read gives no online quote.
+
+On **Metal L2**, the [leaf router](https://github.com/velodrome-finance/superchain-contracts/blob/main/deployment-addresses/metal.json) has the same address as on Mode and Ink. The [pool deployment script](https://github.com/velodrome-finance/superchain-contracts/blob/main/script/createRootPools/createRootPoolsMetal.s.sol) identifies WETH and [MTL](https://explorer.metall2.com/token/0xBCFc435d8F276585f6431Fc1b9EE9A850B5C00A9). TxCanvas uses the [bridged USDC.e token](https://explorer.metall2.com/token/0x51E85d70944256710cb141847F1a04f568C1Db0e) as the default output. The script's USDC address is a different deployment. The [Metal explorer](https://explorer.metall2.com/tokens) lists classic WETH/USDC.e and USDC.e/MTL pairs. Verify the exact pool and available reserves before trading.
 
 Mode [token addresses](https://docs.mode.network/user-guides/mainnet-contract-addresses/token-addresses) include WETH at `0x4200000000000000000000000000000000000006`, bridged USDC at `0xd988097fb8612cc24eeC14542bC03424c656005f` and MODE at `0xDfc7C877a950e49D2610114102175A06C2e3167a`. The [Mode token list](https://tokens.coingecko.com/mode/all.json) also identifies MODE as an 18-decimal token.
 
@@ -112,8 +118,21 @@ The [market configuration](../packages/core/src/routes.ts) records all contract 
 | [World Chain](https://github.com/Uniswap/contracts/blob/main/deployments/json/480.json) | `0x541ab7c31a119441ef3575f6973277de0ef460bd` | `0x4200000000000000000000000000000000000006` | `0x79a02482a880bce3f13e09da970dc34db4cd24d1` |
 | [Morph](https://docs.bulbaswap.io/appendix/smart-contracts/morph-mainnet) | `0x81606e6f8aad6c75c2f383ea595c2b9f8ce8ae3a` | `0x5300000000000000000000000000000000000011` | `0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b` |
 | [Robinhood Chain](https://github.com/Uniswap/contracts/blob/main/deployments/json/4663.json) | `0x89e5db8b5aa49aa85ac63f691524311aeb649eba` | `0x0bd7d308f8e1639fab988df18a8011f41eacad73` | USDG · `0x5fc5360d0400a0fd4f2af552add042d716f1d168` |
+| [Katana](https://docs.katana.network/katana/technical-reference/contract-addresses/) | `0x69cC349932ae18ED406eeB917d79b9b3033fB68E` | `0xEE7D8BCFb72bC1880D0Cf19822eB0A2e6577aB62` | vbUSDC · `0x203A662b0BD271A6ed5a60EdFbd04bFce608FD36` |
 
-Morph uses the [BulbaSwap Router02](https://explorer.morph.network/address/0x81606E6f8aAD6C75c2f383Ea595c2b9f8ce8aE3a). The other rows use [Uniswap V2 routers](https://developers.uniswap.org/docs/protocols/v2/deployments). The additional [SushiSwap V2 router](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) is limited to Ethereum at `0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F`. Base and Arbitrum share a Uniswap router address. Their token deployments and RPC sessions are distinct.
+Morph uses [BulbaSwap Router02](https://explorer.morph.network/address/0x81606E6f8aAD6C75c2f383Ea595c2b9f8ce8aE3a). On [Katana](https://docs.katana.network/katana/core-concepts/core-apps/sushi/), TxCanvas calls the SushiSwap V2 router directly. This path excludes aggregated Everlong quotes. The other rows above show [Uniswap V2 routers](https://developers.uniswap.org/docs/protocols/v2/deployments).
+
+These markets support both Uniswap V2 and SushiSwap V2. Online comparison checks the direct path and any selected intermediate on both routers. A manual quote is valid only for its chosen router. An allowance for one router cannot fund a trade on the other.
+
+| SushiSwap V2 deployment | Additional router |
+| --- | --- |
+| [Ethereum](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) | `0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F` |
+| [OP Mainnet](https://github.com/sushiswap/v2-core/blob/master/deployments/optimism/UniswapV2Router02.json) | `0x2ABf469074dc0b54d793850807E6eb5Faf2625b1` |
+| [Base](https://github.com/sushiswap/v2-core/blob/master/deployments/base/UniswapV2Router02.json) | `0x6BDED42c6DA8FBf0d2bA55B2fa120C5e0c8D7891` |
+| [Arbitrum One](https://github.com/sushiswap/v2-core/blob/master/deployments/arbitrum/UniswapV2Router02.json) | `0x1b02dA8Cb0d097eB8D57A175b88c7D8b47997506` |
+| [Linea](https://github.com/sushiswap/v2-core/blob/master/deployments/linea/UniswapV2Router02.json) | `0x2ABf469074dc0b54d793850807E6eb5Faf2625b1` |
+
+Base and Arbitrum share a Uniswap router address. OP and Linea share a SushiSwap router address. Their token contracts, WETH addresses and RPC sessions are chain-specific.
 
 ### V3 addresses
 
@@ -136,12 +155,13 @@ The Linea deployment list includes two Quoter versions. This integration uses Qu
 
 ### Token references
 
-WBTC, cbBTC, LBTC, eBTC, FBTC and cirBTC use 8 decimals. USDC, USDC.e, USDbC, USDzC, EURC, PYUSD, USDT, USDT0, USDT.e, mUSD, syrupUSDC, syrupUSDT, USAT and USDG use 6. Other supported assets, including tBTC, RLUSD, USDtb and USDm, use 18. Review the individual token references before using a deployment.
+CTRAVL uses 4 decimals. WBTC, vbWBTC, cbBTC, LBTC, eBTC, FBTC, cirBTC, MTL and PRO use 8 decimals. USDC, USDC.e, USDbC, USDzC, vbUSDC, vbUSDT, AUSD, EURC, PYUSD, USDT, USDT0, USDT.e, mUSD, syrupUSDC, syrupUSDT, USAT and USDG use 6. Other supported assets, including tBTC, RLUSD, USDtb and USDm, use 18. Review the individual token references before using a deployment.
 
+- [Katana's official token list](https://github.com/katana-network/tokenlist/) and [contract directory](https://docs.katana.network/katana/technical-reference/contract-addresses/) identify the Vault Bridge, native and imported assets. Use the Katana address for each token. The corresponding Ethereum addresses in the directory belong to separate contracts.
 - The [Morph mainnet registry](https://docs.morph.network/docs/build-on-morph/developer-resources/contracts/) lists WETH, USDT0, USDC, WBTC, DAI, weETH, USDT.e and USDC.e. Circle and [TENET](https://docs.tenet.network/technical-documentation/deployments) independently list native USDC and USDT0.
 - [Robinhood Chain token contracts](https://docs.robinhood.com/chain/contracts/) identify WETH and USDG. The [Paxos deployment table](https://docs.paxos.com/guides/path/supported-networks) records USDG addresses and precision for Ethereum, Arbitrum, Ink and Robinhood Chain.
 - The Aave address book lists the underlying contracts and precision for [Ethereum](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Ethereum.sol) assets including ETHx, eBTC, FBTC, cirBTC, RLUSD, USDtb, syrupUSDT and USAT, and [Base](https://github.com/bgd-labs/aave-address-book/blob/main/src/AaveV3Base.sol) syrupUSDC. Verify exchange rates for vault shares separately.
-- Selected OP, Base, Unichain, Mode and Soneium assets use the same pinned L2 address and decimals as the [Standard Bridge pairs](bridge.md#standard-erc-20-routes). The [Superchain list](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/optimism.tokenlist.json) records both sides of these deployments. Assets available through the bridge may lack a swap pool.
+- Selected Ethereum, OP, Base, Unichain, Mode, Soneium and Metal L2 assets share pinned token addresses and precision with the [Standard Bridge pairs](bridge.md#standard-erc-20-routes). The [Superchain list](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/optimism.tokenlist.json) records both sides of these deployments. Assets available through the bridge may lack a swap pool.
 
 - [Chainlink LINK](https://docs.chain.link/resources/link-token-contracts), [Circle EURC](https://developers.circle.com/stablecoins/eurc-contract-addresses) and [Coinbase cbBTC](https://www.coinbase.com/blog/coinbase-wrapped-btc-cbbtc-is-now-live) document their supported deployments.
 - Optimism's token lists cover [UNI](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/UNI/data.json), [AAVE](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/AAVE/data.json), [DAI](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/DAI/data.json) and [USDT](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/USDT/data.json) on OP, Base and Unichain. Check the bridge origin and contract. The token symbol alone cannot identify the issuer.

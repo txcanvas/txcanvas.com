@@ -6,6 +6,7 @@ const uni = "0x7a250d5630b4cf539739df2c5dacb4c659f2488d";
 const sushi = "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f";
 const usdc = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
 const baseRouter = "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24";
+const baseSushi = "0x6bded42c6da8fbf0d2ba55b2fa120c5e0c8d7891";
 const baseUsdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const cbBTC = "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf";
 const opWeth = "0x4200000000000000000000000000000000000006";
@@ -54,7 +55,11 @@ async function setup(page: Page, baseURL: string) {
     ) {
       const fee = BigInt("0x" + data.slice(202, 266));
       result = "0x" + word(fee === 500n ? 2000000n : 1000000n) + word(1n << 96n) + word(1n) + word(80000n);
-    } else if (method === "eth_call" && to === baseRouter && data.startsWith("0xd06ca61f")) {
+    } else if (
+      method === "eth_call" &&
+      (to === baseRouter || to === baseSushi) &&
+      data.startsWith("0xd06ca61f")
+    ) {
       const via = data.slice(138, 202) === word(3n);
       const expected = address(baseUsdc) + (via ? address(opWeth) : "") + address(cbBTC);
       if (data.slice(202) !== expected) return route.abort();
@@ -63,7 +68,9 @@ async function setup(page: Page, baseURL: string) {
         word(32n) +
         word(via ? 3n : 2n) +
         word(10000000n) +
-        (via ? word(30000000n) + word(1200n) : word(1000n));
+        (via
+          ? word(30000000n) + word(to === baseRouter ? 1200n : 1100n)
+          : word(to === baseRouter ? 1000n : 900n));
     } else if (
       method === "eth_call" &&
       to === usdc &&
@@ -274,6 +281,9 @@ test("Base compares a direct pair with WETH, selects the higher output and prese
     "aria-pressed",
     "true",
   );
+  await page.getByRole("button", { name: /SushiSwap V2 · via WETH/ }).click();
+  await expect(page.getByText("0.00001095 cbBTC", { exact: true })).toBeVisible();
+  await expect(page.getByText(new RegExp(baseSushi, "i"))).toBeVisible();
   await page.getByRole("button", { name: /Uniswap V2 · direct/ }).click();
   await expect(page.getByText("0.00000995 cbBTC", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Uniswap V2 · via WETH/ }).click();
@@ -283,12 +293,14 @@ test("Base compares a direct pair with WETH, selects the higher output and prese
   const encoded = await page.getByLabel("Calldata", { exact: true }).inputValue();
   expect(encoded.startsWith("0x38ed1739" + word(10000000n) + word(1194n))).toBe(true);
   expect(encoded.endsWith(word(3n) + address(baseUsdc) + address(opWeth) + address(cbBTC))).toBe(true);
-  expect(requests.map((r) => r.method).sort()).toEqual([
-    "eth_call",
-    "eth_call",
-    "eth_chainId",
-    "eth_chainId",
-  ]);
+  expect(
+    requests
+      .filter((r) => r.method === "eth_call")
+      .map((r) => r.to)
+      .sort(),
+  ).toEqual([baseRouter, baseRouter, baseSushi, baseSushi]);
+  expect(requests.filter((r) => r.method === "eth_chainId")).toHaveLength(4);
+  expect(requests).toHaveLength(8);
 });
 
 test("L2 manual quotes stay offline and network changes clear amounts, endpoints and approvals", async ({
@@ -534,6 +546,52 @@ test("Linea prepares an exact V3 approval locally and disables trading on its te
   await button(page, "Swap").click();
   await expect(page.getByText(/Sepolia pools are unsupported/)).toBeVisible();
   expect(requests).toEqual([]);
+});
+
+test("Katana and Metal L2 keep their vault and bridged token routes offline", async ({ page, baseURL }) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Katana");
+  await button(page, "Swap").click();
+  await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue("vbUSDC");
+  await expect(page.getByRole("combobox", { name: "Router" })).toHaveValue("SushiSwap V2");
+  await expect(page.getByText(/WETH is vbETH/)).toBeVisible();
+  await expect(button(page, "V3 trade")).toBeHidden();
+  await page.getByLabel("Pay ETH").fill("0.001");
+  await page.getByLabel("Recipient of vbUSDC").fill(recipient);
+  await page.getByLabel("External quote (vbUSDC)").fill("1.000001");
+  await button(page, "Preview swap").click();
+  await expect(page.getByText("0.995001 vbUSDC", { exact: true })).toBeVisible();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x69cc349932ae18ed406eeb917d79b9b3033fb68e/i,
+  );
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  expect(
+    data.endsWith(
+      word(2n) +
+        address("0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62") +
+        address("0x203a662b0bd271a6ed5a60edfbd04bfce608fd36"),
+    ),
+  ).toBe(true);
+  await changeChain(page, "Katana", "Metal L2");
+  await button(page, "Swap").click();
+  await expect(button(page, "Velodrome")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue("USDC.e");
+  await expect(page.getByText(/Check available liquidity on Metal L2/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Pay token" }).selectOption("MTL");
+  await page.getByLabel("Pay MTL").fill("0.00000001");
+  await page.getByLabel("Recipient of USDC.e").fill(recipient);
+  await page.getByLabel("External quote (USDC.e)").fill("0.000001");
+  await button(page, "Preview swap").click();
+  await button(page, "Open exact approval in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0xbcfc435d8f276585f6431fc1b9ee9a850b5c00a9/i,
+  );
+  await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue(
+    "0x095ea7b3" + address("0x3a63171dd9bebf4d07bc782fecc7eb0b890c2a45") + word(1n),
+  );
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => Reflect.get(window, "walletCalls"))).toEqual([]);
 });
 
 test("Morph routes bridged USDT.e into USDT0 through native USDC offline", async ({ page, baseURL }) => {

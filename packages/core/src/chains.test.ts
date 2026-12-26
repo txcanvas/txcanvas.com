@@ -4,10 +4,10 @@ import { inspectSigningFile } from "./inspect";
 import { reviewMessage } from "./messages";
 import { buildTransfer, prepareSigningFile } from "./transaction";
 
-const production = [1, 10, 8453, 42161, 130, 7777777, 480, 34443, 57073, 59144, 1868, 4326, 2818, 360, 4663];
+const production = [1, 10, 8453, 42161, 130, 7777777, 480, 34443, 57073, 59144, 1868, 4326, 2818, 360, 4663, 1750, 747474];
 const testnets = [
   11155111, 11155420, 84532, 421614, 1301, 999999999, 4801, 919, 763373, 59141, 1946, 6343, 2910, 11011,
-  46630,
+  46630, 1740, 737373,
 ];
 const tx = buildTransfer({ recipient: "0x1111111111111111111111111111111111111111", amount: "1" });
 const fees = { nonce: "1", gasLimit: "100000", maxFeeGwei: "3", priorityFeeGwei: "0" };

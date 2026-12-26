@@ -19,6 +19,9 @@ import {
   type Transaction,
 } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
+import { useBridgeHistory } from "./use-bridge-history";
+import { BridgeHistory } from "./bridge-history";
+import type { BridgeTransfer } from "@txcanvas/core";
 import { LayerZeroBridge } from "./layerzero-bridge";
 import { DirectBridge, type DirectRoute } from "./cctp";
 import { WithdrawalTracker } from "./withdrawal-tracker";
@@ -34,12 +37,14 @@ const note = "text-[13px] leading-relaxed text-muted-foreground";
 type OpenBuilder = (draft: Transaction) => void;
 
 export function Bridge({
+  switchNetwork,
   openBuilder,
   claimSource,
   direct,
   onDirect,
   onTrack,
 }: {
+  switchNetwork: (id: DraftChainId) => void;
   openBuilder: OpenBuilder;
   claimSource?: DraftChainId;
   direct?: DirectRoute;
@@ -47,6 +52,59 @@ export function Bridge({
   onTrack: (source?: DraftChainId, parent?: DraftChainId) => void;
 }) {
   const { chainId } = useNetwork();
+  const history = useBridgeHistory();
+  const [prefill, setPrefill] = useState<BridgeTransfer>();
+  const reviewing =
+    prefill &&
+    prefill.destination === chainId &&
+    (direct?.receiving
+      ? direct.source === prefill.source && (direct.asset ?? "USDC") === prefill.kind
+      : claimSource === prefill.source)
+      ? prefill
+      : undefined;
+  const activeChecks = history.entries.filter((e) => e.activity).length;
+  if (history.open)
+    return (
+      <div className="mt-4 grid min-w-0 gap-4">
+        <div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              history.setOpen(false);
+              setPrefill(undefined);
+            }}
+          >
+            Back to bridge
+          </Button>
+        </div>
+        <BridgeHistory
+          switchNetwork={switchNetwork}
+          review={(transfer) => {
+            const { kind, source, destination } = transfer;
+            setPrefill(transfer);
+            history.setOpen(false);
+            if (kind === "standard" || kind === "arbitrum") onTrack(source);
+            else
+              onDirect({ source, destination, asset: kind === "USDC" ? undefined : kind, receiving: true });
+          }}
+        />
+      </div>
+    );
+  const historyButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      aria-label="Bridge history"
+      onClick={() => {
+        setPrefill(undefined);
+        history.setOpen(true);
+      }}
+    >
+      Bridge history {history.entries.length > 0 && " · " + history.entries.length}{" "}
+      {activeChecks > 0 && " · " + activeChecks + " active"}
+    </Button>
+  );
   const parent = bridgeWithdrawalRoute(chainId);
   const canonical = !!parent || isBridgeDepositSource(chainId);
   const oftSupported = oftChains.some((chain) => chain.chainId === chainId);
@@ -76,6 +134,7 @@ export function Bridge({
   if (!canonical && !selected)
     return (
       <div className="panel p-5 text-muted-foreground">
+        <div className="mb-3">{historyButton}</div>
         No bridge presets on {networks[chainId].name}. Choose a supported source in the network menu.
       </div>
     );
@@ -88,7 +147,10 @@ export function Bridge({
               size="sm"
               variant={tracking || selected ? "outline" : "default"}
               aria-pressed={!tracking && !selected}
-              onClick={() => onTrack()}
+              onClick={() => {
+                setPrefill(undefined);
+                onTrack();
+              }}
             >
               {parent ? "Withdraw" : "Deposit"}
             </Button>
@@ -97,6 +159,7 @@ export function Bridge({
               variant={tracking ? "default" : "outline"}
               aria-pressed={tracking}
               onClick={() => {
+                setPrefill(undefined);
                 if (parent) onTrack(chainId, parent.chainId);
                 else if (!tracking && isBridgeDepositSource(chainId))
                   onTrack(BRIDGE_ROUTES[chainId].optimism.chainId);
@@ -115,34 +178,50 @@ export function Bridge({
               variant={active ? "default" : "outline"}
               aria-pressed={active}
               onClick={() => {
-                if (!active) onDirect(route);
+                if (!active) {
+                  setPrefill(undefined);
+                  onDirect(route);
+                }
               }}
             >
               {label}
             </Button>
           );
         })}
+        {historyButton}
       </div>
       {selected?.asset ? (
         <LayerZeroBridge
           key={[selected.asset, selected.source, selected.destination, selected.receiving].join("-")}
           route={selected}
           asset={selected.asset}
-          select={onDirect}
+          initial={reviewing}
+          select={(route) => {
+            setPrefill(undefined);
+            onDirect(route);
+          }}
           openBuilder={openBuilder}
         />
       ) : selected ? (
         <DirectBridge
           key={selected.source + "-" + selected.destination + "-" + selected.receiving}
           route={selected}
-          select={onDirect}
+          initial={reviewing}
+          select={(route) => {
+            setPrefill(undefined);
+            onDirect(route);
+          }}
           openBuilder={openBuilder}
         />
       ) : tracking ? (
         <WithdrawalTracker
           key={claimSource}
           source={claimSource}
-          select={onTrack}
+          initial={reviewing?.hash}
+          select={(source) => {
+            setPrefill(undefined);
+            onTrack(source);
+          }}
           openBuilder={openBuilder}
         />
       ) : (

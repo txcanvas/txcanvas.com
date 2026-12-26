@@ -5,6 +5,16 @@ import type { DraftChainId } from "./chains";
 // L1 proxies keyed by their paired L2. Registry and token list sources are in docs/bridge.md.
 type Deployment = { bridge: Address; messenger: Address; portal: Address };
 const deployments = {
+  1750: {
+    bridge: getAddress("0x6d0f65D59b55B0FEC5d2d15365154DcADC140BF3"),
+    messenger: getAddress("0x0a47A44f1B2bb753474f8c830322554A96C9934D"),
+    portal: getAddress("0x3F37aBdE2C6b5B2ed6F8045787Df1ED1E3753956"),
+  },
+  1740: {
+    bridge: getAddress("0x21530aAdF4DCFb9c477171400E40d4ef615868BE"),
+    messenger: getAddress("0x5D335Aa7d93102110879e3B54985c5F08146091E"),
+    portal: getAddress("0x01D4dfC994878682811b2980653D03E589f093cB"),
+  },
   360: {
     bridge: getAddress("0x62Edd5f4930Ea92dCa3fB81689bDD9b9d076b57B"),
     messenger: getAddress("0x2b18602877181C3cB72C687E2A771E123A3788E3"),
@@ -110,7 +120,26 @@ export type BridgeTokenPair = {
   decimals: number;
 };
 
-const ethereumTokens = {
+export const ethereumTokens = {
+  DF: { l1: getAddress("0x431ad2ff6a9C365805eBaD47Ee021148d6f7DBe0"), decimals: 18 },
+  FOAM: { l1: getAddress("0x4946Fcea7C692606e8908002e55A582af44AC121"), decimals: 18 },
+  HAUS: { l1: getAddress("0xf2051511B9b121394FA75B8F7d4E7424337af687"), decimals: 18 },
+  PREMIA: { l1: getAddress("0x6399c842dd2be3de30bf99bc7d1bbf6fa3650e70"), decimals: 18 },
+  Silo: { l1: getAddress("0x6f80310CA7F2C654691D1383149Fa1A57d8AB1f8"), decimals: 18 },
+  SIPHER: { l1: getAddress("0x9F52c8ecbEe10e00D9faaAc5Ee9Ba0fF6550F511"), decimals: 18 },
+  UDT: { l1: getAddress("0x90DE74265a416e1393A450752175AED98fe11517"), decimals: 18 },
+  ZUN: { l1: getAddress("0x6b5204b0be36771253cc38e88012e02b752f0f36"), decimals: 18 },
+  Mog: { l1: getAddress("0xaaee1a9723aadb7afa2810263653a34ba2c21c7a"), decimals: 18 },
+  PSTAKE: { l1: getAddress("0xfB5c6815cA3AC72Ce9F5006869AE67f18bF77006"), decimals: 18 },
+  SPX: { l1: getAddress("0xE0f63A424a4439cBE457D80E4f4b51aD25b2c56C"), decimals: 8 },
+  MTL: { l1: getAddress("0xCEB1Ad1420252fc66856EB38497C267cF81F67cC"), decimals: 8 },
+  CTRAVL: { l1: getAddress("0xF35155E38C8750372ca024a3d1b5cc7174AaaBbC"), decimals: 4 },
+  FLAY: { l1: getAddress("0xF1A7000000950C7ad8Aff13118Bb7aB561A448ee"), decimals: 18 },
+  FXN: { l1: getAddress("0x365AccFCa291e7D3914637ABf1F7635dB165Bb09"), decimals: 18 },
+  MASQ: { l1: getAddress("0x06F3C323f0238c72BF35011071f2b5B7F43A054c"), decimals: 18 },
+  POLS: { l1: getAddress("0x6fF765EdBD71319E29A1ac74d2ab3C34B5B8EDA9"), decimals: 18 },
+  RSS3: { l1: getAddress("0xc98D64DA73a6616c42117b582e832812e7B8D57F"), decimals: 18 },
+  SUDO: { l1: getAddress("0x3446dd70b2d52a6bf4a5a192d9b0a161295ab7f9"), decimals: 18 },
   ABT: { l1: getAddress("0xB98d4C97425d9908E66E53A6fDf673ACcA0BE986"), decimals: 18 },
   ADX: { l1: getAddress("0xADE00C28244d5CE17D72E40330B1c318cD12B7c3"), decimals: 18 },
   AJNA: { l1: getAddress("0x9a96ec9B57Fb64FbC60B423d1f4da7691Bd35079"), decimals: 18 },
@@ -218,6 +247,15 @@ function pair(
 // Circle's native USDC deployments are not the bridged representations.
 const tokens: Partial<Record<DraftChainId, readonly BridgeTokenPair[]>> = {
   10: [
+    pair("DF", "0x9e5AAC1Ba1a2e6aEd6b32689DFcF62A509Ca96f3"),
+    pair("FOAM", "0x79E6c6b6aABA4432FAbacB30cC0C879D8f3E598e"),
+    pair("HAUS", "0x01B8b6384298D4848E3BE63D4C9D17830EeE488A"),
+    pair("PREMIA", "0x374Ad0f47F4ca39c78E5Cc54f1C9e426FF8f231A"),
+    pair("Silo", "0xa6521C950B0aB5215337Dab84d65F4fFa7F6dF55"),
+    pair("SIPHER", "0xb94944669f7967E16588E55Ac41Be0d5ef399DcD"),
+    pair("SMT", "0x8Eb99a441b04576282e9069977F6DE6053EF6a97"),
+    pair("UDT", "0xc709c9116dBf29Da9c25041b13a07A0e68aC5d2D"),
+    pair("ZUN", "0x4A36562d5D7074f8EE664922b320e066e67C2a24"),
     pair("AAVE", "0x76FB31fb4af56892A25e32cFC43De717950c9278"),
     pair("USDC", "0x7F5c764cBc14f9669B88837ca1490cCa17c31607", "USDC.e"),
     pair("CRV", "0x0994206dfe8de6ec6920ff4d779b0d950605fb53"),
@@ -278,6 +316,25 @@ const tokens: Partial<Record<DraftChainId, readonly BridgeTokenPair[]>> = {
     pair("XYO", "0x9db118d43069b73b8a252bf0be49d50edbd81fc8"),
   ],
   8453: [
+    pair("AJNA", "0x7F05a7A9AF2f5a07D1e64877C8dC37a64a22508E"),
+    pair("AMKT", "0x13F4196cC779275888440b3000AE533BbBbC3166"),
+    pair("DF", "0x178929287b25fe1aC9e0b112CE3899312b6d0557"),
+    pair("FARM", "0xD08a2917653d4E460893203471f0000826fb4034"),
+    pair("FLAY", "0xF1A7000000950C7ad8Aff13118Bb7aB561A448ee"),
+    pair("FOAM", "0x6059d0ed9368c36941514d2864fD114a84853d5a"),
+    pair("FXN", "0x90eb5f8310c6d2289ef2475d9b8ae44589663d58"),
+    pair("MASQ", "0x45D9C101a3870Ca5024582fd788F4E1e8F7971c3"),
+    pair("Mog", "0x2da56acb9ea78330f947bd57c54119debda7af71"),
+    pair("POLS", "0x0df61361882a2bbD3B521C791AceD080D72A66E9"),
+    pair("PSTAKE", "0x38815A4455921667d673B4cb3d48F0383eE93400"),
+    pair("QUICK", "0x7094c27f342DBAdfbbeD005b219431595E33b305"),
+    pair("RSS3", "0xDb4d83343623027B6b4C4D3354AE9FdA4A90AD67"),
+    pair("Silo", "0xF734eFdE0C424BA2B547b186586dE417b0954802"),
+    pair("SIPHER", "0xd0D1e44FC9aDAEB732F73fFC2429CD1dB9cD4529"),
+    pair("SMT", "0x2974dC646e375e83bd1c0342625b49f288987fA4"),
+    pair("SUDO", "0x77ba5713f0afcedb4a10fa155b5e95218a7b658e"),
+    pair("UDT", "0xD7eA82D19f1f59FF1aE95F1945Ee6E6d86A25B96"),
+    pair("ZUN", "0xB5617AC8918CDC0e877c9Fb7e75B9dF62DBD539B"),
     pair("AAVE", "0x63706e401c06ac8513145b7687A14804d17f814b"),
     pair("USDC", "0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA", "USDbC"),
     pair("CRV", "0x8Ee73c484A26e0A5df2Ee2a4960B789967dd0415"),
@@ -348,6 +405,9 @@ const tokens: Partial<Record<DraftChainId, readonly BridgeTokenPair[]>> = {
     pair("XYO", "0xd7b99ffb8b2afc6fe013a17207cbe50f223adc94"),
   ],
   130: [
+    pair("Mog", "0x58d68e179864605fEA06EAADF1185c6e78921Ebd"),
+    pair("PSTAKE", "0x13FE2c4504f3AA18708561250e2F20E4E7D7CAa2"),
+    pair("SPX", "0x51A7b9a11f10D04C16306D90dc4EC22b036DD629"),
     pair("AAVE", "0x02a24C380dA560E4032Dc6671d8164cfbEEAAE1e"),
     pair("CRV", "0xAC73671a1762FE835208Fb93b7aE7490d1c2cCb3"),
     pair("DAI", "0x20CAb320A855b39F724131C69424240519573f81"),
@@ -407,6 +467,10 @@ const tokens: Partial<Record<DraftChainId, readonly BridgeTokenPair[]>> = {
     pair("TRAC", "0x1ac70C9e29bC19640E64D938DD8D6A46dbAe6f2e"),
     pair("WAMPL", "0xb86a08ec917EeF9f835aC2B26c3a506c06364A49"),
     pair("XYO", "0x43D5EA0f30Bce3907aAD6783e61D56592AEbE4eA"),
+  ],
+  1750: [
+    pair("MTL", "0xBCFc435d8F276585f6431Fc1b9EE9A850B5C00A9"),
+    pair("CTRAVL", "0xF35155E38C8750372ca024a3d1b5cc7174AaaBbC"),
   ],
   42161: arbTokenPairs,
   7777777: [pair("USDC", "0xcccccccc7021b32ebb4e8c08314bd62f7c653ec4", "USDzC")],

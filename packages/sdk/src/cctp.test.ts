@@ -150,6 +150,131 @@ describe("CCTP receipt evidence and destination-only retries", () => {
     }
     return { serve, burn, mint, burnBlock, mintBlock, claim, failed };
   }
+  const discovery = { ...track, sourceUrl, discover: true };
+  function serveDiscovery(
+    f: ReturnType<typeof fixture>,
+    options: { height?: string; used?: bigint; hint?: string; logs?: unknown; historicalState?: string } = {},
+  ) {
+    const send = f.serve(options.used ?? 1n, options.height);
+    const filters: { address: string; topics: (string | null)[]; fromBlock: string; toBlock: string }[] = [];
+    const pastBlocks: bigint[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.startsWith(iris) && options.hint)
+        return irisMessage({ ...complete(), forwardTxHash: options.hint });
+      if (url !== destinationUrl) return send(url, init);
+      const { method, id, params } = JSON.parse(String(init.body));
+      const reply = (result: unknown) => Response.json({ jsonrpc: "2.0", id, result });
+      if (method === "eth_getLogs") {
+        const [filter] = params;
+        filters.push(filter);
+        const at = BigInt(f.mint.blockNumber);
+        return reply(
+          options.logs ??
+            (BigInt(filter.fromBlock) <= at && at <= BigInt(filter.toBlock) ? [f.mint.logs[2]] : []),
+        );
+      }
+      if (
+        method === "eth_call" &&
+        params[0].data !== f.claim.tx.data &&
+        params[1] !== (options.height ?? "0x63")
+      ) {
+        const height = BigInt(params[1]);
+        pastBlocks.push(height);
+        return reply(options.historicalState ?? word(height >= BigInt(f.mint.blockNumber) ? 1n : 0n));
+      }
+      return send(url, init);
+    });
+    return { filters, pastBlocks, send };
+  }
+
+  it("limits receipt discovery to consented paired RPCs after a consumed nonce", async () => {
+    const f = fixture();
+    const { filters, send } = serveDiscovery(f, { used: 0n });
+    await expect(trackCctp({ ...discovery, sourceUrl: undefined })).rejects.toThrow(/Both RPCs/);
+    await expect(trackCctp({ ...discovery, confirmed: false })).rejects.toThrow();
+    await expect(trackCctp({ ...discovery, offline: true })).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+    expect((await trackCctp(discovery)).status).toBe("ready");
+    expect(filters).toEqual([]);
+    const defaults = serveDiscovery(f);
+    expect((await trackCctp({ ...discovery, discover: false })).status).toBe("claimed");
+    expect(defaults.filters).toEqual([]);
+  });
+  it("locates the exact MessageReceived by indexed nonce and rechecks both canonical receipts", async () => {
+    const f = fixture();
+    const { filters, send } = serveDiscovery(f);
+    expect(await trackCctp(discovery)).toMatchObject({
+      status: "paid",
+      receipt: destinationHash,
+      recipient: f.claim.recipient,
+      paid: 999950n,
+    });
+    expect(filters).toEqual([
+      {
+        address: cctpTransmitter,
+        topics: [f.mint.logs[2].topics[0], null, nonce, word(1000n)],
+        fromBlock: "0x1",
+        toBlock: "0x63",
+      },
+    ]);
+    expect(
+      send.mock.calls.filter(([, init]) => String(init.body).includes("eth_getBlockByNumber")),
+    ).toHaveLength(2);
+  });
+
+  it("uses a forwarding hash only as a candidate for receipt verification", async () => {
+    const f = fixture();
+    const { filters } = serveDiscovery(f, { hint: destinationHash });
+    expect((await trackCctp(discovery)).status).toBe("paid");
+    expect(filters).toEqual([]);
+    f.mint.logs[0].data = word(1n);
+    await expect(trackCctp(discovery)).rejects.toThrow(/event/);
+  });
+
+  it("bounds historical nonce searches and allows shallow recurring checks", async () => {
+    const f = fixture();
+    const height = toHex(900_000_000n);
+    const { filters, pastBlocks } = serveDiscovery(f, { height });
+    expect((await trackCctp({ ...discovery, historical: false })).status).toBe("claimed");
+    expect(pastBlocks).toEqual([]);
+    expect(filters).toHaveLength(1);
+    expect((await trackCctp(discovery)).status).toBe("paid");
+    expect(filters).toHaveLength(3);
+    expect(pastBlocks.length).toBeGreaterThan(0);
+    expect(pastBlocks.length).toBeLessThanOrEqual(22);
+    for (const f of filters) expect(BigInt(f.toBlock) - BigInt(f.fromBlock)).toBeLessThan(1000n);
+    const oversized = serveDiscovery(f, { height: "0xffffffffffffffff" });
+    expect((await trackCctp(discovery)).status).toBe("claimed");
+    expect(oversized.pastBlocks).toHaveLength(22);
+    expect(oversized.filters).toHaveLength(1);
+    serveDiscovery(f, { height, historicalState: word(2n) });
+    await expect(trackCctp(discovery)).rejects.toThrow(/historical/);
+  });
+
+  it("rejects polluted, removed, ambiguous and stale event hints even when a real mint exists", async () => {
+    const f = fixture();
+    const event = f.mint.logs[2];
+    for (const logs of [
+      [event, event],
+      {},
+      [{ ...event, removed: true }],
+      [{ ...event, blockNumber: "0x70" }],
+      [{ ...event, logIndex: "0x40" }],
+      [{ ...event, blockHash: word(212n) }],
+      [{ ...event, transactionIndex: "0x10" }],
+      [{ ...event, data: "0x00" }],
+      [{ ...event, topics: [event.topics[0], event.topics[1], word(9n), event.topics[3]] }],
+      [{ ...event, address: cctpMessenger }],
+      [{ ...event, transactionHash: word(0n) }],
+    ]) {
+      serveDiscovery(f, { logs });
+      await expect(trackCctp(discovery)).rejects.toThrow();
+    }
+    f.burn.logs[0].removed = true;
+    const { filters } = serveDiscovery(f);
+    await expect(trackCctp(discovery)).rejects.toThrow();
+    expect(filters).toEqual([]);
+  });
   it("matches both canonical receipts, the attested message and exact net payment", async () => {
     const f = fixture();
     const send = f.serve();

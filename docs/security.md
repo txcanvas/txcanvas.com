@@ -4,7 +4,7 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 
 ## Current boundaries
 
-- Ethereum Sepolia, chain ID `11155111`, is the starting network. [All fifteen mainnets](architecture.md#network-sessions-and-rpc) start offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
+- Ethereum Sepolia, chain ID `11155111`, is the starting network. [All seventeen mainnets](architecture.md#network-sessions-and-rpc) start offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
 - To enable a mainnet connection, open the network menu again, verify the listed RPC and acknowledge the risk. Consent applies only to that chain in that session. Switching networks or returning to offline mode resets the form and cancels pending work. Reloading starts on Sepolia. TxCanvas never requests a wallet network switch.
 - The selected RPC reports its chain ID before each operation. A dishonest provider can misreport both the chain and state. The workbench checks the wallet account and chain independently before requesting a transaction signature.
 - A connected wallet retains the signing keys. Never paste a private key or recovery phrase. Reject unexpected signature, approval, transaction and network prompts. A signed file can authorize an irreversible transfer even if it never leaves your device through TxCanvas.
@@ -28,6 +28,10 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 | Connect a browser wallet | The selected provider receives an account access request and can see the site origin. |
 | Sign with a wallet | The chosen provider sees the account and the transaction or message being signed. It may perform its own network calls. |
 | Submit signed bytes or check a receipt | The RPC receives the raw signed transaction or its hash. Broadcast can make the transaction public. |
+
+[Bridge history](bridge-history.md) is separate from recent activity. Public hashes may reveal addresses, amounts and timing. By default they stay in tab memory. Device storage is optional, unencrypted and limited to validated routes, dates and transaction hashes. Reopening a saved record restores no evidence or permissions. Clear history before sharing a device. If storage is blocked, remove any older saved copies in browser settings.
+
+Receipt monitoring requires a destination session and separate consent per transfer. Either RPC can see addresses, log filters, hashes, state and proof queries or simulation data. USDC queries also share the source hash and domain with Circle. Sharing a hash with LayerZero Scan is an independent opt-in. The tracker only reads data. It never renews an attestation or submits a transaction.
 
 The host can observe page requests. An RPC provider can associate proposed transactions with timing and network metadata. A wallet may remember connection permissions. The tab's recent activity can retain reviewed drafts or decoded data. Clear it before sharing a screen. Keep signed bytes out of logs, analytics, URLs and application history.
 

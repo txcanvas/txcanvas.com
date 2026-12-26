@@ -37,6 +37,7 @@ import { IssuanceTool } from "@/components/issuance";
 import { GovernanceTool } from "@/components/governance";
 import { AutomationTool } from "@/components/automation";
 import type { DirectRoute } from "@/components/cctp";
+import { BridgeHistoryProvider, TrackingIndicator } from "@/components/use-bridge-history";
 import { Bridge } from "@/components/bridge";
 import { RoutesTool } from "@/components/routes";
 import { createSession, NetworkContext } from "@/lib/network";
@@ -100,125 +101,135 @@ export default function Home() {
 
   return (
     <NetworkContext.Provider value={session}>
-      <div id="workbench" className="flex min-h-dvh flex-col">
-        <Header
-          key={"header-" + chainId + String(offline)}
-          entries={entries}
-          clear={() => setEntries([])}
-          chainId={chainId}
-          switchNetwork={switchNetwork}
-        />
-        <main key={chainId + String(offline)} className="shell flex-1">
-          <div className="intro relative isolate flex flex-col justify-center">
-            <h1 className="font-semibold tracking-[-.045em]">Transaction workbench</h1>
-            <p className="mt-2 text-[16px] text-muted-foreground">
-              {offline
-                ? `Build unsigned ${chainId === mainnet.id ? "Ethereum mainnet" : networks[chainId].name} transactions offline.`
-                : isProductionChain(chainId)
-                  ? `${networks[chainId].short} online · Broadcasting can move real assets.`
-                  : `Build, simulate, and review ${networks[chainId].name} transactions.`}
-            </p>
-          </div>
-          <nav
-            className="grid grid-cols-8 gap-2 max-[1080px]:grid-cols-4 max-sm:gap-1.5"
-            aria-label="Transaction tools"
-          >
-            {tools.map(({ id, label, icon: Icon, color }) => (
-              <button
-                key={id}
-                type="button"
-                className="tool"
-                aria-pressed={active === id}
-                onClick={() => {
-                  setData("");
-                  setSigned("");
-                  setActive(id);
-                }}
-              >
-                <Icon className={cn("size-[21px] stroke-[1.75]", color)} />
-                {label}
-              </button>
-            ))}
-          </nav>
-          {active === "transfer" || active === "builder" ? (
-            <TransactionTool
-              key={active + chainId}
-              chainId={chainId}
-              builder={active === "builder"}
-              initialData={data}
-              openMultisig={(draft) => {
-                setData(draft);
-                setActive("multisig");
-              }}
-              openBroadcast={(raw) => {
-                setSigned(raw);
+      <BridgeHistoryProvider>
+        <div id="workbench" className="flex min-h-dvh flex-col">
+          <Header
+            key={"header-" + chainId + String(offline)}
+            entries={entries}
+            clear={() => setEntries([])}
+            chainId={chainId}
+            switchNetwork={switchNetwork}
+          />
+          <main key={chainId + String(offline)} className="shell flex-1">
+            <div className="intro relative isolate flex flex-col justify-center">
+              <h1 className="font-semibold tracking-[-.045em]">Transaction workbench</h1>
+              <p className="mt-2 text-[16px] text-muted-foreground">
+                {offline
+                  ? `Build unsigned ${chainId === mainnet.id ? "Ethereum mainnet" : networks[chainId].name} transactions offline.`
+                  : isProductionChain(chainId)
+                    ? `${networks[chainId].short} online · Broadcasting can move real assets.`
+                    : `Build, simulate, and review ${networks[chainId].name} transactions.`}
+              </p>
+            </div>
+            <TrackingIndicator
+              show={() => {
                 setData("");
-                setActive("broadcast");
-              }}
-              record={record}
-            />
-          ) : active === "assets" ? (
-            <AssetsTool chainId={chainId} openBuilder={openBuilder} />
-          ) : active === "batch" ? (
-            <BatchTool chainId={chainId} />
-          ) : active === "multisig" ? (
-            <MultisigTool initial={typeof data === "string" ? undefined : data} openBuilder={openBuilder} />
-          ) : active === "issuance" ? (
-            <IssuanceTool chainId={chainId} openBuilder={openBuilder} />
-          ) : active === "governance" ? (
-            <GovernanceTool chainId={chainId} openBuilder={openBuilder} />
-          ) : active === "automation" ? (
-            <AutomationTool chainId={chainId} openBuilder={openBuilder} />
-          ) : active === "swap" ? (
-            <RoutesTool chainId={chainId} openBuilder={openBuilder} />
-          ) : active === "bridge" ? (
-            <Bridge
-              openBuilder={openBuilder}
-              claimSource={claimSource}
-              direct={direct}
-              onDirect={(route) => {
-                const id = route.receiving ? route.destination : route.source;
-                if (id !== chainId) switchNetwork(id);
-                setClaimSource(undefined);
-                setDirect(route);
-              }}
-              onTrack={(source, parent) => {
-                if (parent !== undefined && parent !== chainId) switchNetwork(parent);
-                setDirect(undefined);
-                setClaimSource(source);
+                setSigned("");
+                setActive("bridge");
               }}
             />
-          ) : active === "messages" ? (
-            <MessagesTool />
-          ) : active === "broadcast" ? (
-            <BroadcastTool initialRaw={signed} clearInitial={() => setSigned("")} />
-          ) : active === "inspect" ? (
-            <InspectTool key={chainId} chainId={chainId} />
-          ) : (
-            <AbiTool
-              key={active + chainId}
-              mode={active}
-              chainId={chainId}
-              record={record}
-              openBuilder={openBuilder}
-            />
-          )}
-        </main>
-        <footer className="shell mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line/70 py-6 text-[13px] text-muted-foreground">
-          <span className="flex items-center gap-2">
-            <LockKeyhole size={14} />
-            Non-custodial <span aria-hidden="true">·</span> Open source
-          </span>
-          <a
-            className="inline-flex items-center gap-1 hover:text-white"
-            href="https://github.com/txcanvas/txcanvas.com"
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub <ArrowUpRight size={15} />
-          </a>
-        </footer>
-      </div>
+            <nav
+              className="grid grid-cols-8 gap-2 max-[1080px]:grid-cols-4 max-sm:gap-1.5"
+              aria-label="Transaction tools"
+            >
+              {tools.map(({ id, label, icon: Icon, color }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="tool"
+                  aria-pressed={active === id}
+                  onClick={() => {
+                    setData("");
+                    setSigned("");
+                    setActive(id);
+                  }}
+                >
+                  <Icon className={cn("size-[21px] stroke-[1.75]", color)} />
+                  {label}
+                </button>
+              ))}
+            </nav>
+            {active === "transfer" || active === "builder" ? (
+              <TransactionTool
+                key={active + chainId}
+                chainId={chainId}
+                builder={active === "builder"}
+                initialData={data}
+                openMultisig={(draft) => {
+                  setData(draft);
+                  setActive("multisig");
+                }}
+                openBroadcast={(raw) => {
+                  setSigned(raw);
+                  setData("");
+                  setActive("broadcast");
+                }}
+                record={record}
+              />
+            ) : active === "assets" ? (
+              <AssetsTool chainId={chainId} openBuilder={openBuilder} />
+            ) : active === "batch" ? (
+              <BatchTool chainId={chainId} />
+            ) : active === "multisig" ? (
+              <MultisigTool initial={typeof data === "string" ? undefined : data} openBuilder={openBuilder} />
+            ) : active === "issuance" ? (
+              <IssuanceTool chainId={chainId} openBuilder={openBuilder} />
+            ) : active === "governance" ? (
+              <GovernanceTool chainId={chainId} openBuilder={openBuilder} />
+            ) : active === "automation" ? (
+              <AutomationTool chainId={chainId} openBuilder={openBuilder} />
+            ) : active === "swap" ? (
+              <RoutesTool chainId={chainId} openBuilder={openBuilder} />
+            ) : active === "bridge" ? (
+              <Bridge
+                switchNetwork={switchNetwork}
+                openBuilder={openBuilder}
+                claimSource={claimSource}
+                direct={direct}
+                onDirect={(route) => {
+                  const id = route.receiving ? route.destination : route.source;
+                  if (id !== chainId) switchNetwork(id);
+                  setClaimSource(undefined);
+                  setDirect(route);
+                }}
+                onTrack={(source, parent) => {
+                  if (parent !== undefined && parent !== chainId) switchNetwork(parent);
+                  setDirect(undefined);
+                  setClaimSource(source);
+                }}
+              />
+            ) : active === "messages" ? (
+              <MessagesTool />
+            ) : active === "broadcast" ? (
+              <BroadcastTool initialRaw={signed} clearInitial={() => setSigned("")} />
+            ) : active === "inspect" ? (
+              <InspectTool key={chainId} chainId={chainId} />
+            ) : (
+              <AbiTool
+                key={active + chainId}
+                mode={active}
+                chainId={chainId}
+                record={record}
+                openBuilder={openBuilder}
+              />
+            )}
+          </main>
+          <footer className="shell mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line/70 py-6 text-[13px] text-muted-foreground">
+            <span className="flex items-center gap-2">
+              <LockKeyhole size={14} />
+              Non-custodial <span aria-hidden="true">·</span> Open source
+            </span>
+            <a
+              className="inline-flex items-center gap-1 hover:text-white"
+              href="https://github.com/txcanvas/txcanvas.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub <ArrowUpRight size={15} />
+            </a>
+          </footer>
+        </div>
+      </BridgeHistoryProvider>
     </NetworkContext.Provider>
   );
 }
