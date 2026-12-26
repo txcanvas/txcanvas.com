@@ -283,7 +283,9 @@ test("Base compares a direct pair with WETH, selects the higher output and prese
   );
   await page.getByRole("button", { name: /SushiSwap V2 · via WETH/ }).click();
   await expect(page.getByText("0.00001095 cbBTC", { exact: true })).toBeVisible();
-  await expect(page.getByText(new RegExp(baseSushi, "i"))).toBeVisible();
+  const selected = page.getByRole("region", { name: "Swap routes" }).locator("dl");
+  await expect(selected.getByText("SushiSwap V2", { exact: true })).toBeVisible();
+  await expect(selected.getByText(new RegExp(baseSushi, "i"))).toBeVisible();
   await page.getByRole("button", { name: /Uniswap V2 · direct/ }).click();
   await expect(page.getByText("0.00000995 cbBTC", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Uniswap V2 · via WETH/ }).click();
