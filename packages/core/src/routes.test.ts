@@ -343,6 +343,7 @@ describe("extended mainnet routes", () => {
   it("wraps and unwraps without routing or granting allowances on every supported mainnet", () => {
     const otherWeth = new Map<number, string>([
       [1, weth],
+      [1890, "0x7ebef2a4b1b09381ec5b9df8c5c6f2dbeca59c73"],
       [42161, "0x82af49447d8a07e3bd95bd0d56f35241523fbab1"],
       [59144, "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f"],
       [2818, "0x5300000000000000000000000000000000000011"],
