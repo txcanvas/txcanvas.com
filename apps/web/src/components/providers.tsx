@@ -12,7 +12,16 @@ export function Providers({ children }: { children: React.ReactNode }) {
     createConfig({
       chains: supportedChains,
       connectors: [injected()],
-      transports: Object.fromEntries(supportedChains.map(({ id }) => [id, http(rpcUrls[id])])),
+      transports: {
+        11155111: http(rpcUrls[11155111]),
+        1: http(rpcUrls[1]),
+        10: http(rpcUrls[10]),
+        8453: http(rpcUrls[8453]),
+        42161: http(rpcUrls[42161]),
+        11155420: http(rpcUrls[11155420]),
+        84532: http(rpcUrls[84532]),
+        421614: http(rpcUrls[421614]),
+      },
       ssr: true,
       // SSR hydration expects a store. Keep it ephemeral, including account state.
       storage: typeof window === "undefined" ? null : createStorage({ storage: noopStorage }),
