@@ -1,1 +1,104 @@
-# txcanvas.com
+# TxCanvas
+
+[TxCanvas](https://txcanvas.com/) is an Ethereum transaction workbench. Prepare transfers and contract calls, compare unsigned files, simulate asset changes and review transactions or messages before signing. All local tools work without a wallet.
+
+**Sepolia** (chain ID `11155111`) is the default. **Ethereum Mainnet** (chain ID `1`) always starts offline. To enable online mainnet actions, reopen **Mainnet**, check the endpoint, acknowledge the risk and choose **Go online on mainnet**. The header shows **LIVE**. Use **Return to offline mode** to disconnect the workbench from mainnet. Leaving the network or reloading ends the opt-in. Changes to the network or mode clear the active form and leave the wallet network unchanged.
+
+## Run locally
+
+Use Node.js 24 (minimum 22.13.0) and pnpm 9.15.9.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [localhost:3000](http://localhost:3000). The local tools work without a wallet or RPC connection. After `pnpm build`, run `pnpm preview` to inspect the [static export](http://127.0.0.1:4173).
+
+## Try it
+
+1. Open **Encoder**, select **Use example** and choose **Encode calldata**. The ERC-20 transfer selector is `0xa9059cbb`. Copy the output to **Decoder** to inspect the recipient and integer amount.
+2. In **Transfer**, enter the example recipient `0x1111111111111111111111111111111111111111` and `0.000000000000000001` ETH. Choose **Review transaction**. The unsigned JSON should contain `"value": "0x1"`, exactly one wei.
+3. For a read-only network check, open **Contract** and choose **Use example** and **Read contract**. This calls Multicall3's `getBlockNumber()` on Sepolia. No funds are needed.
+
+| Tool | Use | Where it runs |
+| --- | --- | --- |
+| Transfer | Prepare ETH or ERC-20 transfers using explicit token decimals | Local, optional online token lookup |
+| Batch | Prepare a distribution or a collection with separate transactions and fees | Local |
+| Assets | Prepare ERC-721 and ERC-1155 transfers, manage approvals or build mint and burn calls | Local, optional online approval reads |
+| Builder | Combine a destination, native value and raw calldata | Local |
+| Prepare signing file | Review a type 2 request and download unsigned JSON or HEX | Local on either chain |
+| Inspect | Review an unsigned file or compare two files across JSON and HEX | Local |
+| Messages | Review EIP-191 text or EIP-712 typed data, verify an existing signature or request a new one | Local review and verification, optional online wallet signing |
+| Contract | Read a `view` or `pure` function or prepare a payable or nonpayable call | Online reads, local write drafts |
+| Encoder / Decoder | Encode or decode calldata using a signature or an imported JSON ABI | Local |
+| Simulate / Asset changes | Estimate gas and inspect execution, balances and allowances | Online RPC |
+| Sign in wallet | Request a signature for a fully reviewed draft | Connected wallet in online mode |
+| Broadcast | Verify a signed HEX file, submit it separately and check for a receipt | Local review, online submission and receipt lookup |
+
+For a transfer simulation, enter a funded Sepolia sender under **Simulation settings** or connect a [compatible wallet](docs/wallets.md). **Asset changes** uses `eth_simulateV1` where supported and checks only the displayed accounts. A call can return `false` without reverting. Session history lives in tab memory and can be cleared at any time.
+
+### Download an unsigned file
+
+1. For offline mainnet preparation, click **Sepolia** in the header and select **Ethereum Mainnet** in the **Network** dialog. Leave the network offline.
+2. Use **Transfer** or **Builder**, then choose **Review transaction**. For ERC-20, verify the contract and enter token decimals manually when offline. Check the recipient and amount encoded in the calldata.
+3. Choose **Prepare signing file**. Enter **Nonce**, **Gas limit**, **Max fee (Gwei)** and **Priority fee (Gwei)**. When online with a sender, **Suggest fees** can populate editable estimates. Some zero-value Sepolia calls use the [export minimum](docs/architecture.md#validation-limits) if it exceeds the RPC estimate. Verify the nonce independently. The files omit `from`.
+4. Choose **Preview signing file** and check the chain, destination, value, data, nonce and fees. **Download JSON** saves the full type 2 fields. **Download HEX** saves the unsigned bytes as `0x`-prefixed text.
+
+Both files are unsigned. The HEX file contains the full payload before hashing. Check the [file formats](docs/architecture.md#unsigned-eip-1559-files) against the intended signer's import requirements. An offline draft does not verify current chain state.
+
+### Review, sign and broadcast
+
+1. To use a connected wallet, choose **Connect wallet** before preparing a signing file. Verify the active account, network, target, ETH amount, raw calldata, nonce and fees in the preview. Acknowledge the review and choose **Sign in wallet**. Ensure that the wallet itself shows the intended action. If the wallet lacks [sign-only support](https://viem.sh/docs/actions/wallet/signTransaction), download the unsigned file and use a compatible external signer.
+2. The app verifies signed bytes against the draft and connected account. Use **Save signed HEX** or **Open broadcast review**. A signed file can be submitted by anyone who holds it. Keep it private.
+3. In **Broadcast**, choose a signed file or paste a single type 2 HEX transaction. Select **Review signed transaction** to recover the signer and compute the transaction hash locally. Check the entire transaction against the intended action. Online submission needs a separate acknowledgment and a click on **Broadcast on Sepolia** or **Broadcast on Mainnet**. Mainnet submission can move real assets and incur fees.
+4. Keep the hash and choose **Check receipt** to request the current execution status. A failed or missing RPC response can leave submission uncertain. Check the hash independently before retrying.
+
+### Batch and multisig
+
+Use **Batch → Distribute** with one `recipient,amount` per row and a starting nonce. **Collect** takes `source,amount,nonce` per row and one destination. Each source must authorize its own transfer. Keep the row order for matching files to accounts. Each export omits the sender. **All JSON** is a JSON array and **All HEX** is one unsigned transaction per line. Review and export individual rows for single-transaction tools.
+
+**Safe multisig** exports the call or distribution in [Safe Transaction Builder format](https://docs.safe.global/advanced/cli-reference/unattended-commands). Verify the Safe account, chain and imported calls in Safe. The Safe supplies its own nonce and gas settings.
+
+### Inspect and compare files
+
+Open **Inspect** and choose a local JSON or HEX file, or paste its contents. Use the full **Prepare signing file** export. The shorter draft from **Review transaction** lacks the nonce and fees. Inspect accepts unsigned type 2 files for Ethereum Mainnet or Sepolia with an empty access list, up to 4 MiB each. To try the comparison with sample data, choose **Use example** and then **Compare files**.
+
+Check the file's chain ID, destination, value, calldata, nonce, gas limit and fee caps. Add a second file to compare the unsigned bytes and see which fields differ. For a quick check, compare the JSON and HEX downloads from the same preview. A chain mismatch raises a warning without switching networks. Inspection uses no wallet or RPC and adds nothing to session history.
+
+### Use a contract ABI
+
+In **Encoder**, **Decoder** or **Contract**, choose **Import ABI**. Open a local file up to 2 MiB, or paste JSON and select **Load functions**. Use an ABI array or a contract artifact with an `abi` array. Select the full function signature to distinguish overloads, then choose **Use function**. Import and calldata conversion run locally. **Read contract** sends the target and encoded call to the selected RPC. **Write** prepares a local draft. Use **Open in builder** to review or simulate it.
+
+### Network and privacy
+
+Default endpoints are `https://ethereum-sepolia-rpc.publicnode.com` and `https://ethereum-rpc.publicnode.com`. The provider can see request metadata, addresses, calldata and any transactions submitted through it. Never enter wallet secrets. To change providers, set `NEXT_PUBLIC_SEPOLIA_RPC_URL` or `NEXT_PUBLIC_MAINNET_RPC_URL` in `apps/web/.env.local` and restart or rebuild. Use browser-accessible HTTPS endpoints without secret keys. Both URLs are embedded in the export.
+
+Connect an injected browser wallet or download an unsigned transaction for an external signer. Check [wallet compatibility](docs/wallets.md) before relying on a specific extension or device.
+
+## Development
+
+Source and issues are on [GitHub](https://github.com/txcanvas/txcanvas.com).
+
+| Path | Contents |
+| --- | --- |
+| [apps/web](apps/web) | Next.js App Router, Tailwind CSS, wagmi and React Query |
+| [packages/ui](packages/ui) | Shared shadcn/ui components |
+| [packages/core](packages/core) | Pure TypeScript and viem transaction and ABI utilities |
+| [packages/sdk](packages/sdk) | Chain-checked RPC reads, wallet signing and independent raw transaction submission |
+| [tests](tests) | Playwright tests with mocked RPC and wallet providers |
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+The [CI workflow](.github/workflows/ci.yml) verifies changes. A maintainer publishes `apps/web/out` to [txcanvas.com](https://txcanvas.com/) manually using Wrangler and a static Cloudflare Worker. See the [release guide](docs/release.md) and [read-only Sepolia check](docs/sepolia-check.md).
+
+See the [product design](docs/product.md), [technical architecture](docs/architecture.md), [security design](docs/security.md), [reporting policy](SECURITY.md) and [contributing guide](CONTRIBUTING.md).
+
+Licensed under [Apache 2.0](LICENSE).

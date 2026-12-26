@@ -1,0 +1,68 @@
+import { createHash } from "node:crypto";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
+import { fileURLToPath, URL } from "node:url";
+
+const output = fileURLToPath(new URL("../apps/web/out/", import.meta.url));
+const files = await readdir(output, { recursive: true, withFileTypes: true });
+if (!files.some((file) => file.name === "index.html")) throw new Error("Build the static site first.");
+
+const sources = new Set();
+for (const file of files) {
+  if (file.isSymbolicLink() || /(?:^\.|\.map$|\.pem$|\.key$)/i.test(file.name)) {
+    throw new Error("Unexpected file in the production export. Rebuild in a clean workspace.");
+  }
+  if (!file.name.endsWith(".html")) continue;
+  const html = await readFile(join(file.parentPath, file.name), "utf8");
+  for (const script of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+    if (!script[1]) continue;
+    const hash = createHash("sha256").update(script[1].replace(/\r\n?/g, "\n")).digest("base64");
+    sources.add("'sha256-" + hash + "'");
+  }
+}
+if (!sources.size) throw new Error("No Next.js bootstrap scripts found.");
+
+const rpc = [
+  process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com",
+  process.env.NEXT_PUBLIC_MAINNET_RPC_URL || "https://ethereum-rpc.publicnode.com",
+].map((value) => {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+    throw new Error(
+      "Production RPC endpoints must be public HTTPS URLs without credentials or query strings.",
+    );
+  return url.origin;
+});
+const policy = [
+  "default-src 'self'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'none'",
+  "script-src 'self' " + [...sources].sort().join(" "),
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self' " + [...new Set(rpc)].join(" "),
+].join("; ");
+if (policy.length > 1950) throw new Error("Content security policy exceeds the static header line budget.");
+
+await writeFile(
+  join(output, "_headers"),
+  [
+    "/*",
+    "  Content-Security-Policy: " + policy,
+    "  X-Frame-Options: DENY",
+    "  X-Content-Type-Options: nosniff",
+    "  Referrer-Policy: no-referrer",
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
+    "  Strict-Transport-Security: max-age=31536000",
+    "  Cache-Control: public, no-cache, no-transform",
+    "/_next/static/*",
+    "  ! Cache-Control",
+    "  Cache-Control: public, max-age=31536000, immutable, no-transform",
+    "",
+  ].join("\n"),
+);
+process.stdout.write("Prepared Cloudflare static headers for " + sources.size + " inline script hashes.\n");

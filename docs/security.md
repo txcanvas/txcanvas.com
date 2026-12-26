@@ -1,0 +1,88 @@
+# Security design
+
+TxCanvas aims to preserve the transaction the user reviewed from draft through signing and submission. The site bundle and browser are inside the trust boundary. Wallet extensions, token contracts, RPC responses, files and pasted data all supply external input. A compromised interface can misrepresent a transaction. Compare the details with an independent wallet display before authorizing it.
+
+## Current boundaries
+
+- Sepolia, chain ID `11155111`, is the starting network. Mainnet, chain ID `1`, starts offline. Offline tools build and inspect files without RPC or wallet access. The browser still loads the site's static assets.
+- To enable online Mainnet, open the network menu again, verify the listed RPC and acknowledge the risk. Online access lasts only for that session. Switching networks or returning to offline mode resets the form and cancels pending work. Reloading starts on Sepolia. TxCanvas never requests a wallet network switch.
+- The selected RPC reports its chain ID before each operation. A dishonest provider can misreport both the chain and state. The workbench checks the wallet account and chain independently before requesting a transaction signature.
+- A connected wallet retains the signing keys. Never paste a private key or recovery phrase. Reject unexpected signature, approval, transaction and network prompts. A signed file can authorize an irreversible transfer even if it never leaves your device through TxCanvas.
+
+### What leaves the browser
+
+| User action | Recipient and data |
+| --- | --- |
+| Prepare a draft, import an ABI, inspect a file or export a batch | Local browser only. Downloads, clipboard contents and site assets have separate privacy risks. |
+| Check balances, allowances, token metadata or contract state | The selected RPC receives addresses and encoded read arguments. |
+| Simulate, run diagnostics or request fee suggestions | The RPC receives draft fields and sender context. Diagnostic probes include account and token addresses. |
+| Connect a browser wallet | The selected provider receives an account access request and can see the site origin. |
+| Sign with a wallet | The chosen provider sees the account and the transaction or message being signed. It may perform its own network calls. |
+| Submit signed bytes or check a receipt | The RPC receives the raw signed transaction or its hash. Broadcast can make the transaction public. |
+
+The host can observe page requests. An RPC provider can associate proposed transactions with timing and network metadata. A wallet may remember connection permissions. The tab's recent activity can retain reviewed drafts or decoded data. Clear it before sharing a screen. Keep signed bytes out of logs, analytics, URLs and application history.
+
+## Reviewing an unsigned file
+
+1. Open **Inspect** and confirm the file's chain, full destination, native value and calldata. A chain warning leaves the selected network unchanged. For token transfers, verify the contract, decimals and encoded recipient on the intended chain.
+2. Verify the nonce for the intended sender independently. The [file formats](architecture.md#unsigned-eip-1559-files) omit `from`. Offline validation cannot establish the current account nonce, available balance, token metadata, execution gas or network fees.
+3. Compare the downloaded fields with the preview, including both fee caps, gas limit and empty access list. A match between two files establishes that they encode the same unsigned transaction. Verify the original intent and the receiving tool's interpretation independently.
+4. Treat downloads as sensitive transaction plans. Files can persist in the downloads folder, backups and synced storage after the browser tab closes.
+
+### Batch and Safe review
+
+Review each row against the recipient list. Confirm the shared token contract and decimals, starting nonce or per-source nonce, gas limits and combined fees. Collection source addresses are review labels. Match each file to its own signer independently. Distribution and collection produce independent transactions, so some rows can succeed while others fail. A pending earlier nonce can delay later transactions from the same account.
+
+For a Safe export, check the selected Safe address, chain, owners, threshold, nonce, call order, destination, native value and calldata in the receiving application. A Safe acts as the caller. Verify any allowance or transfer relative to the Safe's assets. A Safe JSON file contains proposed calls without owner approvals.
+
+### Interpreting contract calls
+
+For [`approve(address,uint256)`](https://eips.ethereum.org/EIPS/eip-20#approve), verify the spender and allowance in raw token units. A maximum `uint256` allowance can give the spender effectively unlimited access. Before replacing an existing allowance, consider revoking it and checking the updated allowance. The owner supplied to a lookup is independent of the signer. A small or zero ETH value says little about token exposure.
+
+[ERC-721](https://eips.ethereum.org/EIPS/eip-721#specification) shares the `approve(address,uint256)` and `transferFrom(address,address,uint256)` signatures with ERC-20. Its integer is a token ID. An apparent ERC-20 revocation with a nonzero spender can grant that spender control of NFT number zero. Confirm the token standard before signing.
+
+An NFT operator can have authority over a whole collection. Check the exact operator address and `false` flag for revocation. Individual ERC-721 approvals require separate review. For a safe transfer verify the owner, recipient, token ID, quantity and receiver data. Check the receiving contract's behavior. A mint or burn template does not prove that a contract implements the expected function or that the signer has permission to use it.
+
+An imported ABI or recognized selector suggests how to decode bytes. Neither authenticates the contract or predicts actual asset movements. Check the full signature, target address and network independently, especially when choosing between overloads.
+
+## Message authorization
+
+Review the requesting site, purpose and every field. [EIP-191](https://eips.ethereum.org/EIPS/eip-191) personal signatures have no built-in network restriction. For [EIP-712](https://eips.ethereum.org/EIPS/eip-712#replay-attacks), check the domain, verifying contract, amounts, spender, expiry and nonce where applicable. A matching domain chain ID alone cannot prevent replay. A valid signature can authorize an order or token spending without a transaction from this interface.
+
+Local verification checks a signature against an expected externally owned account. It cannot establish the requester's identity, permissions or current on-chain state. Protect message signatures like signed transactions. Reject unwanted prompts in the wallet even after choosing **Stop waiting**.
+
+## Signing and broadcast
+
+1. Confirm the intended account, chain ID, target, native value, calldata, nonce, gas limit, fee caps and maximum cost. Review any change in full. Estimates can become stale. The [export minimum](architecture.md#validation-limits) can raise a zero-value Sepolia gas suggestion and does not guarantee execution.
+2. In online mode, use the wallet signature step only with a trusted provider. TxCanvas uses `eth_signTransaction` and checks the recovered sender and unsigned fields in the returned bytes. If unsupported, use the unsigned download with a compatible external signer. A wallet may already have signed by the time a local cancellation takes effect.
+3. Treat signed bytes as transferable authorization. Anyone with a copy may submit them while the transaction remains valid. Never send signed bytes to an untrusted decoder or share a signed file to request support.
+4. In **Broadcast**, verify the signed transaction independently. Match the recovered sender, network, fields and locally computed hash. Confirm submission separately. A mainnet broadcast may spend real funds. The provider may receive the transaction even if the user closes the tab or an error appears.
+5. If submission times out or a different hash is returned, preserve the local hash and check the transaction and account nonce independently before any retry. Check the receipt manually. A missing receipt is inconclusive. An included transaction can revert and still consume gas. Confirm any expected asset or permission change separately.
+
+## Controls to preserve
+
+| Risk | Required behavior | How to check |
+| --- | --- | --- |
+| Address or amount substitution | Reject malformed and zero destinations. Check mixed-case addresses, enforce decimal precision and bound integer amounts. Use one validated request for display, export and simulation. | Compare a one-wei preview and copied JSON. Reject a nineteenth fractional ETH digit. |
+| Token impersonation | Identify tokens by chain and contract address. Treat symbols as untrusted text. Never infer decimal precision from a familiar symbol. | Test two contracts with the same symbol and different decimals. Verify that a failed lookup cannot reuse prior metadata. |
+| Misleading ABI output | Keep the bytes available. Explain decoded arguments as an interpretation under a particular signature. | Try unknown selectors, truncated data and a mismatched signature. A selector alone cannot identify the contract's actual behavior. |
+| Stale result or wrong network | Discard results when relevant inputs change. Reject an RPC reporting a different chain. | Delay a Sepolia response, switch to offline Mainnet and release the response. Verify the form resets and no mainnet RPC calls follow. |
+| Export mismatch | Build both formats from the reviewed draft and explicit fee fields. | Compare parsed HEX with the JSON and preview on each chain. Check that invalid inputs block download. |
+| Misleading file comparison | Validate each input before comparing the canonical unsigned bytes. | Change only the nonce in a JSON export. Compare with the original HEX and confirm the nonce is flagged. Reject signed input. |
+| Secret or intent leakage | Keep credentials, raw wallet errors, sensitive calldata and complete drafts out of logs, URLs, analytics, persisted app state and screenshots. | Inspect network requests, storage and the production bundle using synthetic inputs. |
+| Unintended authority | Keep connection, reads, signing and submission separate. Avoid combined sign-and-send methods. | Capture methods with a mock wallet. Confirm that connecting, preparing and signing never trigger submission. |
+| Wallet substitution | Recheck wallet network and account. Verify the recovered sender and the entire unsigned payload. | Mock a changed chain, account, nonce or destination and reject mismatched results. |
+| Unintended submission | Require independent confirmation, chain and payload checks. Prevent duplicate submissions and automatic retries. | Mock a wrong RPC chain, cancellation, double click, timeout and incorrect returned hash. Check the request count. |
+
+## What a simulation proves
+
+[Ethereum JSON-RPC](https://ethereum.org/developers/docs/apis/json-rpc/#eth-call) lets a node execute a call against its view of state. A successful response means the call returned. It does not establish the intended business outcome. An [ERC-20](https://eips.ethereum.org/EIPS/eip-20#token) transfer can return `false` without reverting, and a call to an address without contract code can return empty bytes. Token metadata methods are optional.
+
+**Asset changes** uses `eth_simulateV1` to probe selected balances and allowances around a draft in a simulated block. Changes exclude gas fees. A failed probe is unavailable. Unmeasured assets, internal calls, token taxes and permission changes can escape the report. A contract can return misleading data or behave differently during execution. Check the sender, target, chain, amount and raw bytes independently. Gas estimates can change as state or prices change.
+
+## Release review
+
+1. Inspect changes to dependencies, lockfile, install scripts, wallet permissions, RPC URLs and generated client assets. Keep credentials out of public build variables.
+2. Run the [local checks](../CONTRIBUTING.md). Use synthetic inputs, mock RPC endpoints and mock wallets for signing and broadcast flows. These checks do not verify a live wallet, provider compatibility or on-chain results. Limit any separate live checks to explicit read-only Sepolia operations with public test data.
+3. Follow the [release guide](release.md) to regenerate security headers from the final static export, verify the allowed RPC origins and retain a known-good version for rollback.
+4. For a suspected incident, preserve the affected revision and redacted evidence. Stop distributing the affected build when possible and follow the [reporting policy](../SECURITY.md).

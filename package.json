@@ -1,0 +1,30 @@
+{
+  "name": "txcanvas",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "dev": "turbo run dev --filter=@txcanvas/web",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck && tsc -p tests",
+    "lint": "eslint . --max-warnings 0",
+    "test": "turbo run test",
+    "test:e2e": "playwright test",
+    "preview": "serve apps/web/out -l tcp://127.0.0.1:4173 --no-clipboard",
+    "prepare:site": "node scripts/prepare-site.mjs",
+    "deploy:check": "pnpm build && pnpm prepare:site && pnpm dlx wrangler@4.177.0 deploy --dry-run",
+    "deploy": "pnpm build && pnpm prepare:site && pnpm dlx wrangler@4.177.0 deploy"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.4",
+    "@playwright/test": "1.63.0",
+    "@types/node": "26.6.12",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.5.3",
+    "serve": "^14.2.5",
+    "turbo": "2.11.17",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

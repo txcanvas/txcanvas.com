@@ -1,0 +1,13 @@
+{
+  "name": "txcanvas",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "txcanvas.com", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./apps/web/out",
+    "not_found_handling": "404-page"
+  }
+}

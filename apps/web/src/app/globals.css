@@ -1,0 +1,182 @@
+@import "tailwindcss";
+@source "../../../../packages/ui/src";
+
+@theme inline {
+  --font-sans: "Geist Variable", Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", monospace;
+  --color-background: #090c12;
+  --color-foreground: #f3f5fc;
+  --color-card: #11151e;
+  --color-raised: #1b202c;
+  --color-inset: #0b0e15;
+  --color-line: #2a303e;
+  --color-primary: #516ef5;
+  --color-accent: #8aa6ff;
+  --color-muted-foreground: #a0a9bc;
+  --color-dim: #737e94;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+  button,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid #809eff;
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: #3e529b;
+    color: white;
+  }
+}
+
+@layer components {
+  .shell {
+    width: min(1160px, 90%);
+    margin-inline: auto;
+  }
+  .nav-link {
+    @apply font-medium text-muted-foreground transition-colors hover:text-white;
+  }
+  .intro {
+    height: clamp(158px, 19vh, 202px);
+  }
+  .intro::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 60%;
+    z-index: -1;
+    background: url("/network.svg") no-repeat right center / auto 100%;
+    mask-image: linear-gradient(to right, transparent, black 25%);
+  }
+  h1 {
+    font-size: clamp(32px, 3.1vw, 42px);
+    line-height: 1.18;
+  }
+  .tool {
+    @apply flex h-14 items-center justify-center gap-2 rounded-xl border border-line/85 bg-card text-sm font-medium text-[#d6dbe8] transition-colors;
+  }
+  .tool:hover {
+    @apply border-[#47516a] bg-[#161c29];
+  }
+  .tool[aria-pressed="true"] {
+    @apply border-[#5979f7] bg-[#172344] text-[#a2baff];
+    box-shadow: inset 0 0 20px #4672ff0b;
+  }
+  .workspace {
+    @apply mt-6 grid grid-cols-[1.26fr_1fr] gap-6;
+  }
+  .panel {
+    @apply min-w-0 rounded-2xl border border-line/85 bg-card shadow-sm;
+  }
+  .panel-head {
+    @apply flex h-[78px] items-center justify-between gap-2 border-b border-line/75 px-7;
+  }
+  .panel-head h2 {
+    @apply text-xl font-semibold tracking-[-.025em];
+  }
+  .panel-body {
+    @apply p-7;
+  }
+  @media (min-width: 1101px) and (max-width: 1220px) {
+    .tool {
+      @apply h-16 flex-col gap-1 text-[13px];
+    }
+  }
+  @media (max-width: 960px) {
+    .shell {
+      width: 94%;
+    }
+    .workspace {
+      @apply gap-4;
+    }
+    .panel-head {
+      @apply h-[68px] px-5;
+    }
+    .panel-body {
+      @apply p-5;
+    }
+    .intro::before {
+      background-size: auto 85%;
+      background-position: right -60px center;
+      mask-image: linear-gradient(to right, transparent, black 32%, black 86%, transparent);
+    }
+  }
+  @media (max-width: 800px) {
+    .workspace {
+      @apply mt-4 grid-cols-1;
+    }
+    .intro::before {
+      background-position: right -76px center;
+      mask-image: linear-gradient(to right, transparent 20%, black 55%, black 86%, transparent);
+    }
+    .tool {
+      @apply h-12 gap-2 text-sm;
+    }
+  }
+  @media (max-width: 640px) {
+    .shell {
+      width: calc(100% - 32px);
+    }
+    .nav-link {
+      @apply inline-flex size-8 items-center justify-center;
+    }
+    .tool {
+      @apply h-11 gap-1.5 rounded-lg text-[13px];
+    }
+    .tool svg {
+      width: 17px;
+      height: 17px;
+    }
+    .intro {
+      height: 145px;
+    }
+    .intro h1 {
+      font-size: 27px;
+      max-width: 62%;
+    }
+    .intro p {
+      max-width: 62%;
+      font-size: 13px;
+    }
+    .intro::before {
+      background-size: auto 75%;
+      background-position: right -82px center;
+    }
+    .panel-body {
+      padding: 18px;
+    }
+    .panel-head {
+      @apply px-[18px];
+    }
+    .panel-head h2 {
+      @apply text-lg;
+    }
+    input,
+    textarea {
+      font-size: 16px;
+    }
+  }
+  @media (max-width: 420px) {
+    .shell {
+      width: calc(100% - 24px);
+    }
+    .tool {
+      font-size: 12px;
+    }
+    .intro::before {
+      background-position: right -90px center;
+    }
+  }
+}

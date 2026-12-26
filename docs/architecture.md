@@ -1,0 +1,154 @@
+# Architecture
+
+TxCanvas exports a Next.js App Router site to `apps/web/out`. A maintainer [publishes the static files](release.md) through Wrangler to a Cloudflare Worker. The browser builds and inspects transactions, the wallet signs approved requests and a separate RPC client submits signed bytes after confirmation. The Worker serves assets without relaying transactions.
+
+## Workspace boundaries
+
+| Location | Responsibility | Dependencies |
+| --- | --- | --- |
+| [apps/web](../apps/web) | Routes, tool forms, draft state, asynchronous results, wallet connection | React, Next.js, wagmi, workspace packages |
+| [packages/ui](../packages/ui) | Reusable interactive controls and styles | React, shadcn/ui patterns, Tailwind CSS 4 |
+| [packages/core](../packages/core) | Validation, ABI calls, asset and batch drafts, Safe export, file inspection, message hashing and verification | viem, no browser or RPC access |
+| [packages/sdk](../packages/sdk) | Chain-checked reads, diagnostics, wallet interaction, signed submission and receipt checks | viem and core transaction types |
+
+pnpm links the TypeScript workspaces. Turborepo coordinates repository tasks. Keep chain-specific logic out of reusable controls and browser state out of the transaction builders. New tools can share the same request type and simulation path.
+
+## Local request lifecycle
+
+1. Keep decimal inputs as strings while editing. `buildTransfer` validates addresses, converts the amount to base units and constructs the transfer. `buildTransaction` accepts a target, ETH value and raw calldata. Blank custom value and data default to zero and `0x`.
+2. Both produce `Transaction = { to: Address; value: bigint; data: Hex }`. The value always denotes native wei. For ERC-20 transfers the token amount is an argument in `data`.
+3. Render the preview from the validated object. `serializeTransaction(tx, chainId)` includes the selected chain ID in JSON. `DraftChainId` allows Sepolia (`11155111`, the default) and Ethereum Mainnet (`1`). Changing the selection resets the current tool's inputs without switching the wallet network.
+
+For example, a transfer of 0.000000000000000001 ETH on Sepolia yields this draft.
+
+```json
+{
+  "chainId": "0xaa36a7",
+  "to": "0x1111111111111111111111111111111111111111",
+  "value": "0x1",
+  "data": "0x"
+}
+```
+
+The initial draft omits nonce, fees and gas limit. A sender used to simulate the draft stays separate from the exported fields.
+
+### Asset calls
+
+`buildAssetCall` builds zero-ETH transactions targeting the asset contract. Asset quantities are integer strings in base units and must fit in `uint256`. The owner argument of an NFT transfer is independent of the transaction signer.
+
+| Action | ABI and validation |
+| --- | --- |
+| [ERC-721 transfer](https://eips.ethereum.org/EIPS/eip-721) | `safeTransferFrom(address,address,uint256)` for empty data. Use the four-argument overload with a final `bytes` for nonempty receiver data. |
+| [ERC-1155 transfer](https://eips.ethereum.org/EIPS/eip-1155) | `safeTransferFrom(address,address,uint256,uint256,bytes)` with a positive quantity and optional data defaulting to `0x`. |
+| [ERC-20 approval](https://eips.ethereum.org/EIPS/eip-20#approve) | Use `approve(address,uint256)` with a positive amount to set an allowance. Revoke sets the amount to zero. |
+| NFT operator revocation | `setApprovalForAll(address,bool)` with `false`. |
+| Token supply | `mint(address,uint256)` and `burn(uint256)` templates for matching contracts. Verify their implementations independently. |
+
+`buildApprovalQuery` encodes `allowance` or `isApprovedForAll` using an explicit owner and spender or operator. Only the lookup button calls the RPC. The lookup owner never selects the signing account.
+
+### Batch and Safe exports
+
+`prepareBatch` accepts up to 200 nonempty transfer rows in a comma- or tab-separated input of up to 131,072 characters. An optional header matches the mode. Distribution uses `recipient,amount` and increments the starting nonce in row order. Collection uses `source,amount,nonce` and a shared destination. Repeated recipients in a distribution, repeated sources in a collection and self-collection fail validation. The entire batch uses one chain, asset, gas limit and pair of fee caps.
+
+Every row runs through `buildTransfer` and `prepareSigningFile`. Batch JSON is an ordered array of unsigned objects. Batch HEX has one complete unsigned transaction per line. Source addresses appear only in the collection review. Preserve the row-to-account mapping separately. Inspect accepts an individual row in either format.
+
+`prepareSafeBatch` exports a Safe Transaction Builder v1 JSON file for a single call or distribution. Each entry has `to`, a decimal wei string in `value` and raw `data`. The file also records the chain ID and creation time. The Safe supplies its own nonce and gas policy. TxCanvas neither proposes to a Safe service nor collects owner signatures.
+
+## Unsigned EIP-1559 files
+
+`prepareSigningFile(tx, chainId, fees)` validates the selected chain and draft again, then combines them with the reviewed nonce, gas limit and two fee caps. It returns `json`, `hex` and `maxGasCost` locally. Both formats describe the same unsigned [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559#specification) transaction. Neither includes a sender or signature.
+
+**JSON** is a flat object using JSON-RPC quantity conventions. The following synthetic mainnet fixture matches the [browser test](../tests/signing.spec.ts). The fee inputs are 30 and 1.5 Gwei per gas. The exported fees use wei per gas, and `value` uses wei.
+
+```json
+{
+  "type": "0x2",
+  "chainId": "0x1",
+  "nonce": "0x7",
+  "gas": "0x5208",
+  "maxFeePerGas": "0x6fc23ac00",
+  "maxPriorityFeePerGas": "0x59682f00",
+  "to": "0x1111111111111111111111111111111111111111",
+  "value": "0xde0b6b3a7640001",
+  "data": "0x",
+  "accessList": []
+}
+```
+
+**HEX** is a text file holding viem's unsigned serialization. The `0x02` prefix identifies type 2. It precedes the RLP encoding of nine fields in the following order.
+
+```text
+[chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to, value, data, accessList]
+```
+
+The file contains the bytes before hashing. It cannot be broadcast with `eth_sendRawTransaction`. Import formats vary by signer, so verify compatibility independently.
+
+### Validation limits
+
+- The nonce must be a nonnegative integer no larger than `Number.MAX_SAFE_INTEGER` for exact representation in viem.
+- TxCanvas uses a conservative [calldata floor](https://eips.ethereum.org/EIPS/eip-7623#specification) for export on both networks. The minimum is 21,000 gas plus 10 per zero calldata byte and 40 per nonzero byte. The maximum is [16,777,216 units](https://eips.ethereum.org/EIPS/eip-7825#specification). Execution may require more than the minimum.
+- Each fee accepts up to nine decimal places in Gwei. The maximum fee must be positive, and the priority fee must be between zero and that maximum. The sum of `value` and `maxGasCost = gas × maxFeePerGas` must fit in `uint256`.
+
+## Local file inspection
+
+Inspect reads one or two files or pasted text inputs in the browser, up to 4 MiB each. `inspectSigningFile` accepts the full unsigned JSON and HEX formats above, restricted to Mainnet or Sepolia and an empty access list. Signed transactions, other transaction types and incomplete draft JSON are outside this format.
+
+JSON must contain exactly the ten fields shown above, each once. Use lowercase hex quantities without leading zeros. HEX must decode to nine fields and match the bytes reconstructed by `prepareSigningFile`. Both paths apply the same address, calldata and fee checks as export.
+
+Comparison uses the canonical unsigned bytes, so JSON layout and file format do not affect the result. If the bytes differ, Inspect identifies the changed fields. It checks the file's own chain ID against the current selection without switching networks, requesting a wallet or adding the file to history.
+
+## ABI handling
+
+Encoder, Decoder and Contract accept a manual signature or a function selected from an imported [JSON ABI](https://docs.soliditylang.org/en/latest/abi-spec.html#json). `importAbi` reads an array or the `abi` field of a contract artifact. It retains overloads by input type and rejects conflicting declarations for the same signature. Contract Read lists `view` and `pure` functions with return values. Write accepts `payable` and `nonpayable` functions and rejects nonzero ETH for nonpayable calls. The write path passes the target, native value and encoded data to Builder locally. Importing a declaration performs no contract read.
+
+`encodeCall` accepts one human-readable function signature and a JSON array of arguments in declaration order. Quote large integers so the JSON parser preserves their digits. `decodeCall` uses a matching signature or checks the supported ERC-20 methods. It re-encodes the arguments and requires a byte-for-byte match to reject hidden trailing bytes and noncanonical input.
+
+The [ABI specification](https://docs.soliditylang.org/en/latest/abi-spec.html#function-selector) defines the first four bytes of function calldata as the selector. Return types are absent from the selector, so contract reads need a declaration such as `function balanceOf(address) view returns (uint256)`.
+
+## Network sessions and RPC
+
+`createSession` in [the web app](../apps/web/src/lib/network.ts) binds a chain ID, endpoint, mode and abort signal. The initial session is Sepolia. Mainnet defaults to offline. An offline session starts with an aborted read signal and no submission client. Online Mainnet needs an explicit opt-in for that session. Changing the network or mode closes the old session, invalidates pending work and replaces the form state. No session choice persists across reloads. Cancellation cannot recall a request already received by a provider.
+
+| Network | Default RPC endpoint | Public build variable |
+| --- | --- | --- |
+| Sepolia | `https://ethereum-sepolia-rpc.publicnode.com` | `NEXT_PUBLIC_SEPOLIA_RPC_URL` |
+| Ethereum Mainnet | `https://ethereum-rpc.publicnode.com` | `NEXT_PUBLIC_MAINNET_RPC_URL` |
+
+Use a browser-accessible endpoint that allows requests from the site origin. The URL appears in client code. Keep credentials out of public variables and rebuild after changes. `createReadClient` verifies `eth_chainId` against the selected chain before sending addresses or calldata. The RPC target is independent of the wallet network. The read client disables off-chain lookups, HTTP redirects and automatic retries. Errors omit raw provider messages and request details.
+
+| Client operation | Data source | Result |
+| --- | --- | --- |
+| `getStatus()` | `eth_blockNumber`, `eth_gasPrice` | Block number and price in wei per gas |
+| `getBalance(address, token?)` | `eth_getBalance` or token `balanceOf` | Integer balance in base units |
+| `getToken(address)` | Token `symbol` and `decimals` | Display and conversion metadata |
+| `readContract(address, data, signature)` | `eth_call` with a declared view or pure function | Result decoded using the declared returns |
+| `simulate(tx, from?)` | `eth_call`, `eth_estimateGas`, `eth_gasPrice` | Raw result bytes, gas units, gas price and estimated fee in wei |
+| `diagnose(tx, from)` | `eth_simulateV1` against the latest block | Execution status, gas used, selected balance and allowance readings, recognized errors |
+| `suggestFees(tx, from)` | Pending transaction count, gas estimate, suggested priority fee and latest block base fee | Editable nonce, gas limit and fee caps |
+
+The fee estimate multiplies gas units by the quoted gas price. These [JSON-RPC requests](https://ethereum.org/developers/docs/apis/json-rpc/#eth-call) can observe different blocks. There is no guarantee of a consistent snapshot, inclusion or final cost.
+
+Fee suggestions use the pending nonce and a maximum fee per gas of twice the base fee plus the suggested priority fee. For a zero-ETH Sepolia call only, an RPC estimate of at least 15,000 gas but below the export minimum is raised to that minimum. All other estimates pass unchanged to `prepareSigningFile`, which rejects out-of-range values. Basic simulation displays the original estimate. See the [read-only Sepolia check](sepolia-check.md).
+
+Diagnostics execute a sequence of probes, the draft and the same probes again in a single simulated block. Multicall3 supplies native balance readings for the sender and destination. Canonical ERC-20 `transfer`, `approve` and `transferFrom` calldata enable token balance probes and, where applicable, allowance probes. The simulated draft uses zero gas price and validation is disabled. Deltas exclude transaction fees. Failed or malformed probes yield unavailable readings. A provider that lacks this method can still support basic simulation.
+
+## Wallet connections and messages
+
+The app uses wagmi to discover injected browser providers through EIP-6963, with a legacy `window.ethereum` fallback. Wallet support for transaction signing, personal messages and typed data varies by method. See [wallet compatibility](wallets.md).
+
+`reviewMessage` accepts up to 64 KiB. The EIP-191 path preserves the exact UTF-8 text and the EIP-712 path validates the field schema and chain-specific domain. Both compute a digest locally. `verifyMessageSignature` checks a 65-byte signature against the expected externally owned account. Wallet signing rechecks the account and chain, requests only the selected message method and verifies the result locally. This path never calls the transaction submission client.
+
+## Signing and signed submission
+
+1. `signWithWallet` validates the reviewed unsigned bytes, chain and account. It checks `eth_accounts` and `eth_chainId` on the connected provider and requests only `eth_signTransaction`. Wallets that cannot sign without sending can use the external file workflow.
+2. `inspectSignedTransaction` accepts raw type 2 HEX. Broadcast accepts text files up to 4 MiB. The signed list has the nine unsigned fields followed by parity, `r` and `s`. It validates the unsigned portion through `inspectSigningFile`, verifies canonical serialization, recovers the sender and calculates the transaction hash locally. Wallet output must match both the reviewed unsigned bytes and the connected account. The wallet context is checked again before returning the result.
+3. Broadcast accepts signed bytes separately. After confirmation, `createSubmissionClient` checks the signed payload against the reviewed sender, hash and selected chain, then verifies the RPC chain. A single `eth_sendRawTransaction` must return the local hash. A missing response or mismatched hash leaves submission uncertain. There is no automatic retry.
+4. A manual receipt lookup checks the chain and calls `eth_getTransactionReceipt`. A null result is inconclusive. The client checks the returned hash, block number and success or failure status. This is a provider report of inclusion and execution at a block. It cannot prove finality or the intended token movement.
+
+The current tab tracks submission status by hash, without storing signed bytes in history. An uncertain response blocks another submission of those bytes. If a manual check finds no receipt, the user can reopen review and provide fresh consent. A missing receipt can also mean that a transaction is still pending. Check the hash independently. The in-memory guard does not span tabs or survive a reload.
+
+## Failure handling and tests
+
+Keep local validation independent of RPC availability. Associate each asynchronous result with the draft, network and account used for its request. Ignore late responses after input changes and label estimates as estimates. Distinguish wallet rejection from RPC failure. When the failure cause is uncertain, identify the operation that failed and the inputs to check.
+
+Use Vitest for deterministic conversion, ABI and mocked RPC tests. Exercise browser behavior with Playwright. Keep live Sepolia checks separate from repeatable tests so a provider outage cannot produce a false application regression. See [contributing](../CONTRIBUTING.md) for local checks and the [security design](security.md) for trust boundaries.

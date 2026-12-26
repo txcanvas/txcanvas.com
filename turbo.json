@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "env": ["NEXT_PUBLIC_SEPOLIA_RPC_URL", "NEXT_PUBLIC_MAINNET_RPC_URL"],
+      "outputs": [".next/**", "!.next/cache/**", "out/**"]
+    },
+    "dev": { "cache": false, "persistent": true, "passThroughEnv": ["NEXT_PUBLIC_SEPOLIA_RPC_URL", "NEXT_PUBLIC_MAINNET_RPC_URL"] },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": { "dependsOn": ["^test"] }
+  }
+}
