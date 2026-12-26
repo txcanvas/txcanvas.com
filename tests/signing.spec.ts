@@ -111,10 +111,18 @@ for (const [name, chainId, offline] of [
     const preview = page.getByRole("dialog");
     await expect(preview).toContainText(name + " · " + chainId);
     await expect(preview).toContainText(
-      name.startsWith("Arbitrum") ? "Arbitrum gas estimates" : "L2 execution only",
+      name.startsWith("Arbitrum")
+        ? "Arbitrum gas estimates"
+        : name.startsWith("Linea")
+          ? "Use a fresh Linea fee estimate"
+          : "L2 execution only",
     );
     const json = await downloadText(page, "JSON");
-    expect(JSON.parse(json)).toMatchObject({ chainId: "0x" + chainId.toString(16), to: recipient });
+    expect(JSON.parse(json)).toMatchObject({
+      chainId: "0x" + chainId.toString(16),
+      to: recipient,
+      value: "0x" + (10n ** 17n).toString(16),
+    });
     expect(JSON.parse(json)).toEqual(JSON.parse(await preview.locator("pre").innerText()));
     await preview.getByRole("button", { name: "HEX", exact: true }).click();
     const hex = await downloadText(page, "HEX");
