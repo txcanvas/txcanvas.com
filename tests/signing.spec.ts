@@ -93,6 +93,10 @@ for (const [name, chainId, offline] of [
   ["Linea", 59144, true],
   ["Ink Sepolia", 763373, false],
   ["Linea Sepolia", 59141, false],
+  ["Soneium", 1868, true],
+  ["MegaETH", 4326, true],
+  ["Soneium Minato", 1946, false],
+  ["MegaETH Testnet", 6343, false],
 ] as const) {
   test(name + " binds both unsigned downloads to the selected network", async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -113,9 +117,11 @@ for (const [name, chainId, offline] of [
     await expect(preview).toContainText(
       name.startsWith("Arbitrum")
         ? "Arbitrum gas estimates"
-        : name.startsWith("Linea")
-          ? "Use a fresh Linea fee estimate"
-          : "L2 execution only",
+        : name.startsWith("MegaETH")
+          ? "Use a fresh MegaETH fee estimate"
+          : name.startsWith("Linea")
+            ? "Use a fresh Linea fee estimate"
+            : "L2 execution only",
     );
     const json = await downloadText(page, "JSON");
     expect(JSON.parse(json)).toMatchObject({

@@ -21,6 +21,10 @@ export const networks = {
   59144: { short: "Linea", name: "Linea", compact: "Linea" },
   763373: { short: "Ink Sepolia", name: "Ink Sepolia", compact: "Ink Sep." },
   59141: { short: "Linea Sepolia", name: "Linea Sepolia", compact: "Linea Sep." },
+  1868: { short: "Soneium", name: "Soneium", compact: "Soneium" },
+  4326: { short: "MegaETH", name: "MegaETH", compact: "MegaETH" },
+  1946: { short: "Soneium Minato", name: "Soneium Minato", compact: "Minato" },
+  6343: { short: "MegaETH Testnet", name: "MegaETH Testnet", compact: "Mega Test" },
 } satisfies Record<DraftChainId, { short: string; name: string; compact: string }>;
 
 export function networkSlug(chainId: DraftChainId) {
@@ -48,6 +52,10 @@ export const rpcUrls = {
   59144: process.env.NEXT_PUBLIC_LINEA_RPC_URL || rpcDefaults[59144],
   763373: process.env.NEXT_PUBLIC_INK_SEPOLIA_RPC_URL || rpcDefaults[763373],
   59141: process.env.NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL || rpcDefaults[59141],
+  1868: process.env.NEXT_PUBLIC_SONEIUM_RPC_URL || rpcDefaults[1868],
+  4326: process.env.NEXT_PUBLIC_MEGAETH_RPC_URL || rpcDefaults[4326],
+  1946: process.env.NEXT_PUBLIC_SONEIUM_MINATO_RPC_URL || rpcDefaults[1946],
+  6343: process.env.NEXT_PUBLIC_MEGAETH_TESTNET_RPC_URL || rpcDefaults[6343],
 } satisfies Record<DraftChainId, string>;
 
 export function shorten(value: string) {

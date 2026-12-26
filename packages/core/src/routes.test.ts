@@ -179,7 +179,9 @@ describe("chain-specific swap routes", () => {
   });
 
   it("rejects testnets, unlisted tokens, unsupported routers and looping paths", () => {
-    const testnets = [11155111, 11155420, 84532, 421614, 1301, 999999999, 4801, 919, 763373, 59141] as const;
+    const testnets = [
+      11155111, 11155420, 84532, 421614, 1301, 999999999, 4801, 919, 763373, 59141, 1946, 6343,
+    ] as const;
     for (const chainId of testnets) {
       expect(() => buildSwapQuery({ ...input, chainId })).toThrow(/mainnet/);
     }
@@ -234,7 +236,7 @@ describe("Standard Bridge ETH deposits", () => {
 
 describe("extended mainnet routes", () => {
   const wrapped = "0x4200000000000000000000000000000000000006";
-  const chains = [1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144] as const;
+  const chains = [1, 10, 8453, 42161, 130, 7777777, 34443, 57073, 59144, 1868, 4326] as const;
 
   it("uses native USDC on Unichain and bridged USDzC on Zora", () => {
     for (const [chainId, router, stable, symbol] of [
@@ -357,10 +359,11 @@ describe("Uniswap V3 direct ERC-20 trades", () => {
   });
 
   it("offers a WETH route on every verified V3 deployment without sending native ETH", () => {
-    for (const chainId of [1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144] as const) {
+    const chains = [1, 10, 8453, 42161, 130, 7777777, 480, 57073, 59144, 1868, 4326] as const;
+    for (const chainId of chains) {
       const route = { ...input, chainId, protocol: "v3", pay: "WETH" } as const;
       const quote = buildSwapQuote(route, "Uniswap V3", "1", startedAt);
-      expect(quote.receive.symbol).toBe(chainId === 7777777 ? "USDzC" : "USDC");
+      expect(quote.receive.symbol).toBe(swapMarket(chainId).defaultReceive);
       expect(quote.approval?.to).toBe(swapMarket(chainId).weth);
       expect(quote.tx.value).toBe(0n);
       expect(quote.tx.to).not.toBe(buildSwapQuery(route).quoter);
@@ -494,5 +497,66 @@ describe("additional token deployments", () => {
       const router = swapMarket(57073, protocol).routers[0].address;
       expect(() => buildSwapQuery({ ...trade, recipient: router })).toThrow(/recipient/);
     }
+  });
+});
+
+describe("Soneium and MegaETH", () => {
+  it("defaults to bridged USDC.e or MegaUSD with the correct address, precision and V2 router", () => {
+    const wrapped = "0x4200000000000000000000000000000000000006";
+    for (const [chainId, symbol, token, router, units] of [
+      [
+        1868,
+        "USDC.e",
+        "0xba9986d2381edf1da03b0b9c1f8b00dc4aacc369",
+        "0x273f68c234fa55b550b40e563c4a488e0d334320",
+        10n ** 6n,
+      ],
+      [
+        4326,
+        "USDm",
+        "0xfafddbb3fc7688494971a79cc65dca3ef82079e7",
+        "0xb73055db2b3a3eae87a331dd88e4a80b43602690",
+        10n ** 18n,
+      ],
+    ] as const) {
+      const trade = { ...input, chainId };
+      const quote = buildSwapQuote(trade, "Uniswap V2", "1", startedAt);
+      expect(quote.path.map((t) => t.toLowerCase())).toEqual([wrapped, token]);
+      expect(quote.receive.symbol).toBe(symbol);
+      expect(quote.amountOut).toBe(units);
+      expect(quote.minimumOut).toBe((units * 995n) / 1000n);
+      expect(quote.tx.to.toLowerCase()).toBe(router);
+      expect(quote.tx.value).toBe(125000000000000000n);
+      expect(quote.approval).toBeUndefined();
+      const v3 = buildSwapQuery({ ...trade, protocol: "v3", pay: "WETH" });
+      expect(v3.path).toEqual(quote.path);
+      expect(() => buildSwapQuery({ ...trade, receive: "USDC" })).toThrow(/asset/);
+      expect(() => buildSwapQuery({ ...trade, protocol: "velodrome" })).toThrow(/protocol/);
+    }
+  });
+
+  it("distinguishes token units and restricts approvals to the input asset and selected venue", () => {
+    const trade = {
+      ...input,
+      chainId: 4326,
+      pay: "USDT0",
+      amount: "0.000001",
+      receive: "USDm",
+      protocol: "v3",
+      fee: 500,
+    } as const;
+    const quote = buildSwapQuote(trade, "Uniswap V3", "0.000000000000000001", startedAt);
+    expect(quote.approval?.to.toLowerCase()).toBe("0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb");
+    expect(decodeCall(quote.approval!.data).args).toEqual([quote.tx.to, "1"]);
+    expect(quote.minimumOut).toBe(1n);
+    expect(quote.tx.value).toBe(0n);
+    expect(() => buildSwapQuery({ ...trade, amount: "0.0000001" })).toThrow(/6 decimal/);
+    expect(() => buildSwapQuery({ ...trade, receive: "mUSD" })).toThrow(/MegaETH/);
+    expect(() => buildSwapQuery({ ...trade, chainId: 1868 })).toThrow(/Soneium/);
+    const linea = buildSwapQuery({ ...input, chainId: 59144, pay: "mUSD", amount: "0.000001" });
+    expect(linea.amountIn).toBe(1n);
+    const soneium = buildSwapQuery({ ...input, chainId: 1868, pay: "rETH" });
+    expect(soneium.pay.pathToken.toLowerCase()).toBe("0x94cac393f3444cef63a651ffc18497e7e8bd036a");
+    expect(soneium.amountIn).toBe(125000000000000000n);
   });
 });

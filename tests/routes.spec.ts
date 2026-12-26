@@ -531,3 +531,63 @@ test("Linea prepares an exact V3 approval locally and disables trading on its te
   await expect(page.getByText(/Sepolia pools are unsupported/)).toBeVisible();
   expect(requests).toEqual([]);
 });
+
+test("Soneium builds a bridged USDC.e swap offline and clears it on Minato", async ({ page, baseURL }) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "Soneium");
+  await button(page, "Swap").click();
+  await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue("USDC.e");
+  await expect(page.getByText(/USDC.e is bridged/)).toBeVisible();
+  await expect(page.getByText(/Native USDC has a separate contract/)).toBeHidden();
+  await expect(page.getByRole("option", { name: "USDC", exact: true })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Swap path" }).selectOption("rETH");
+  await page.getByLabel("Pay ETH").fill("0.1");
+  await page.getByLabel("Recipient of USDC.e").fill(recipient);
+  await page.getByLabel("External quote (USDC.e)").fill("1.000001");
+  await button(page, "Preview swap").click();
+  await expect(page.getByText("0.995001 USDC.e", { exact: true })).toBeVisible();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x273f68c234fa55b550b40e563c4a488e0d334320/i,
+  );
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  const reth = address("0x94cac393f3444cef63a651ffc18497e7e8bd036a");
+  const bridged = address("0xba9986d2381edf1da03b0b9c1f8b00dc4aacc369");
+  expect(data.endsWith(word(3n) + address(opWeth) + reth + bridged)).toBe(true);
+  await changeChain(page, "Soneium", "Soneium Minato");
+  await button(page, "Swap").click();
+  await expect(button(page, "V2 trade")).toBeHidden();
+  await expect(button(page, "Wrap ETH")).toBeHidden();
+  expect(requests).toEqual([]);
+});
+
+test("MegaETH preserves exact USDT0 and USDm units in offline V3 calldata", async ({ page, baseURL }) => {
+  const { requests } = await setup(page, baseURL!);
+  await changeChain(page, "Sepolia", "MegaETH");
+  await button(page, "Swap").click();
+  await button(page, "V3 trade").click();
+  await expect(page.getByRole("combobox", { name: "Receive token" })).toHaveValue("USDm");
+  await expect(page.getByText(/USDm is MegaUSD/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Pay token" }).selectOption("USDT0");
+  await page.getByRole("combobox", { name: "V3 pool fee" }).selectOption("500");
+  await page.getByLabel("Pay USDT0").fill("1");
+  await page.getByLabel("Recipient of USDm").fill(recipient);
+  await page.getByLabel("External quote (USDm)").fill("1.000000000000000001");
+  await button(page, "Preview swap").click();
+  await expect(button(page, "Open exact approval in builder")).toBeVisible();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(
+    /0x48020de9208bafc183f5cad5118ffbe8f0f913f5/i,
+  );
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
+  const data = await page.getByLabel("Calldata", { exact: true }).inputValue();
+  const usdt0 = address("0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb");
+  const usdm = address("0xfafddbb3fc7688494971a79cc65dca3ef82079e7");
+  expect(data).toContain("04e45aaf" + usdt0 + usdm + word(500n));
+  expect(data).toContain(address(recipient) + word(1000000n) + word(995000000000000001n));
+  await changeChain(page, "MegaETH", "MegaETH Testnet");
+  await button(page, "Swap").click();
+  await expect(button(page, "V3 trade")).toBeHidden();
+  await expect(button(page, "Wrap ETH")).toBeHidden();
+  expect(requests).toEqual([]);
+});

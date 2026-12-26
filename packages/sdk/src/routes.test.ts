@@ -299,3 +299,65 @@ describe("Ink and Linea swap reads", () => {
     expect(decodeCall(route, tuple).args).toEqual(["10000000", [[...uni.path, true]]]);
   });
 });
+
+describe("Soneium and MegaETH swap reads", () => {
+  it("uses the correct V2 and V3 deployments and preserves raw units at every hop", async () => {
+    for (const [chainId, pay, amount, router, quoter, spender] of [
+      [
+        1868,
+        "USDC.e",
+        10000000n,
+        "0x273f68c234fa55b550b40e563c4a488e0d334320",
+        "0x3e6c707d0125226ff60f291b6bd1404634f00aba",
+        "0x7e40db01736f88464e5f4e42394f3d5bbb6705b9",
+      ],
+      [
+        4326,
+        "USDm",
+        10000000000000000000n,
+        "0xb73055db2b3a3eae87a331dd88e4a80b43602690",
+        "0x31db60c6a4c71909674094b404597762df424ae7",
+        "0x48020de9208bafc183f5cad5118ffbe8f0f913f5",
+      ],
+    ] as const) {
+      const session = { ...mockSession(), chainId };
+      const trade = { ...input, chainId, pay, receive: "wstETH" } as const;
+      session.rpc.readContract
+        .mockRejectedValueOnce(new Error("Missing direct pair"))
+        .mockResolvedValueOnce([amount, 1234n, 900n])
+        .mockResolvedValueOnce([700n, 1n << 96n, 0, 80000n])
+        .mockResolvedValueOnce(amount);
+      const [v2] = await compareSwapQuotes(session, { ...trade, via: "ETH" });
+      expect(v2.tx.to.toLowerCase()).toBe(router);
+      expect(v2.amountIn).toBe(amount);
+      expect(v2.amountOut).toBe(900n);
+      expect(v2.via?.symbol).toBe("ETH");
+      const [v3] = await compareSwapQuotes(session, { ...trade, protocol: "v3", fee: 500 });
+      expect(v3.tx.to.toLowerCase()).toBe(spender);
+      expect(v3.amountIn).toBe(amount);
+      expect(await readSwapAllowance(session, v3, owner)).toBe(amount);
+      const calls = session.rpc.readContract.mock.calls;
+      expect(calls.map(([to]) => to.toLowerCase())).toEqual([
+        router,
+        router,
+        quoter,
+        v3.pay.pathToken.toLowerCase(),
+      ]);
+      expect(decodeCall(calls[3][1], calls[3][2]).args).toEqual([owner, v3.tx.to]);
+      expect(calls[2][1].startsWith("0xc6a5026a")).toBe(true);
+      expect(JSON.stringify(calls)).not.toContain(recipient.slice(2));
+    }
+  });
+
+  it("rejects mismatched networks and testnets before quoting", async () => {
+    const session = { ...mockSession(), chainId: 4326 as const };
+    const trade = { ...input, pay: "ETH", chainId: 1868 } as const;
+    await expect(compareSwapQuotes(session, trade)).rejects.toThrow(/session/);
+    for (const chainId of [1946, 6343] as const) {
+      await expect(compareSwapQuotes({ ...session, chainId }, { ...trade, chainId })).rejects.toThrow(
+        /session/,
+      );
+    }
+    expect(session.rpc.readContract).not.toHaveBeenCalled();
+  });
+});

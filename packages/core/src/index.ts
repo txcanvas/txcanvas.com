@@ -4,6 +4,7 @@ export * from "./assets";
 export * from "./arb-bridge";
 export * from "./cctp";
 export * from "./oft";
+export * from "./stargate";
 export * from "./messages";
 export * from "./multisig";
 export * from "./issuance";

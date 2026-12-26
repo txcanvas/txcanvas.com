@@ -1,28 +1,42 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { formatEther, formatUnits } from "viem";
-import { buildOftSend, oftChains, type DraftChainId, type Transaction } from "@txcanvas/core";
-import { quoteOft } from "@txcanvas/sdk";
+import {
+  buildOftSend,
+  buildStargateSend,
+  stargateChains,
+  oftChains,
+  type DraftChainId,
+  type Transaction,
+} from "@txcanvas/core";
+import { quoteOft, quoteStargate } from "@txcanvas/sdk";
 import { Button } from "@txcanvas/ui/button";
 import { message, networks } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
 import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
+import { LayerZeroStatus } from "./layerzero-status";
 import type { DirectRoute } from "./cctp";
 
 const note = "text-[13px] leading-relaxed text-muted-foreground";
 const empty = { recipient: "", refund: "", amount: "", minimum: "", nativeFeeWei: "" };
 type Props = {
+  asset: "USDT0" | "ETH";
   destination: DraftChainId;
   select: (route: DirectRoute) => void;
   openBuilder: (tx: Transaction) => void;
 };
 
-export function OftTransfer({ destination, select, openBuilder }: Props) {
+export function OftTransfer({ asset, destination, select, openBuilder }: Props) {
+  const native = asset === "ETH";
+  const chains = native ? stargateChains : oftChains;
+  const quoteTransfer = native ? quoteStargate : quoteOft;
+  const build = native ? buildStargateSend : buildOftSend;
+  const decimals = native ? 18 : 6;
   const { chainId: source, offline, endpoint, signal } = useNetwork();
-  const from = oftChains.find((x) => x.chainId === source)!;
-  const to = oftChains.find((x) => x.chainId === destination)!;
+  const from = chains.find((x) => x.chainId === source)!;
+  const to = chains.find((x) => x.chainId === destination)!;
   const [input, setInput] = useState(empty);
-  const [draft, setDraft] = useState<ReturnType<typeof buildOftSend>>();
+  const [draft, setDraft] = useState<ReturnType<typeof build>>();
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const quote = useRequest<{ at: number; minimum: string; nativeFeeWei: string }>();
@@ -34,7 +48,7 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
     quote.reset();
     setError("");
     setDraft(undefined);
-    const manual = "minimum" in fields || "nativeFeeWei" in fields;
+    const manual = ("minimum" in fields && !quote.result) || "nativeFeeWei" in fields;
     setInput({ ...input, ...(manual ? {} : { minimum: input.amount, nativeFeeWei: "" }), ...fields });
   }
   async function getQuote() {
@@ -43,7 +57,7 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
     const controller = new AbortController();
     active.current = controller;
     const result = await quote.run(async () => ({
-      ...(await quoteOft({
+      ...(await quoteTransfer({
         ...input,
         source,
         destination,
@@ -76,19 +90,19 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
           setDraft(undefined);
           setError("");
           try {
-            setDraft(buildOftSend({ ...input, source, destination }));
+            setDraft(build({ ...input, source, destination }));
           } catch (err) {
             setError(message(err));
           }
         }}
       >
         <div className="panel-head">
-          <h2>Send USDT0</h2>
-          <span className={note}>LayerZero OFT</span>
+          <h2>Send {asset}</h2>
+          <span className={note}>{native ? "Stargate V2 · Taxi" : "LayerZero OFT"}</span>
         </div>
         <div className="panel-body grid grid-cols-1 gap-5">
           <label className="grid min-w-0 gap-2 font-medium">
-            USDT0 destination
+            {asset} destination
             <select
               className="h-12 w-full min-w-0 rounded-lg border border-line bg-inset px-3"
               value={destination}
@@ -97,11 +111,11 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
                   source,
                   destination: Number(e.target.value) as DraftChainId,
                   receiving: false,
-                  oft: true,
+                  asset,
                 })
               }
             >
-              {oftChains
+              {chains
                 .filter((x) => x.chainId !== source)
                 .map((x) => (
                   <option key={x.chainId} value={x.chainId}>
@@ -123,11 +137,17 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
             onChange={(refund) => edit({ refund })}
           />
           <Field
-            label="Send amount (USDT0)"
+            label={"Send amount (" + asset + ")"}
             numeric
             value={input.amount}
             onChange={(amount) => edit({ amount, minimum: amount, nativeFeeWei: "" })}
           />
+          {native && (
+            <p className={note}>
+              Send native ETH directly to {networks[destination].name}. Enter multiples of 0.000001 ETH. The
+              source transaction also pays a messaging fee.
+            </p>
+          )}
           {!offline && (
             <div className="grid gap-3 rounded-lg border border-line p-4 text-[13px]">
               <code className="break-all text-xs">{endpoint}</code>
@@ -141,16 +161,17 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
                     if (!e.target.checked) edit({});
                   }}
                 />
-                Allow a read-only OFT quote. The source RPC sees the destination, recipient and amount.
+                Allow a read-only {native ? "Stargate" : "OFT"} quote. The source RPC sees the destination,
+                recipient and amount.
               </label>
               <Button type="button" variant="outline" disabled={!consent || quote.pending} onClick={getQuote}>
-                {quote.pending ? "Checking…" : "Get OFT quote"}
+                {quote.pending ? "Checking…" : native ? "Get Stargate quote" : "Get OFT quote"}
               </Button>
               <ErrorNote>{quote.error}</ErrorNote>
             </div>
           )}
           <Field
-            label="Minimum received (USDT0)"
+            label={"Minimum received (" + asset + ")"}
             numeric
             value={input.minimum}
             onChange={(minimum) => edit({ minimum })}
@@ -165,15 +186,17 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
             {quote.result
               ? "Quote applied. Refresh within 90 seconds."
               : "Use a current quote for this exact transfer. Enter at least 99% of the amount as the minimum."}{" "}
-            Pay the messaging fee in ETH and budget source gas separately.
+            {native
+              ? "The minimum includes any pool fee or reward. Verify the route and fee again before signing."
+              : "Pay the messaging fee in ETH and budget source gas separately."}
           </p>
           <ErrorNote>{error}</ErrorNote>
           <Button type="submit" size="lg" disabled={quote.pending}>
-            Preview USDT0 transfer <ArrowRight />
+            Preview {asset} transfer <ArrowRight />
           </Button>
         </div>
       </form>
-      <section className="panel" aria-label="USDT0 transfer" aria-live="polite">
+      <section className="panel" aria-label={asset + " transfer"} aria-live="polite">
         <div className="panel-head">
           <h2>
             {networks[source].name} → {networks[destination].name}
@@ -184,36 +207,79 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
             <Row label="Endpoint IDs">
               {from.eid} → {to.eid}
             </Row>
-            <Row label="Source token">
-              <code className="text-xs">{from.token}</code>
-            </Row>
-            <Row label="Send contract">
-              <code className="text-xs">{from.oft}</code>
-            </Row>
-            <Row label="Target token">
-              <code className="text-xs">{to.token}</code>
-            </Row>
-            <Row label="Target OFT">
-              <code className="text-xs">{to.oft}</code>
-            </Row>
+            {"pool" in from && "pool" in to ? (
+              <>
+                <Row label="Source pool">
+                  <code className="text-xs">{from.pool}</code>
+                </Row>
+                <Row label="Target pool">
+                  <code className="text-xs">{to.pool}</code>
+                </Row>
+                <Row label="Delivery">Native ETH · Taxi</Row>
+              </>
+            ) : "oft" in from && "oft" in to ? (
+              <>
+                <Row label="Source token">
+                  <code className="text-xs">{from.token}</code>
+                </Row>
+                <Row label="Send contract">
+                  <code className="text-xs">{from.oft}</code>
+                </Row>
+                <Row label="Target token">
+                  <code className="text-xs">{to.token}</code>
+                </Row>
+                <Row label="Target OFT">
+                  <code className="text-xs">{to.oft}</code>
+                </Row>
+              </>
+            ) : null}
             {draft && (
               <>
                 <Row label="Recipient">{draft.recipient}</Row>
                 <Row label="Refund on source">{draft.refund}</Row>
-                <Row label="Send">{formatUnits(draft.amount, 6)} USDT0</Row>
-                <Row label="Minimum received">{formatUnits(draft.minimum, 6)} USDT0</Row>
-                <Row label="Messaging fee">{formatEther(draft.tx.value)} ETH</Row>
+                <Row label="Send">
+                  {formatUnits(draft.amount, decimals)} {asset}
+                </Row>
+                <Row label="Minimum received">
+                  {formatUnits(draft.minimum, decimals)} {asset}
+                </Row>
+                {native && quote.result && draft.minimum !== draft.amount && (
+                  <Row label={draft.minimum < draft.amount ? "Quoted pool fee" : "Quoted reward"}>
+                    {formatEther(
+                      draft.minimum < draft.amount
+                        ? draft.amount - draft.minimum
+                        : draft.minimum - draft.amount,
+                    )}{" "}
+                    ETH
+                  </Row>
+                )}
+                <Row label="Messaging fee">{formatEther(draft.nativeFeeWei)} ETH</Row>
+                {native && (
+                  <Row label="Value before gas">
+                    <span className="text-accent">{formatEther(draft.tx.value)} ETH</span>
+                  </Row>
+                )}
               </>
             )}
           </dl>
           <p className="rounded-lg bg-amber-300/10 p-4 text-[13px] leading-relaxed text-amber-200">
-            Verify both USDT0 contracts and control of the recipient and refund addresses. This direct route
-            uses the source OFT without a token approval. Delivery happens on the destination network. Save
-            the transaction hash and check delivery before retrying.
+            {native
+              ? "Verify that the destination recipient can accept native ETH and the source refund address is yours. No token approval or wrapping is required. A contract rejecting ETH may require a delivery retry."
+              : "Verify both USDT0 contracts and control of the recipient and refund addresses. This direct route uses the source OFT without a token approval."}{" "}
+            Save the source hash and check destination delivery before retrying.
           </p>
           {draft && (
             <>
-              <CodeOutput text={draft.tx.data} label="Copy OFT calldata" />
+              {native && (
+                <p className={note}>
+                  The transaction value includes the ETH transfer and messaging fee. Set source gas separately
+                  in Builder.
+                </p>
+              )}
+              <CodeOutput
+                text={draft.tx.data}
+                label={native ? "Copy Stargate calldata" : "Copy OFT calldata"}
+              />
               <Button
                 type="button"
                 onClick={() => {
@@ -224,6 +290,7 @@ export function OftTransfer({ destination, select, openBuilder }: Props) {
               </Button>
             </>
           )}
+          <LayerZeroStatus destination={destination} asset={asset} />
         </div>
       </section>
     </div>

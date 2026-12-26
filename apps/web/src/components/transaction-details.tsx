@@ -1,5 +1,6 @@
 import {
   cctpChains,
+  stargateChains,
   decodeCctpMessage,
   decodeAssetCall,
   decodeCall,
@@ -29,9 +30,11 @@ export function Layer2FeeNote({ chainId }: { chainId: DraftChainId }) {
     <p className="mt-2 text-xs leading-relaxed text-amber-200">
       {chainId === 42161 || chainId === 421614
         ? "Arbitrum gas estimates include the L1 data component. Use a fresh Arbitrum estimate even for ETH transfers. The data cost can change."
-        : chainId === 59144 || chainId === 59141
-          ? "Use a fresh Linea fee estimate and confirm the total in your wallet. Fees can change before submission."
-          : "Gas figures cover L2 execution only. Allow extra ETH for L1 data and any operator fee. Check the total in your wallet."}
+        : chainId === 4326 || chainId === 6343
+          ? "Use a fresh MegaETH fee estimate. Gas and resource limits are chain-specific. Verify the full cost before signing."
+          : chainId === 59144 || chainId === 59141
+            ? "Use a fresh Linea fee estimate and confirm the total in your wallet. Fees can change before submission."
+            : "Gas figures cover L2 execution only. Allow extra ETH for L1 data and any operator fee. Check the total in your wallet."}
     </p>
   );
 }
@@ -82,10 +85,13 @@ const labels: Record<string, string[]> = {
   "burn(uint256)": ["Units or ID"],
 };
 
-// Expand only one canonical SwapRouter02 inner call. Keep all original bytes visible.
-function NestedCall({ signature, args }: { signature: string; args: unknown[] }) {
+// Only expand recognized argument layouts. Keep the original bytes visible.
+function NestedCall({ signature, args, tx }: { signature: string; args: unknown[]; tx?: Transaction }) {
+  const taxi =
+    signature === "sendToken((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)";
   if (
-    signature === "send((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)" &&
+    (taxi ||
+      signature === "send((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)") &&
     Array.isArray(args[0]) &&
     Array.isArray(args[1])
   ) {
@@ -99,12 +105,35 @@ function NestedCall({ signature, args }: { signature: string; args: unknown[] })
       command === "0x" &&
       lz === "0"
     ) {
+      const pool =
+        taxi && tx ? stargateChains.find((c) => c.pool.toLowerCase() === tx.to.toLowerCase()) : undefined;
+      const target = taxi ? stargateChains.find((c) => c.eid === Number(eid)) : undefined;
+      const eth = pool && target && pool.chainId !== target.chainId;
       return (
         <dl className="grid gap-2 border-t border-line pt-3">
+          {eth && (
+            <Row label="Pool route">
+              {networks[pool.chainId].short} → {networks[target.chainId].short}
+            </Row>
+          )}
           <Row label="Destination endpoint">{String(eid)}</Row>
           <Row label="Recipient on destination">{"0x" + recipient.slice(-40)}</Row>
-          <Row label="Amount (units)">{String(amount)}</Row>
-          <Row label="Minimum (units)">{String(minimum)}</Row>
+          {eth ? (
+            <>
+              <Row label="ETH to bridge">{formatEther(BigInt(amount))} ETH</Row>
+              <Row label="Minimum on destination">{formatEther(BigInt(minimum))} ETH</Row>
+              {tx && tx.value !== BigInt(amount) + BigInt(native) && (
+                <Row label="Value check">
+                  <span className="text-amber-200">Value differs from the amount plus messaging fee.</span>
+                </Row>
+              )}
+            </>
+          ) : (
+            <>
+              <Row label="Amount (units)">{String(amount)}</Row>
+              <Row label="Minimum (units)">{String(minimum)}</Row>
+            </>
+          )}
           <Row label="Messaging fee (wei)">{String(native)}</Row>
         </dl>
       );
@@ -280,7 +309,7 @@ export function CalldataSummary({ data, tx }: { data: Hex; tx?: Transaction }) {
           ))}
         </dl>
       )}
-      <NestedCall signature={call.signature} args={args} />
+      <NestedCall signature={call.signature} args={args} tx={tx} />
       {call.signature.startsWith("depositEth(") && (
         <p className="text-amber-200">
           For Arbitrum Inbox deposits, send directly from an account without code. A Safe, contract or

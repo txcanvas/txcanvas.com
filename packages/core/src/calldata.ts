@@ -96,6 +96,11 @@ export const protocolParameters: Readonly<Record<string, readonly string[]>> = {
     "Max fee units",
     "Minimum finality",
   ],
+  "sendToken((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)": [
+    "Stargate send parameters",
+    "Messaging fees",
+    "Refund address",
+  ],
   "send((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)": [
     "OFT send parameters",
     "Messaging fees",

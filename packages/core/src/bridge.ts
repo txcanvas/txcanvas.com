@@ -30,6 +30,7 @@ export const BRIDGE_ROUTES = {
     worldchain: standardDeposit(480, "World Chain"),
     mode: standardDeposit(34443, "Mode Mainnet"),
     ink: standardDeposit(57073, "Ink"),
+    soneium: standardDeposit(1868, "Soneium"),
     arbitrum: {
       name: "Arbitrum One",
       chainId: 42161,
@@ -45,6 +46,7 @@ export const BRIDGE_ROUTES = {
     worldchain: standardDeposit(4801, "World Chain Sepolia"),
     mode: standardDeposit(919, "Mode Sepolia"),
     ink: standardDeposit(763373, "Ink Sepolia"),
+    soneium: standardDeposit(1946, "Soneium Minato"),
     arbitrum: {
       name: "Arbitrum Sepolia",
       chainId: 421614,
@@ -119,10 +121,11 @@ function buildBridgeCall(input: BridgeInput, route: Route, deposit: boolean) {
   if (symbol !== "ETH" && !pair) throw new Error("Unsupported token for this bridge route.");
   const units = amountInUnits(input.amount, pair?.decimals ?? 18);
   if (units === 0n) throw new Error("Amount must be greater than zero.");
-  // The max uint256 approval is conventionally unlimited. Ethereum UNI, GTC and COMP use uint96 allowances.
+  // The max uint256 approval is conventionally unlimited. Several Ethereum governance tokens use uint96 allowances.
   if (
     pair &&
-    (units === maxUint256 || (["UNI", "GTC", "COMP"].includes(pair.l1Symbol) && units >= (1n << 96n) - 1n))
+    (units === maxUint256 ||
+      (["UNI", "GTC", "COMP", "FORTH", "BTRST"].includes(pair.l1Symbol) && units >= (1n << 96n) - 1n))
   ) {
     throw new Error("Choose a smaller amount to keep the bridge approval exact.");
   }

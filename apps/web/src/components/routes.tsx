@@ -44,11 +44,11 @@ export function RoutesTool({ chainId, openBuilder }: { chainId: DraftChainId; op
         <div className="panel-body grid gap-3">
           <p>
             Choose a mainnet for swaps. Supported networks include Ethereum, OP, Base, Arbitrum One, Unichain,
-            Zora, World Chain, Mode, Ink and Linea.
+            Zora, World Chain, Mode, Ink, Linea, Soneium and MegaETH.
           </p>
           <p className={note}>
-            Enter a manual quote offline, or enable online access to compare pool quotes. Sepolia pools are
-            unsupported.
+            {session.name} pools are unsupported. On a mainnet, enter a manual quote offline or enable online
+            access to compare pool quotes.
           </p>
         </div>
       </section>
@@ -502,8 +502,10 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
           )}
           {(path.includes("USDC.e") || path.includes("USDbC")) && (
             <p className={note}>
-              {path.includes("USDC.e") ? "USDC.e" : "USDbC"} is bridged. Native USDC has a separate contract
-              and balance on {name}.
+              {path.includes("USDC.e") ? "USDC.e" : "USDbC"} is bridged.
+              {tokens.some(({ symbol }) => symbol === "USDC")
+                ? " Native USDC has a separate contract and balance on " + name + "."
+                : " Verify the bridge and token contract on " + name + "."}
             </p>
           )}
           {(path.includes("ENJOY") || path.includes("IMAGINE")) && (
@@ -517,6 +519,12 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
               USDzC on Zora is USDC bridged from Ethereum. Verify the bridge and token address.
             </p>
           )}
+          {path.includes("USDm") && (
+            <p className={note}>USDm is MegaUSD on MegaETH. It uses 18 decimals. Gas is paid in ETH.</p>
+          )}
+          {path.includes("mUSD") && (
+            <p className={note}>mUSD is MetaMask USD on {name}. It uses 6 decimals.</p>
+          )}
           {path.includes("USDT0") && (
             <p className={note}>USDT0 uses the USD₮0 token contract on {name}. Verify its address.</p>
           )}
@@ -526,7 +534,7 @@ function Swap({ protocol, openBuilder }: { protocol: SwapProtocol; openBuilder: 
           {path.includes("wstETH") && (
             <p className={note}>wstETH represents wrapped staking shares. Its rate against ETH can change.</p>
           )}
-          {path.some((symbol) => ["weETH", "ezETH", "wrsETH"].includes(symbol)) && (
+          {path.some((symbol) => ["weETH", "ezETH", "wrsETH", "rsETH", "pufETH"].includes(symbol)) && (
             <p className={note}>
               Restaking tokens carry additional protocol risks. Their exchange rates against ETH can change.
             </p>

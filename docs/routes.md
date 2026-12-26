@@ -1,6 +1,6 @@
 # Swap
 
-Swap prepares exact-input swaps on one chain at a time. See [Bridge](bridge.md) for moving assets across chains. Mainnets start offline. Changing the chain or its online setting clears the form. All Sepolia networks disable these actions.
+Swap prepares exact-input swaps on one chain at a time. See [Bridge](bridge.md) for moving assets across chains. Mainnets start offline. Changing the chain or its online setting clears the form. Swaps and WETH conversions are disabled on all twelve testnets, including Soneium Minato and MegaETH Testnet.
 
 ## Networks and assets
 
@@ -8,18 +8,24 @@ OP Mainnet USDT and [USDT0](oft.md) have different contracts. For a direct USDT0
 
 | Network | Routers | Pay and receive assets |
 | --- | --- | --- |
-| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH, cbETH, rETH, GHO, PYUSD, weETH, LUSD, USDS |
-| OP Mainnet · 10 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT, USDT0, rETH, USDC.e, sUSD, LUSD, SNX |
-| Base · 8453 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT, cbETH, USDbC, GHO, weETH, ezETH, AERO, ZORA |
-| Arbitrum One · 42161 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0, rETH, USDC.e, weETH, GHO, ezETH, LUSD, tBTC |
-| Unichain · 130 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT, WBTC, tBTC, SNX, LUSD |
+| Ethereum Mainnet · 1 | Uniswap V2, SushiSwap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, EURC, USDT, DAI, UNI, AAVE, wstETH, cbETH, rETH, GHO, PYUSD, weETH, LUSD, USDS, RPL, osETH, USDe, CRV, rsETH, LBTC, ezETH, pufETH, sUSDe, tBTC, mUSD |
+| OP Mainnet · 10 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, OP, UNI, AAVE, wstETH, DAI, USDT, USDT0, rETH, USDC.e, sUSD, LUSD, SNX, cbETH |
+| Base · 8453 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, cbBTC, EURC, UNI, AAVE, wstETH, DAI, USDT, cbETH, USDbC, GHO, weETH, ezETH, AERO, ZORA, wrsETH, LBTC, tBTC, rETH, LUSD |
+| Arbitrum One · 42161 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, WBTC, cbBTC, ARB, UNI, AAVE, wstETH, DAI, USDT0, rETH, USDC.e, weETH, GHO, ezETH, LUSD, tBTC, rsETH |
+| Unichain · 130 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, UNI, AAVE, wstETH, DAI, USDT, WBTC, tBTC, SNX, LUSD, rETH, cbETH, ezETH |
 | Zora · 7777777 | Uniswap V2, Uniswap V3 | ETH, USDzC, LINK, ENJOY, IMAGINE |
 | World Chain · 480 | Uniswap V3 | WETH, USDC, WLD, WBTC, LINK |
-| Mode Mainnet · 34443 | Velodrome | ETH, USDC, MODE, USDT, WBTC, UNI, DAI |
-| Ink · 57073 | Uniswap V2, Uniswap V3, Velodrome | ETH, USDC, LINK, USDC.e, USDT0 |
-| Linea · 59144 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, LINEA, WBTC, USDT, wstETH, ezETH, weETH, wrsETH |
+| Mode Mainnet · 34443 | Velodrome | ETH, USDC, MODE, USDT, WBTC, UNI, DAI, ezETH |
+| Ink · 57073 | Uniswap V2, Uniswap V3, Velodrome | ETH, USDC, LINK, USDC.e, USDT0, rETH |
+| Linea · 59144 | Uniswap V2, Uniswap V3 | ETH, USDC, LINK, LINEA, WBTC, USDT, wstETH, ezETH, weETH, wrsETH, mUSD |
+| Soneium · 1868 | Uniswap V2, Uniswap V3 | ETH, USDC.e, USDT, ASTR, LINK, wstETH, rETH |
+| MegaETH · 4326 | Uniswap V2, Uniswap V3 | ETH, USDm, USDT0, MEGA, LINK, WBTC, LBTC, wstETH, ezETH, rsETH, wrsETH, pufETH, USDe, sUSDe |
 
-A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. **V2 trade** and **Velodrome** handle native ETH using the chain's WETH address in the pool path. **V3 trade** replaces ETH in the table with WETH, a token that requires an allowance. Eight networks use [Circle's native USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses). On Ink, OP and Arbitrum the bridged version is listed separately as USDC.e. Base uses USDbC for its bridged version. Mode uses a bridged USDC contract. Zora uses [USDzC bridged from Ethereum](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L676-L682) instead. Always check the exact contract and chain before trading. Similarly named bridged tokens can have different addresses and risks.
+A listed asset means TxCanvas knows its address and decimals. Any given pool can be missing, empty or unsuitable for a particular trade. **V2 trade** and **Velodrome** handle native ETH using the chain's WETH address in the pool path. **V3 trade** replaces ETH in the table with WETH, a token that requires an allowance.
+
+Eight networks use [Circle's native USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses). On Ink, OP and Arbitrum the bridged version is listed separately as USDC.e. Base uses USDbC for its bridged version. Mode uses a bridged USDC contract. Zora uses [USDzC bridged from Ethereum](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L676-L682) instead. Always check the exact contract and chain before trading. Similarly named bridged tokens can have different addresses and risks.
+
+On Soneium, the initial ETH pair uses **USDC.e**, the network's [bridged USDC](https://docs.soneium.org/docs/builders/contracts). On MegaETH, the initial pair uses **USDm**, [MegaUSD](https://mega.etherscan.io/token/0xFAfDdbb3FC7688494971a79cc65DCa3EF82079E7) with 18 decimals. The [MegaETH token registry](https://github.com/megaeth-labs/mega-tokenlist/blob/main/megaeth.tokenlist.json) spells its symbol USDM. The similarly named [MetaMask USD](https://governance.aave.com/t/arfc-add-metamask-usd-musd-to-aave-v3-core-instance-on-ethereum-and-linea/23097) on Ethereum and Linea uses the symbol **mUSD** and 6 decimals. Both new networks use ETH for gas.
 
 ## Wrap ETH or unwrap WETH
 
@@ -59,7 +65,7 @@ Mode [token addresses](https://docs.mode.network/user-guides/mainnet-contract-ad
 
 ## V2 calls and allowance review
 
-The [Uniswap V2 Router02 implementation](https://github.com/Uniswap/v2-periphery/blob/master/contracts/UniswapV2Router02.sol) and [SushiSwap router source](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) define these exact-input calls.
+The [Uniswap V2 router interface](https://github.com/Uniswap/v2-periphery/blob/master/contracts/interfaces/IUniswapV2Router01.sol), [Router02 implementation](https://github.com/Uniswap/v2-periphery/blob/master/contracts/UniswapV2Router02.sol) and [SushiSwap router source](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) define these exact-input calls.
 
 | Direction | Call arguments in order | Native value |
 | --- | --- | --- |
@@ -87,7 +93,7 @@ For each protocol, token inputs require an allowance from the eventual signer fo
 
 The [market configuration](../packages/core/src/routes.ts) records all contract addresses and decimals. Compare it with the following sources before release.
 
-| Network | [Uniswap V2 router](https://developers.uniswap.org/docs/protocols/v2/deployments) | [WETH](https://github.com/Uniswap/sdks/blob/main/sdks/sdk-core/src/entities/weth9.ts) | [Native USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) or Zora USDzC |
+| Network | [Uniswap V2 router](https://developers.uniswap.org/docs/protocols/v2/deployments) | [WETH](https://github.com/Uniswap/sdks/blob/main/sdks/sdk-core/src/entities/weth9.ts) | Default output for ETH input |
 | --- | --- | --- | --- |
 | Ethereum | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` |
 | OP | `0x4A7b5Da61326A6379179b40d00F57E5bbDC962c2` | `0x4200000000000000000000000000000000000006` | `0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85` |
@@ -97,6 +103,8 @@ The [market configuration](../packages/core/src/routes.ts) records all contract 
 | Zora | `0xa00F34A632630EFd15223B1968358bA4845bEEC7` | `0x4200000000000000000000000000000000000006` | USDzC · `0xCccCCccc7021b32EBb4e8C08314bD62F7c653EC4` |
 | [Ink](https://github.com/Uniswap/contracts/blob/main/deployments/json/57073.json) | `0xb3fb126acdd5adca2f50ac644a7a2303745f18b4` | `0x4200000000000000000000000000000000000006` | `0x2D270e6886d130D724215A266106e6832161EAEd` |
 | [Linea](https://github.com/Uniswap/contracts/blob/main/deployments/json/59144.json) | `0x8702463e73f74d0b6765abceb314ef07acb92650` | `0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f` | `0x176211869cA2b568f2A7D4EE941E073a821EE1ff` |
+| [Soneium](https://github.com/Uniswap/contracts/blob/main/deployments/json/1868.json) | `0x273f68c234fa55b550b40e563c4a488e0d334320` | `0x4200000000000000000000000000000000000006` | USDC.e · `0xbA9986D2381edf1DA03B0B9c1f8b00dc4AacC369` |
+| [MegaETH](https://github.com/Uniswap/contracts/blob/main/deployments/json/4326.json) | `0xb73055db2b3a3eae87a331dd88e4a80b43602690` | `0x4200000000000000000000000000000000000006` | USDm · `0xFAfDdbb3FC7688494971a79cc65DCa3EF82079E7` |
 
 The additional [SushiSwap V2 router](https://etherscan.io/address/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f#code) is limited to Ethereum at `0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F`. Base and Arbitrum share a Uniswap router address. Their token deployments and RPC sessions are distinct.
 
@@ -113,12 +121,14 @@ The [V3 configuration](../packages/core/src/v3.ts) uses the following mainnet de
 | [World Chain](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-world-chain-deployments) | `0x10158D43e6cc414deE1Bd1eB0EfC6a5cBCfF244c` | `0x091AD9e2e6e5eD44c1c66dB50e49A601F9f36cF6` |
 | [Ink](https://github.com/Uniswap/contracts/blob/main/deployments/json/57073.json) | `0x96b572D2d880cf2Fa2563651BD23ADE6f5516652` | `0x177778F19E89dD1012BdBe603F144088A95C4B53` |
 | [Linea](https://github.com/Uniswap/contracts/blob/main/deployments/json/59144.json) | `0x42bE4D6527829FeFA1493e1fb9F3676d2425C3C1` | `0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a` |
+| [Soneium](https://github.com/Uniswap/contracts/blob/main/deployments/json/1868.json) | `0x3e6c707d0125226ff60f291b6bd1404634f00aba` | `0x7e40db01736f88464e5f4e42394f3d5bbb6705b9` |
+| [MegaETH](https://github.com/Uniswap/contracts/blob/main/deployments/json/4326.json) | `0x31db60c6a4c71909674094b404597762df424ae7` | `0x48020de9208bafc183f5cad5118ffbe8f0f913f5` |
 
 The Linea deployment list includes two Quoter versions. This integration uses QuoterV2's four-field response. Linea's SwapRouter02 address is also the Base QuoterV2 address. Always check the network before granting an allowance.
 
 ### Token references
 
-WBTC and cbBTC use 8 decimals. USDC, USDC.e, USDbC, USDzC, EURC, PYUSD, USDT and USDT0 use 6. Other supported assets, including tBTC, use 18. Review the individual token references before using a deployment.
+WBTC, cbBTC and LBTC use 8 decimals. USDC, USDC.e, USDbC, USDzC, EURC, PYUSD, USDT, USDT0 and mUSD use 6. Other supported assets, including tBTC and USDm, use 18. Review the individual token references before using a deployment.
 
 - [Chainlink LINK](https://docs.chain.link/resources/link-token-contracts), [Circle EURC](https://developers.circle.com/stablecoins/eurc-contract-addresses) and [Coinbase cbBTC](https://www.coinbase.com/blog/coinbase-wrapped-btc-cbbtc-is-now-live) document their supported deployments.
 - Optimism's token lists cover [UNI](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/UNI/data.json), [AAVE](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/AAVE/data.json), [DAI](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/DAI/data.json) and [USDT](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/USDT/data.json) on OP, Base and Unichain. Check the bridge origin and contract. The token symbol alone cannot identify the issuer.
@@ -128,6 +138,9 @@ WBTC and cbBTC use 8 decimals. USDC, USDC.e, USDbC, USDzC, EURC, PYUSD, USDT and
 - Optimism lists the deployments and units for [SNX](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/SNX/data.json), [LUSD](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/LUSD/data.json), [WBTC](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/WBTC/data.json) and [tBTC](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/tBTC/data.json) on Unichain. The two BTC tokens use different units.
 - Base has [AERO](https://github.com/aerodrome-finance/contracts/blob/main/README.md) and [ZORA](https://support.zora.co/en/articles/5654721). Confirm their precision on BaseScan for [AERO](https://basescan.org/token/0x940181a94a35a4569e4529a3cdfb74e38fd98631) and [ZORA](https://basescan.org/token/0x1111111111166b7fe7bd91427724b487980afc69).
 - On Zora, [Glide's chain-specific registry](https://docs.buildwithglide.com/resources/supported-chains-and-tokens/) lists ENJOY and IMAGINE. Review verified sources for [ENJOY](https://sourcify.dev/server/v2/contract/7777777/0xa6b280b42cb0b7c4a4f789ec6ccc3a7609a1bc39?fields=compilation,sources) and [IMAGINE](https://sourcify.dev/server/v2/contract/7777777/0x078540eecc8b6d89949c9c7d5e8e91eab64f6696?fields=compilation,sources). These community tokens can be illiquid. ENJOY's owner can pause transfers and mint tokens.
+- The [Soneium registry](https://docs.soneium.org/docs/builders/contracts) identifies WETH, bridged USDC, USDT, ASTR and wstETH. The [Uniswap token provider](https://github.com/Uniswap/smart-order-router/blob/main/src/providers/token-provider.ts#L785-L791), [Soneium USDT explorer](https://soneium.blockscout.com/token/0x3A337a6adA9d885b6Ad95ec48F9b75f197b5AE35) and [Astar token documentation](https://github.com/AstarNetwork/astar-docs/blob/main/docs/learn/astar-tokens.md) give token units. This integration uses wrapped staking shares and excludes rebasing stETH.
+- [MegaETH's mainnet token list](https://github.com/megaeth-labs/mega-tokenlist/blob/main/megaeth.tokenlist.json) records the MEGA, USDT0, USDm, WBTC, LBTC, wstETH, ezETH, rsETH, wrsETH, pufETH, USDe and sUSDe deployments under chain ID 4326. The Ethereum entries cover ezETH, pufETH and sUSDe. The [Uniswap MegaETH registry](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-megaeth-deployments) confirms the V3 contracts and WETH.
+- The Optimism lists identify [rETH](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/rETH/data.json) on Base, Unichain, Ink and Soneium, and [cbETH](https://github.com/ethereum-optimism/ethereum-optimism.github.io/blob/master/data/cbETH/data.json) on OP and Unichain. Renzo documents the ezETH addresses on [Mode](https://docs.renzoprotocol.com/docs/contracts/layer-2s/mode) and [Unichain](https://docs.renzoprotocol.com/docs/contracts/layer-2s/unichain). Verify each staking or restaking asset independently. Its exchange rate against ETH can change.
 
 ## Privacy and verification
 

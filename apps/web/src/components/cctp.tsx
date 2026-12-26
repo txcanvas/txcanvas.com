@@ -21,7 +21,7 @@ export type DirectRoute = {
   source: DraftChainId;
   destination: DraftChainId;
   receiving: boolean;
-  oft?: boolean;
+  asset?: "ETH" | "USDT0";
 };
 type Props = {
   route: DirectRoute;

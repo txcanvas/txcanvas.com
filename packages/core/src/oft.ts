@@ -3,7 +3,7 @@ import type { DraftChainId } from "./chains";
 import { amountInUnits, parseAddress, type Transaction } from "./transaction";
 
 // Native USDT0 deployments only. LayerZero EIDs and EVM chain IDs are separate.
-// See docs/oft.md for the registry and the six supported direct routes.
+// See docs/oft.md for the registry and the twelve supported direct routes.
 function deployment(chainId: DraftChainId, eid: number, token: Address, oft: Address) {
   return Object.freeze({ chainId, eid, token: getAddress(token), oft: getAddress(oft) });
 }
@@ -26,6 +26,12 @@ export const oftChains = Object.freeze([
     30111,
     "0x01bFF41798a0BcF287b996046Ca68b395DbC1071",
     "0xF03b4d9AC1D5d1E7c4cEf54C2A313b9fe051A0aD",
+  ),
+  deployment(
+    4326,
+    30398,
+    "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+    "0x9151434b16b9763660705744891fa906f660ecc5",
   ),
 ]);
 export type OftChain = (typeof oftChains)[number];
@@ -74,7 +80,7 @@ export function buildOftParams(input: OftInput & { minimum?: string }) {
   return { source, destination, amount, minimum, recipient, refund, sendParam };
 }
 
-/** Send directly through the source OFT. These three deployments need no separate approval. */
+/** Send directly through the source OFT. These four deployments need no separate approval. */
 export function buildOftSend(input: OftInput & { minimum: string; nativeFeeWei: string }) {
   if (typeof input.minimum !== "string") throw new Error("Enter an explicit minimum received.");
   const params = buildOftParams(input);

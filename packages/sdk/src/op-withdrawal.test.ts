@@ -221,7 +221,8 @@ function fixture(
 
 describe("Standard Bridge withdrawal review", () => {
   it.each([
-    10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919, 57073, 763373,
+    10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919, 57073, 763373, 1868,
+    1946,
   ] as const)("constructs a proof only for the paired L1 portal from chain %d", async (id) => {
     const f = fixture(id);
     const report = await trackOptimism(f.input);
@@ -256,6 +257,7 @@ describe("Standard Bridge withdrawal review", () => {
     [480, "WBTC", "WBTC", 8],
     [34443, "DAI", "DAI", 18],
     [57073, "rETH", "rETH", 18],
+    [1868, "rETH", "rETH", 18],
   ] as const)(
     "uses the L1 output symbol and an external proof for a %i %s claim",
     async (id, token, symbol, decimals) => {

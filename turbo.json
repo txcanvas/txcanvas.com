@@ -23,7 +23,11 @@
         "NEXT_PUBLIC_INK_RPC_URL",
         "NEXT_PUBLIC_LINEA_RPC_URL",
         "NEXT_PUBLIC_INK_SEPOLIA_RPC_URL",
-        "NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL"
+        "NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL",
+        "NEXT_PUBLIC_SONEIUM_RPC_URL",
+        "NEXT_PUBLIC_MEGAETH_RPC_URL",
+        "NEXT_PUBLIC_SONEIUM_MINATO_RPC_URL",
+        "NEXT_PUBLIC_MEGAETH_TESTNET_RPC_URL"
       ],
       "outputs": [".next/**", "!.next/cache/**", "out/**"]
     },
@@ -50,7 +54,11 @@
         "NEXT_PUBLIC_INK_RPC_URL",
         "NEXT_PUBLIC_LINEA_RPC_URL",
         "NEXT_PUBLIC_INK_SEPOLIA_RPC_URL",
-        "NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL"
+        "NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL",
+        "NEXT_PUBLIC_SONEIUM_RPC_URL",
+        "NEXT_PUBLIC_MEGAETH_RPC_URL",
+        "NEXT_PUBLIC_SONEIUM_MINATO_RPC_URL",
+        "NEXT_PUBLIC_MEGAETH_TESTNET_RPC_URL"
       ]
     },
     "typecheck": { "dependsOn": ["^typecheck"] },

@@ -14,6 +14,14 @@ const deployments = {
   1: canonical,
   10: canonical,
   42161: canonical,
+  1868: deployment(
+    "0x7e40db01736f88464e5f4e42394f3d5bbb6705b9",
+    "0x3e6c707d0125226ff60f291b6bd1404634f00aba",
+  ),
+  4326: deployment(
+    "0x48020de9208bafc183f5cad5118ffbe8f0f913f5",
+    "0x31db60c6a4c71909674094b404597762df424ae7",
+  ),
   57073: deployment(
     "0x177778f19e89dd1012bdbe603f144088a95c4b53",
     "0x96b572d2d880cf2fa2563651bd23ade6f5516652",

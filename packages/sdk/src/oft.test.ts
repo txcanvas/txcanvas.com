@@ -103,9 +103,9 @@ describe("native USDT0 quotes", () => {
     expect(JSON.stringify(reads)).not.toContain(refund.slice(2));
   });
 
-  it("can quote each direction on the three native OFTs", async () => {
-    for (const source of [10, 57073, 42161] as const) {
-      for (const destination of [10, 57073, 42161] as const) {
+  it("can quote each direction on the four native OFTs", async () => {
+    for (const source of [10, 57073, 42161, 4326] as const) {
+      for (const destination of [10, 57073, 42161, 4326] as const) {
         if (source === destination) continue;
         mock(responses(source, destination));
         await expect(quoteOft({ ...input, source, destination })).resolves.toMatchObject({

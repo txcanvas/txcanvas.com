@@ -19,6 +19,10 @@ import {
   linea,
   inkSepolia,
   lineaSepolia,
+  soneium,
+  megaeth,
+  soneiumMinato,
+  megaethTestnet,
 } from "viem/chains";
 
 export const chainRegistry = {
@@ -42,6 +46,10 @@ export const chainRegistry = {
   [linea.id]: linea,
   [inkSepolia.id]: inkSepolia,
   [lineaSepolia.id]: lineaSepolia,
+  [soneium.id]: soneium,
+  [megaeth.id]: megaeth,
+  [soneiumMinato.id]: soneiumMinato,
+  [megaethTestnet.id]: megaethTestnet,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -59,6 +67,8 @@ export const supportedChains = [
   mode,
   ink,
   linea,
+  soneium,
+  megaeth,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -68,6 +78,8 @@ export const supportedChains = [
   modeTestnet,
   inkSepolia,
   lineaSepolia,
+  soneiumMinato,
+  megaethTestnet,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -100,4 +112,8 @@ export const rpcDefaults = {
   [linea.id]: "https://rpc.linea.build",
   [inkSepolia.id]: "https://rpc-gel-sepolia.inkonchain.com",
   [lineaSepolia.id]: "https://rpc.sepolia.linea.build",
+  [soneium.id]: "https://rpc.soneium.org",
+  [megaeth.id]: "https://mainnet.megaeth.com/rpc",
+  [soneiumMinato.id]: "https://rpc.minato.soneium.org",
+  [megaethTestnet.id]: "https://carrot.megaeth.com/rpc",
 } satisfies Record<DraftChainId, string>;

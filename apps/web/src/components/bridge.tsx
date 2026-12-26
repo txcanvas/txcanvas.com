@@ -5,6 +5,7 @@ import {
   BRIDGE_ROUTES,
   cctpChains,
   oftChains,
+  stargateChains,
   amountInUnits,
   arbGateways,
   type ArbRetryableFees,
@@ -22,7 +23,7 @@ import { OftTransfer } from "./oft";
 import { DirectBridge, type DirectRoute } from "./cctp";
 import { WithdrawalTracker } from "./withdrawal-tracker";
 import { suggestArbFees, verifyBridgePair } from "@txcanvas/sdk";
-import { message, rpcUrls } from "@/lib/ethereum";
+import { message, networks, rpcUrls } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
 import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
 
@@ -50,18 +51,32 @@ export function Bridge({
   const canonical = !!parent || isBridgeDepositSource(chainId);
   const oftSupported = oftChains.some((chain) => chain.chainId === chainId);
   const canSend = cctpChains.some((chain) => chain.chainId === chainId);
-  const defaults: DirectRoute = {
-    source: chainId,
-    destination: chainId === 8453 ? 42161 : 8453,
-    receiving: false,
-  };
-  const selected = canSend ? (direct ?? (canonical ? undefined : defaults)) : undefined;
+  const nativeSupported = stargateChains.some((chain) => chain.chainId === chainId);
+  const nativeDestination = chainId === 8453 ? 42161 : 8453;
+  const directs: { label: string; route: DirectRoute }[] = [];
+  if (nativeSupported)
+    directs.push({
+      label: "Direct ETH",
+      route: { source: chainId, destination: nativeDestination, receiving: false, asset: "ETH" },
+    });
+  if (canSend)
+    directs.push({
+      label: "Direct USDC",
+      route: { source: chainId, destination: nativeDestination, receiving: false },
+    });
+  if (oftSupported)
+    directs.push({
+      label: "Direct USDT0",
+      route: { source: chainId, destination: chainId === 10 ? 42161 : 10, receiving: false, asset: "USDT0" },
+    });
+  // Preserve Linea's default USDC view. MegaETH has only the direct OFT preset.
+  const selected =
+    direct ?? (canonical ? undefined : (directs.find((d) => !d.route.asset)?.route ?? directs[0]?.route));
   const tracking = !selected && claimSource !== undefined && !parent;
-  if (!canonical && !canSend)
+  if (!canonical && !selected)
     return (
       <div className="panel p-5 text-muted-foreground">
-        No bridge routes on {chainId === 59141 ? "Linea Sepolia" : "this network"}. Choose a supported source
-        network. Direct USDC is available on Linea mainnet.
+        No bridge presets on {networks[chainId].name}. Choose a supported source in the network menu.
       </div>
     );
   return (
@@ -91,41 +106,27 @@ export function Bridge({
             </Button>
           </>
         )}
-        {canSend && (
-          <Button
-            size="sm"
-            variant={selected && !selected.oft ? "default" : "outline"}
-            aria-pressed={!!selected && !selected.oft}
-            onClick={() => onDirect(selected && !selected.oft ? selected : defaults)}
-          >
-            Direct USDC
-          </Button>
-        )}
-        {oftSupported && (
-          <Button
-            size="sm"
-            variant={selected?.oft ? "default" : "outline"}
-            aria-pressed={!!selected?.oft}
-            onClick={() =>
-              onDirect(
-                selected?.oft
-                  ? selected
-                  : {
-                      source: chainId,
-                      destination: chainId === 10 ? 42161 : 10,
-                      receiving: false,
-                      oft: true,
-                    },
-              )
-            }
-          >
-            Direct USDT0
-          </Button>
-        )}
+        {directs.map(({ label, route }) => {
+          const active = selected !== undefined && selected.asset === route.asset;
+          return (
+            <Button
+              key={label}
+              size="sm"
+              variant={active ? "default" : "outline"}
+              aria-pressed={active}
+              onClick={() => {
+                if (!active) onDirect(route);
+              }}
+            >
+              {label}
+            </Button>
+          );
+        })}
       </div>
-      {selected?.oft ? (
+      {selected?.asset ? (
         <OftTransfer
-          key={selected.destination}
+          key={selected.asset + "-" + selected.destination}
+          asset={selected.asset}
           destination={selected.destination}
           select={onDirect}
           openBuilder={openBuilder}

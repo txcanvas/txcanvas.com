@@ -44,6 +44,10 @@ const rpc = [
   process.env.NEXT_PUBLIC_LINEA_RPC_URL || "https://rpc.linea.build",
   process.env.NEXT_PUBLIC_INK_SEPOLIA_RPC_URL || "https://rpc-gel-sepolia.inkonchain.com",
   process.env.NEXT_PUBLIC_LINEA_SEPOLIA_RPC_URL || "https://rpc.sepolia.linea.build",
+  process.env.NEXT_PUBLIC_SONEIUM_RPC_URL || "https://rpc.soneium.org",
+  process.env.NEXT_PUBLIC_MEGAETH_RPC_URL || "https://mainnet.megaeth.com/rpc",
+  process.env.NEXT_PUBLIC_SONEIUM_MINATO_RPC_URL || "https://rpc.minato.soneium.org",
+  process.env.NEXT_PUBLIC_MEGAETH_TESTNET_RPC_URL || "https://carrot.megaeth.com/rpc",
 ].map((value) => {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
@@ -62,7 +66,7 @@ const policy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self' https://iris-api.circle.com " + [...new Set(rpc)].join(" "),
+  "connect-src 'self' https://iris-api.circle.com https://scan.layerzero-api.com " + [...new Set(rpc)].join(" "),
 ].join("; ");
 if (policy.length > 1950) throw new Error("Content security policy exceeds the static header line budget.");
 
