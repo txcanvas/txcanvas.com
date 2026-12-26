@@ -306,6 +306,7 @@ describe("Direct V3 swap reads", () => {
     for (const [chainId, quoter, router] of [
       [57073, "0x96b572d2d880cf2fa2563651bd23ade6f5516652", "0x177778f19e89dd1012bdbe603f144088a95c4b53"],
       [59144, "0x42be4d6527829fefa1493e1fb9f3676d2425c3c1", "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a"],
+      [288, "0x483fc90ddc7ac847d4a752055dcf73483b6d97fd", "0x759e8b0cb9d65291e258ae3e043258ae1dd0df16"],
       [1890, "0x5911cb3633e764939edc2d92b7e1ad375bb57649", "0xaa52bb8110fe38d0d2d2af0b85c3a3ee622ca455"],
       [43111, "0xcba55304013187d49d4012f4d7e4b63a04405cd5", "0x864ddc9b50b9a0df676d826c9b9ede9f8913a160"],
       [167000, "0x807f4e281b7a3b324825c64ca53c69f0b418de40", "0xdd489c75be1039ec7d843a6ac2fd658350b067cf"],
@@ -315,7 +316,7 @@ describe("Direct V3 swap reads", () => {
       const trade = {
         ...input,
         chainId,
-        pay: chainId === 167000 || chainId === 43111 || chainId === 1890 ? "USDC.e" : "USDC",
+        pay: [167000, 43111, 1890, 288].includes(chainId) ? "USDC.e" : "USDC",
         protocol: "v3",
         fee: 500,
       } as const;

@@ -111,7 +111,10 @@ test("discovers a direct ETH payment, persists only a route and hash, and reopen
   await expect(page.getByText("No transfers yet")).toBeVisible();
 });
 
-test("finds an older destination outside the latest thousand blocks without Scan", async ({ page, baseURL }) => {
+test("finds an older destination outside the latest thousand blocks without Scan", async ({
+  page,
+  baseURL,
+}) => {
   const { pay, calls } = await history(page, baseURL!, true);
   await online(page);
   pay();
@@ -119,7 +122,7 @@ test("finds an older destination outside the latest thousand blocks without Scan
   await button(page, "Check now").click();
   await expect(page.getByText(f.destinationHash, { exact: true })).toBeVisible({ timeout: 15000 });
   await expect(button(page, "View transfer")).toBeVisible();
-  expect(calls.filter(c => c === "eth_getLogs")).toHaveLength(2);
+  expect(calls.filter((c) => c === "eth_getLogs")).toHaveLength(2);
   expect(calls).not.toContain("unexpected");
 });
 
@@ -180,6 +183,7 @@ async function notificationStub(page: Page, mode: "granted" | "denied" | "unsupp
       }
       constructor(title: string, options: NotificationOptions) {
         if (choice === "unsupported") throw new TypeError("No desktop notifications");
+        Object.assign(window, { testBrowserNotice: this });
         store.shown.push({ title, body: options.body ?? "" });
       }
       close() {
@@ -225,7 +229,13 @@ test("alerts once for verified delivery, keeps browser content private and suppo
   expect(log.shown).toHaveLength(1);
   expect(JSON.stringify(log.shown)).not.toMatch(/0x|0\.9999|ETH|Mainnet|Base|USDT0/);
   await page.evaluate(() => Reflect.deleteProperty(document, "hidden"));
-  await button(page, "View transfer").click();
+  await page.evaluate(() => {
+    const notice = (window as typeof window & { testBrowserNotice: Notification }).testBrowserNotice;
+    notice.onclick!.call(notice, new Event("click"));
+  });
+  const panel = page.getByRole("dialog", { name: "Transfer details" });
+  await expect(panel).toContainText(f.destinationHash);
+  await panel.getByRole("button", { name: "View in history" }).click();
   await expect(page.getByText(f.destinationHash, { exact: true })).toBeVisible();
   expect((await events()).closed).toBe(1);
   await consent(page).check();

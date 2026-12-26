@@ -49,6 +49,8 @@ for (const [source, destination] of [
   ["OP Mainnet", "Ethereum Mainnet"],
   ["Base Sepolia", "Ethereum Sepolia"],
   ["Hemi Sepolia", "Ethereum Sepolia"],
+  ["Boba Network", "Ethereum Mainnet"],
+  ["Boba Sepolia", "Ethereum Sepolia"],
 ]) {
   test(
     source + " prepares the paired L1 withdrawal and hands off the exact bridge call",

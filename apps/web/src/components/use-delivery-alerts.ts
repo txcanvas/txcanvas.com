@@ -5,7 +5,7 @@ const denied = "Notifications are blocked. Check the site's browser permissions 
 
 /** A browser grant alone never opts this tab in. Keep identifiers and
  * amounts off the lock screen. Browser errors cannot change a receipt. */
-export function useDeliveryAlerts() {
+export function useDeliveryAlerts(openTransfer: (key: string) => void) {
   const [enabled, setEnabled] = useState(false);
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState("");
@@ -86,8 +86,10 @@ export function useDeliveryAlerts() {
           });
           active.current.set(key, notification);
           notification.onclick = () => {
+            if (active.current.get(key) !== notification || !allowed.current) return;
             window.focus();
             close(key);
+            openTransfer(key);
           };
           notification.onclose = () => {
             if (active.current.get(key) === notification) active.current.delete(key);

@@ -38,11 +38,24 @@ async function acknowledge(data, stage) {
   for (const page of pages) page.postMessage("txcanvas-bridge-update");
 }
 
+function reference(data) {
+  return typeof data?.link === "string" && /^[0-9a-f]{32}$/.test(data.link) && data.link !== data.receipt
+    ? data.link
+    : undefined;
+}
+
 async function display(event) {
   let data;
   try {
     const parsed = event.data?.json();
-    if (valid(parsed)) data = { v: 1, type: parsed.type, device: parsed.device, receipt: parsed.receipt };
+    if (valid(parsed))
+      data = {
+        link: reference(parsed),
+        v: 1,
+        type: parsed.type,
+        device: parsed.device,
+        receipt: parsed.receipt,
+      };
   } catch {
     /* Older subscriptions receive a generic update. */
   }
@@ -51,8 +64,8 @@ async function display(event) {
     test ? "TxCanvas · Test notification" : "TxCanvas · Delivery update",
     {
       body: test
-        ? "Tap to confirm this device in Bridge history."
-        : "Open Bridge history to check the payment and confirm finality.",
+        ? "Tap to confirm this device and view test details."
+        : "Tap to review this transfer and check the payment.",
       tag: data ? "txcanvas-" + data.receipt : "txcanvas-bridge",
       data,
       renotify: false,
@@ -62,13 +75,32 @@ async function display(event) {
 }
 self.addEventListener("push", (event) => event.waitUntil(display(event)));
 
+async function openNotice(data) {
+  // Invoke openWindow while the click's user activation is still available.
+  // The fragment never includes a receipt capability, hash or arbitrary URL.
+  const link = valid(data) && reference(data);
+  const fragment = link ? "#bridge-history/" + data.type + "/" + link : "#bridge-history";
+  try {
+    const client = await self.clients.openWindow(self.location.origin + "/" + fragment);
+    if (client) {
+      // Some installed apps resume an existing window without navigating.
+      if (link && !client.url.endsWith(fragment))
+        client.postMessage({ type: "txcanvas-open-notice", fragment });
+      return;
+    }
+  } catch {
+    /* If opening is unavailable, try a running same-origin client. */
+  }
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const client = clients.find((c) => c.url.startsWith(self.location.origin + "/"));
+  if (client) {
+    client.postMessage({ type: "txcanvas-open-notice", fragment });
+    await client.focus();
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  // Open a fresh page so current transaction forms remain untouched.
-  event.waitUntil(
-    Promise.all([
-      self.clients.openWindow("/#bridge-history"),
-      acknowledge(event.notification.data, "opened"),
-    ]),
-  );
+  const data = event.notification.data;
+  event.waitUntil(Promise.all([openNotice(data), acknowledge(data, "opened")]));
 });

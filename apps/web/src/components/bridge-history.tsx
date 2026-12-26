@@ -1,14 +1,12 @@
 import { useState } from "react";
-import { ArrowRight, BellRing, History, Radio, ArrowUpRight } from "lucide-react";
+import { ArrowRight, BellRing, History, Radio } from "lucide-react";
 import { formatUnits } from "viem";
 import {
-  chainRegistry,
   historyRoutes,
   historyLimit,
   rpcDefaults,
   isBridgeDepositSource,
   transferKey,
-  type BridgeKind,
   type BridgeTransfer,
   type DraftChainId,
   type HistoryRoute,
@@ -17,19 +15,13 @@ import type { TransferStatus } from "@txcanvas/sdk";
 import { Button } from "@txcanvas/ui/button";
 import { message, networks, rpcUrls, shorten } from "@/lib/ethereum";
 import { useNetwork } from "@/lib/network";
-import { CopyButton, ErrorNote, Field } from "./common";
-import { PushTest, WatchNotification } from "./push-notification";
+import { Hash, kinds } from "./transfer-reference";
+import { ErrorNote, Field } from "./common";
+import { PushSetup, PushTest, WatchNotification } from "./push-notification";
 import { maxTrackers, useBridgeHistory } from "./use-bridge-history";
 
 const note = "text-[13px] leading-relaxed text-muted-foreground";
 const control = "h-11 w-full min-w-0 rounded-lg border border-line bg-inset px-3";
-const kinds = {
-  standard: "Standard Bridge",
-  arbitrum: "Arbitrum Bridge",
-  ETH: "ETH · Stargate",
-  USDC: "USDC · Circle",
-  USDT0: "USDT0 · USDT on Ethereum · LayerZero",
-} satisfies Record<BridgeKind, string>;
 const statusText = {
   pending: "Awaiting receipt",
   waiting: "Awaiting confirmation",
@@ -163,26 +155,6 @@ function AddTransfer() {
         Add transfer
       </Button>
     </form>
-  );
-}
-
-function Hash({ id, hash }: { id: DraftChainId; hash: string }) {
-  const explorer = chainRegistry[id].blockExplorers.default;
-  return (
-    <div className="grid min-w-0 grid-cols-1 gap-1">
-      <code className="break-all text-xs">{hash}</code>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <a
-          className="flex items-center text-xs text-accent"
-          href={explorer.url + "/tx/" + hash}
-          target="_blank"
-          rel="noreferrer"
-        >
-          View on {explorer.name} <ArrowUpRight size={14} />
-        </a>
-        <CopyButton text={hash} label="Copy hash" />
-      </div>
-    </div>
   );
 }
 
@@ -492,40 +464,42 @@ function Details({ entry, switchNetwork, review }: Props & { entry: Entry }) {
                 networks. A verified payment triggers a private notification. Browser settings may delay or
                 block delivery.
               </p>
-              {rpcUrls[source] !== rpcDefaults[source] ||
-              rpcUrls[destination] !== rpcDefaults[destination] ? (
-                <p className={note}>Background push requires the default RPCs for both networks.</p>
-              ) : !history.remember ? (
-                <p className={note}>Enable Remember on this device first.</p>
-              ) : atCapacity ? (
-                <p className={note}>Stop one of your three background watches to add another.</p>
-              ) : (
-                <>
-                  <label className={"flex items-start gap-2 " + note}>
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      disabled={history.push.busy}
-                      checked={server}
-                      onChange={(e) => setServer(e.target.checked)}
-                    />
-                    Allow TxCanvas to store this route, hashes and push subscription and run the receipt
-                    checks above. Save a control token in this browser. Stop push before clearing site data.
-                  </label>
-                  <Button
-                    variant="outline"
-                    disabled={history.push.busy || changed || !server || !consent}
-                    onClick={() => {
-                      void history.startPush(transfer, scan, consent && server);
-                      setServer(false);
-                      setScan(false);
-                      setConsent(false);
-                    }}
-                  >
-                    Start background push
-                  </Button>
-                </>
-              )}
+              <PushSetup>
+                {rpcUrls[source] !== rpcDefaults[source] ||
+                rpcUrls[destination] !== rpcDefaults[destination] ? (
+                  <p className={note}>Background push requires the default RPCs for both networks.</p>
+                ) : !history.remember ? (
+                  <p className={note}>Enable Remember on this device first.</p>
+                ) : atCapacity ? (
+                  <p className={note}>Stop one of your three background watches to add another.</p>
+                ) : (
+                  <>
+                    <label className={"flex items-start gap-2 " + note}>
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        disabled={history.push.busy}
+                        checked={server}
+                        onChange={(e) => setServer(e.target.checked)}
+                      />
+                      Allow TxCanvas to store this route, hashes and push subscription and run the receipt
+                      checks above. Save a control token in this browser. Stop push before clearing site data.
+                    </label>
+                    <Button
+                      variant="outline"
+                      disabled={history.push.busy || changed || !server || !consent}
+                      onClick={() => {
+                        void history.startPush(transfer, scan, consent && server);
+                        setServer(false);
+                        setScan(false);
+                        setConsent(false);
+                      }}
+                    >
+                      Start background push
+                    </Button>
+                  </>
+                )}
+              </PushSetup>
               <ErrorNote>{history.push.warning}</ErrorNote>
             </section>
           )}
@@ -664,7 +638,7 @@ export function BridgeHistory(props: Props) {
         )}
         <AddTransfer />
       </section>
-      <section id="transfer-details" className="panel panel-body min-w-0 scroll-mt-4">
+      <section tabIndex={-1} id="transfer-details" className="panel panel-body min-w-0 scroll-mt-4">
         {selected ? (
           <Details
             key={transferKey(selected.transfer) + (selected.transfer.destinationHash ?? "")}

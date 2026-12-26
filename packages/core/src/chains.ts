@@ -2,6 +2,8 @@ import { defineChain } from "viem";
 import {
   arbitrum,
   arbitrumSepolia,
+  boba,
+  bobaSepolia,
   hemi,
   hemiSepolia,
   lightlinkPhoenix,
@@ -43,6 +45,26 @@ import {
   robinhoodTestnet,
 } from "viem/chains";
 
+const edge = defineChain({
+  id: 3343,
+  name: "Edge",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://edge-mainnet.g.alchemy.com/public"] } },
+  blockExplorers: {
+    default: { name: "Alchemy Explorer", url: "https://edge-mainnet.explorer.alchemy.com" },
+  },
+  testnet: false,
+});
+const edgeTestnet = defineChain({
+  id: 33431,
+  name: "Edge Testnet",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://edge-testnet.g.alchemy.com/public"] } },
+  blockExplorers: {
+    default: { name: "Alchemy Explorer", url: "https://edge-testnet.explorer.alchemy.com" },
+  },
+  testnet: true,
+});
 const metalTestnet = defineChain({
   id: 1740,
   name: "Metal L2 Testnet",
@@ -136,6 +158,10 @@ export const chainRegistry = {
   [hemiSepolia.id]: hemiSepolia,
   [lightlinkPegasus.id]: lightlinkPegasus,
   [codexTestnet.id]: codexTestnet,
+  [boba.id]: boba,
+  [bobaSepolia.id]: bobaSepolia,
+  [edge.id]: edge,
+  [edgeTestnet.id]: edgeTestnet,
 } as const;
 
 export type DraftChainId = keyof typeof chainRegistry;
@@ -166,6 +192,8 @@ export const supportedChains = [
   hemi,
   lightlinkPhoenix,
   codex,
+  boba,
+  edge,
   optimismSepolia,
   baseSepolia,
   arbitrumSepolia,
@@ -188,6 +216,8 @@ export const supportedChains = [
   hemiSepolia,
   lightlinkPegasus,
   codexTestnet,
+  bobaSepolia,
+  edgeTestnet,
 ] as const;
 
 export function isSupportedChainId(value: unknown): value is DraftChainId {
@@ -244,6 +274,10 @@ export const rpcDefaults = {
   [lightlinkPegasus.id]: "https://replicator.pegasus.lightlink.io/rpc/v1",
   [codex.id]: "https://rpc.codex.xyz",
   [codexTestnet.id]: "https://rpc.codex-stg.xyz",
+  [boba.id]: "https://mainnet.boba.network",
+  [bobaSepolia.id]: "https://sepolia.boba.network",
+  [edge.id]: "https://edge-mainnet.g.alchemy.com/public",
+  [edgeTestnet.id]: "https://edge-testnet.g.alchemy.com/public",
   [hemi.id]: "https://rpc.hemi.network/rpc",
   [hemiSepolia.id]: "https://testnet.rpc.hemi.network/rpc",
 } satisfies Record<DraftChainId, string>;

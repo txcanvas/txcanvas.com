@@ -64,7 +64,7 @@ describe("canonical token bridges", () => {
     });
   }
 
-  it("pins each of the 361 Ethereum pairs to unique assets per L2", () => {
+  it("pins each of the 407 Ethereum pairs to unique assets per L2", () => {
     const routes = Object.values(BRIDGE_ROUTES[1]);
     let count = 0;
     for (const route of routes) {
@@ -73,7 +73,7 @@ describe("canonical token bridges", () => {
       for (const field of ["symbol", "l1", "l2"] as const)
         expect(new Set(pairs.map((token) => token[field].toLowerCase())).size).toBe(pairs.length);
     }
-    expect(count).toBe(361);
+    expect(count).toBe(407);
     expect(bridgeTokenPairs(743111)).toHaveLength(0);
   });
 
@@ -95,6 +95,17 @@ describe("canonical token bridges", () => {
     ] as const)
       expect(() => buildBridgeDeposit({ ...request, ...change })).toThrow();
     expect(() => buildBridgeWithdrawal({ ...fields, chainId: 10, token: "DAI" })).toThrow(/Unsupported/);
+  });
+
+  it("keeps Base TEL in hundredths and the legacy OP token separate from USDT0", () => {
+    const tel = { ...fields, destination: "base", chainId: 1, token: "TEL" } as const;
+    const preview = buildBridgeDeposit(tel);
+    expect(preview.units).toBe(125n);
+    expect(preview.pair?.l2.toLowerCase()).toBe("0x09be1692ca16e06f536f0038ff11d1da8524adb1");
+    expect(() => buildBridgeDeposit({ ...tel, amount: "1.251" })).toThrow();
+    const op = { ...fields, destination: "optimism", chainId: 1, token: "USDT" } as const;
+    expect(buildBridgeDeposit(op).pair?.l2.toLowerCase()).toBe("0x94b008aa00579c1307b0ef2c499ad98a8ce58e58");
+    expect(() => buildBridgeDeposit({ ...op, token: "USDT0" })).toThrow();
   });
 
   it("never offers an unlimited bridge approval", () => {
@@ -148,6 +159,8 @@ describe("canonical token bridges", () => {
   });
 
   it.each([
+    [1, "boba", 288, "0xdc1664458d2f0b6090bea60a8793a4e66c2f1c00"],
+    [11155111, "boba", 28882, "0x244d7b81ee3949788da5f1178d911e83ba24e157"],
     [1, "hemi", 43111, "0x5eaa10f99e7e6d177ef9f74e519e319aa49f191e"],
     [11155111, "hemi", 743111, "0xc94b1bee63a3e101fe5f71c80f912b4f4b055925"],
     [1, "metal", 1750, "0x6d0f65d59b55b0fec5d2d15365154dcadc140bf3"],

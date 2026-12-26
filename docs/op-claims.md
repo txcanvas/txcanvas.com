@@ -2,7 +2,7 @@
 
 Use the L2 transaction hash for a withdrawal initiated through the [Standard Bridge](bridge.md). Choose the matching Ethereum parent and check both RPC endpoints. On mainnet, enable online access explicitly before the lookup. Keep some ETH on Ethereum for L1 fees. A successful L2 transaction starts the process. Delivery requires separate proof and finalization steps.
 
-The supported sources are OP Mainnet, Base, Unichain, Zora, World Chain, Mode, Ink, Soneium, Shape, Metal L2, Settlus and Hemi with Ethereum Mainnet, and their corresponding testnets (including Soneium Minato) with Ethereum Sepolia. TxCanvas accepts native ETH and the ERC-20 pairs listed for that network in the [deployment table](../packages/core/src/bridge-deployments.ts). For example, Base USDbC and Zora USDzC pay out Ethereum USDC. Check the source and destination token addresses independently.
+The supported sources are OP Mainnet, Base, Unichain, Zora, World Chain, Mode, Ink, Soneium, Shape, Metal L2, Settlus, Boba and Hemi with Ethereum Mainnet, and their corresponding testnets (including Soneium Minato) with Ethereum Sepolia. TxCanvas accepts native ETH and the ERC-20 pairs listed for that network in the [deployment table](../packages/core/src/bridge-deployments.ts). For example, Base USDbC and Zora USDzC pay out Ethereum USDC. Check the source and destination token addresses independently.
 
 ## What to do with a result
 
@@ -15,6 +15,8 @@ The supported sources are OP Mainnet, Base, Unichain, Zora, World Chain, Mode, I
 | Ready to claim | Verify the proof submitter, original recipient, amount, portal address and fees. Review the separate L1 finalization call. |
 | Claimed | The portal recorded finalization and the L1 messenger recorded a successful relay. Check the actual recipient balance and transfer events. |
 | Failed | Inspect the L2 revert or the unsuccessful L1 relay independently. A finalized portal message cannot simply be finalized a second time. |
+
+Boba uses the [Standard Bridge](https://docs.boba.network/basics/bridging/index). Check the [mainnet portal proxy](https://github.com/l2beat/l2beat/blob/main/packages/config/src/projects/bobanetwork/discovered.json) or [Sepolia portal proxy](https://github.com/bobanetwork/boba/blob/dcd47741032267f043d699f29f64e9ee390e68f6/overlays/contracts-bedrock/deployments/boba-sepolia/11155111.json) for your route. A historical output oracle entry in a deployment file cannot establish current proof eligibility. The tracker checks the portal's configured dispute game and proof status for each withdrawal. It assumes no fixed waiting period.
 
 Hemi uses [a single proof and an output oracle](#hemi-output-oracle). On the other supported networks, keep the **proof submitter** blank for automatic discovery. The check searches the latest four portal entries for this withdrawal, preferring one that can already finalize. If the search fails, look up the successful L1 proving receipt and find the portal's `WithdrawalProvenExtension1` event with the same withdrawal hash. Enter its `proofSubmitter` address. The submitter may be a relayer or contract. The [external proof method](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/L1/OptimismPortal2.sol) allows a different account to pay the finalization fee. It keeps the original recipient.
 

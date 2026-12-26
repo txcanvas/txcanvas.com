@@ -308,9 +308,9 @@ describe("Hemi output oracle withdrawal review", () => {
 describe("Standard Bridge withdrawal review", () => {
   it.each([
     10, 11155420, 8453, 84532, 130, 1301, 7777777, 999999999, 480, 4801, 34443, 919, 57073, 763373, 1868,
-    1946, 360, 11011, 1750, 1740, 5371, 5373,
+    1946, 360, 11011, 1750, 1740, 5371, 5373, 288, 28882,
   ] as const)("constructs a proof only for the paired L1 portal from chain %d", async (id) => {
-    const f = fixture(id);
+    const f = fixture(id, id === 288 ? { gameType: 1 } : {});
     const report = await trackOptimism(f.input);
     expect(report).toMatchObject({
       status: "ready-to-prove",

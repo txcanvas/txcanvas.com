@@ -36,7 +36,13 @@ export async function identity(secret: string) {
 }
 
 export type Keys = PushSubscription["keys"];
-export type Receipt = { device: string; receipt: string; type: "delivery" | "test"; keys: Keys };
+export type Receipt = {
+  link?: string;
+  device: string;
+  receipt: string;
+  type: "delivery" | "test";
+  keys: Keys;
+};
 
 function unpack(s: string) {
   return Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
@@ -89,7 +95,13 @@ export async function notify(
     ? await encryptNotification(
         { endpoint, keys: message.keys, expirationTime: null },
         encoder.encode(
-          JSON.stringify({ v: 1, type: message.type, device: message.device, receipt: message.receipt }),
+          JSON.stringify({
+            v: 1,
+            type: message.type,
+            link: message.link,
+            device: message.device,
+            receipt: message.receipt,
+          }),
         ),
       )
     : new Uint8Array(0);

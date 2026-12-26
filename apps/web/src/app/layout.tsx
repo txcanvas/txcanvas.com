@@ -1,15 +1,21 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 
+export const viewport: Viewport = { themeColor: "#090c12", colorScheme: "dark" };
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://txcanvas.com"),
   manifest: "/manifest.webmanifest",
+  applicationName: "TxCanvas",
+  appleWebApp: { capable: true, title: "TxCanvas", statusBarStyle: "black" },
+  icons: { apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" } },
+  formatDetection: { telephone: false },
   title: "TxCanvas — EVM Transaction Workbench",
   description:
-    "Build transfers, swaps, bridges and contract calls on Ethereum and nineteen L2 networks. Review and export unsigned EVM transactions.",
+    "Build transfers, swaps, bridges and contract calls across EVM networks. Review and export unsigned transactions.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",

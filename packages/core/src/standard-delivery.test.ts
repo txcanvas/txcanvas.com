@@ -4,10 +4,10 @@ import type { DraftChainId } from "./chains";
 import { standardDeliveryRoute } from "./standard-delivery";
 
 describe("Standard Bridge verification registry", () => {
-  for (const l2 of [10, 8453, 130, 7777777, 480, 34443, 57073, 1868, 360, 1750, 5371, 43111] as const)
+  for (const l2 of [10, 8453, 130, 7777777, 480, 34443, 57073, 1868, 360, 1750, 5371, 43111, 288] as const)
     checkPair(1, l2);
   for (const l2 of [
-    11155420, 84532, 1301, 999999999, 4801, 919, 763373, 1946, 11011, 1740, 5373, 743111,
+    11155420, 84532, 1301, 999999999, 4801, 919, 763373, 1946, 11011, 1740, 5373, 743111, 28882,
   ] as const)
     checkPair(11155111, l2);
   function checkPair(eth: 1 | 11155111, l2: DraftChainId) {

@@ -4,7 +4,7 @@ The deployment target is [txcanvas.com](https://txcanvas.com/). The `txcanvas` C
 
 ## Configuration
 
-Use Node.js 24 and pnpm 9.15.9. Set public variables in the build environment **before** the build, including the header generation step. The default RPC origins are listed in the [network table with all forty-six public build variables](architecture.md#network-sessions-and-rpc). Do not include credentials, secret keys or access tokens in public variables. A changed endpoint requires a new build. The generated policy uses [CSP host sources](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#host-source) for the RPC allowlist. They inherit HTTPS from the production site and keep the header within the [Cloudflare line limit](https://developers.cloudflare.com/workers/static-assets/headers/). The build still requires HTTPS endpoints and prohibits wildcard hosts. Check the generated connection policy for the configured RPC origins, https://iris-api.circle.com, https://iris-api-sandbox.circle.com and https://scan.layerzero-api.com. Mainnet offline flows must contact neither.
+Use Node.js 24 and pnpm 9.15.9. Set public variables in the build environment **before** the build, including the header generation step. The default RPC origins are listed in the [network table with all fifty public build variables](architecture.md#network-sessions-and-rpc). Do not include credentials, secret keys or access tokens in public variables. A changed endpoint requires a new build. The generated policy uses [CSP host sources](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#host-source) for the RPC allowlist. They inherit HTTPS from the production site and keep the header within the [Cloudflare line limit](https://developers.cloudflare.com/workers/static-assets/headers/). The build still requires HTTPS endpoints and prohibits wildcard hosts. Check the generated connection policy for the configured RPC origins, https://iris-api.circle.com, https://iris-api-sandbox.circle.com and https://scan.layerzero-api.com. Mainnet offline flows must contact neither.
 
 ## Background service
 
@@ -35,13 +35,13 @@ pnpm test:e2e
 pnpm deploy:check
 ```
 
-[Cloudflare static headers](https://developers.cloudflare.com/workers/static-assets/headers/) are generated from the final HTML and allow only the inline script hashes in that build. Verify a same-origin JSON POST to `/api/bridge-watch` with action `key` returns a public key and a no-store response. Test device isolation, cancellation and alarm delivery with synthetic data and mocked outbound traffic. A stale header file can break hydration. The policy denies embedding and restricts network connections to the configured origins. Do not enable HTML rewriting, third-party scripts or injected analytics.
+[Cloudflare static headers](https://developers.cloudflare.com/workers/static-assets/headers/) are generated from the final HTML and allow only the inline script hashes in that build. The release step replaces the generated 404 documents with a script-free page to keep the policy within the header limit. Verify the app manifest, icons, service worker and 404 after publication. Verify a same-origin JSON POST to `/api/bridge-watch` with action `key` returns a public key and a no-store response. Test device isolation, cancellation and alarm delivery with synthetic data and mocked outbound traffic. A stale header file can break hydration. The policy denies embedding and restricts network connections to the configured origins. Do not enable HTML rewriting, third-party scripts or injected analytics.
 
 ## Live device verification
 
 To send a single generic notification to a temporary local Chrome profile, run `node scripts/check-push.mjs https://txcanvas.com chrome` after installing Chrome. For Playwright Firefox use `firefox` as the last argument. This opt-in integration check uses real browser push services. Keep it out of ordinary tests. It registers a subscription, closes the site tab and checks the browser receipt on reopening. It clears the test and unsubscribes the temporary profile. No transaction, wallet, RPC or existing browser profile is used.
 
-Also check **Test this device** on the target browser. Open the notice to confirm the click stage. A display acknowledgement cannot establish visibility on a particular lock screen.
+Run the [physical phone checks](mobile-push.md) separately on iOS and Android. Record any unavailable devices as untested. Also check **Test this device** on the target browser. Open the notice to confirm the click stage. A display acknowledgement cannot establish visibility on a particular lock screen.
 
 ## Rollback
 

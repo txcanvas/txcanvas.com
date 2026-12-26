@@ -49,8 +49,9 @@ function domains(input: Route) {
     from: source.domain,
     to: destination.domain,
     iris: network.iris + "/v2",
-    cctpMessenger: network.messenger,
-    cctpTransmitter: network.transmitter,
+    burnMessenger: network.messenger,
+    burnTransmitter: network.transmitter,
+    cctpTransmitter: cctpNetwork(input.destination).transmitter,
   };
 }
 
@@ -239,7 +240,7 @@ export async function trackCctp(
     historical?: boolean;
   },
 ): Promise<Report> {
-  const { from, to, iris, cctpMessenger, cctpTransmitter } = domains(input);
+  const { from, to, iris, burnMessenger, burnTransmitter, cctpTransmitter } = domains(input);
   const { source, destination } = input;
   const discover = input.discover === true;
   const historical = input.historical !== false;
@@ -299,12 +300,12 @@ export async function trackCctp(
 
   const evidence = cctpEvidence(message.trim().toLowerCase() as Hex);
   if (origin) {
-    const burn = await readReceipt(origin.read, hash, cctpTransmitter);
+    const burn = await readReceipt(origin.read, hash, burnTransmitter);
     if (
       !burn ||
       !burn.success ||
       burn.from !== claim.sender.toLowerCase() ||
-      burn.to !== cctpMessenger.toLowerCase()
+      burn.to !== burnMessenger.toLowerCase()
     )
       throw new Error("A successful direct burn from the attested sender is required.");
     burn.matching(evidence.sent);

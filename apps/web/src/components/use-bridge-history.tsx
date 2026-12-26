@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   bridgeTransfer,
   historyLimit,
@@ -16,6 +8,7 @@ import {
 } from "@txcanvas/core";
 import { checkBridgeTransfer, type TransferStatus } from "@txcanvas/sdk";
 import { CircleCheck, X } from "lucide-react";
+import { NoticeDetails, useNoticeLink, type NoticeTarget } from "./notice-details";
 import { useDeliveryAlerts } from "./use-delivery-alerts";
 import { useBridgePush } from "./use-bridge-push";
 import { message, networks, rpcUrls } from "@/lib/ethereum";
@@ -36,9 +29,10 @@ type Entry = {
 type Operation = { controller: AbortController; timer?: number };
 function useTransferLog() {
   const { chainId, offline, signal: session } = useNetwork();
-  const alerts = useDeliveryAlerts();
+  const [notice, setNotice] = useState<NoticeTarget>();
+  const alerts = useDeliveryAlerts((key) => setNotice({ type: "local", key }));
   const [open, setOpen] = useState(false);
-  const push = useBridgePush(open);
+  const push = useBridgePush(open, notice && notice.type !== "local" ? notice.link : undefined);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState("");
   const [remember, setRemember] = useState(false);
@@ -255,6 +249,8 @@ function useTransferLog() {
   return {
     open,
     setOpen,
+    notice,
+    setNotice,
     entries,
     selected,
     setSelected,
@@ -283,22 +279,35 @@ function useTransferLog() {
 }
 
 export function TrackingIndicator({ show }: { show: () => void }) {
-  const { entries, setOpen, setSelected, dismiss } = useBridgeHistory();
-  const openHistory = useEffectEvent(() => {
-    window.history.replaceState(window.history.state, "", window.location.pathname);
+  const history = useBridgeHistory();
+  const { entries, setOpen, setSelected, dismiss, notice, setNotice } = history;
+  useNoticeLink((target) => {
+    setNotice(target);
+    if (!target) {
+      setOpen(true);
+      show();
+    }
+  });
+  function review(key?: string) {
+    setNotice(undefined);
+    if (key) {
+      dismiss(key);
+      setSelected(key);
+    }
     setOpen(true);
     show();
-  });
-  useEffect(() => {
-    if (window.location.hash !== "#bridge-history") return;
-    const handle = window.requestAnimationFrame(() => openHistory());
-    return () => window.cancelAnimationFrame(handle);
-  }, []);
+    window.requestAnimationFrame(() => {
+      const element = document.getElementById(key ? "transfer-details" : "push-test");
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: "start" });
+    });
+  }
   const active = entries.filter((e) => e.activity);
   const arrivals = entries.filter((e) => e.unread && e.report?.status === "delivered");
   const latest = arrivals.sort((a, b) => (b.checked ?? 0) - (a.checked ?? 0))[0];
   return (
     <>
+      {notice && <NoticeDetails history={history} target={notice} review={review} />}
       <div role="status" aria-live="polite" aria-atomic="true">
         {latest && (
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-emerald-300/30 bg-emerald-300/5 px-4 py-3 text-sm">
@@ -313,16 +322,7 @@ export function TrackingIndicator({ show }: { show: () => void }) {
             <button
               type="button"
               className="font-medium text-accent hover:underline"
-              onClick={() => {
-                const key = transferKey(latest.transfer);
-                dismiss(key);
-                setSelected(key);
-                setOpen(true);
-                show();
-                window.requestAnimationFrame(() =>
-                  document.getElementById("transfer-details")?.scrollIntoView({ block: "start" }),
-                );
-              }}
+              onClick={() => review(transferKey(latest.transfer))}
             >
               View transfer
             </button>

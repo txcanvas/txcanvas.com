@@ -630,6 +630,12 @@ test("Morph routes bridged USDT.e into USDT0 through native USDC offline", async
 
 for (const [network, receive, wrapped, router] of [
   [
+    "Boba Network",
+    "USDC.e",
+    "0xdeaddeaddeaddeaddeaddeaddeaddeaddead0000",
+    "0x759e8b0cb9d65291e258ae3e043258ae1dd0df16",
+  ],
+  [
     "LightLink Phoenix",
     "USDC.e",
     "0x7ebef2a4b1b09381ec5b9df8c5c6f2dbeca59c73",
@@ -670,6 +676,13 @@ for (const [network, receive, wrapped, router] of [
       await expect(page.getByText(/USDC.e is bridged/)).toBeVisible();
     } else {
       await expect(page.getByText(/ZKsync Era supports EIP-1559/)).toBeVisible();
+    }
+    if (network === "Boba Network") {
+      const payToken = page.getByRole("combobox", { name: "Pay token" });
+      await expect(payToken.getByRole("option")).toHaveCount(6);
+      await payToken.selectOption("BOBA");
+      await expect(page.getByText(/0xa18bf3994c0cc6e3b63ac420308e5383f53120d7/i)).toBeVisible();
+      await payToken.selectOption("WETH");
     }
     if (network === "Hemi") {
       const payToken = page.getByRole("combobox", { name: "Pay token" });

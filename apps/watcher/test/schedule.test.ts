@@ -262,7 +262,9 @@ it("separates a test from bridge history and never polls an RPC for it", async (
   expect(lookup).not.toHaveBeenCalled();
   expect(send).toHaveBeenCalledOnce();
   const msg = send.mock.calls[0][4]!;
-  expect(msg).toMatchObject({ device, keys, type: "test" });
+  expect(msg).toMatchObject({ device, keys, type: "test", link: expect.stringMatching(/^[0-9a-f]{32}$/) });
+  expect(result).toMatchObject({ test: { link: msg.link } });
+  expect(msg.link).not.toBe(msg.receipt);
   const ack = { action: "ack", device, receipt: msg.receipt };
   await target.call({ ...ack, stage: "shown", receipt: "0".repeat(32) });
   expect(target.rows()[0].push).toBe("accepted");
@@ -310,7 +312,13 @@ it("gives unacknowledged payments one reminder then allows an explicit notificat
   vi.setSystemTime(job.next);
   await advance(job, "secret", signal);
   expect(send.mock.calls[0][4]).toEqual(send.mock.calls[1][4]);
-  expect(send.mock.calls[0][4]).toEqual({ type: "delivery", keys, device, receipt });
+  expect(job.link).toMatch(/^[0-9a-f]{32}$/);
+  const { link } = view(job);
+  expect(link).toBe(job.link);
+  expect(link).not.toBe(receipt);
+  expect(link).not.toBe(job.id);
+  expect(send.mock.calls[0][4]).toEqual({ type: "delivery", keys, device, receipt, link });
+  expect(apply([job], { action: "ack", device, receipt: link!, stage: "opened" }, now)).toBe(false);
   vi.setSystemTime(job.next);
   await advance(job, "secret", signal);
   expect(job.push).toBe("unconfirmed");
@@ -318,6 +326,7 @@ it("gives unacknowledged payments one reminder then allows an explicit notificat
   expect(apply([job], retry, Date.now())).toBe(true);
   expect(apply([job], retry, Date.now())).toBe(false);
   expect(job.receipt).not.toBe(receipt);
+  expect(view(job).link).toBe(link);
   await advance(job, "secret", signal);
   expect(lookup).toHaveBeenCalledOnce();
   expect(send).toHaveBeenCalledTimes(3);

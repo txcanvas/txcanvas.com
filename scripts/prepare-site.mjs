@@ -14,6 +14,16 @@ for (const file of files) {
     throw new Error("Unexpected file in the production export. Rebuild in a clean workspace.");
   }
   if (!file.name.endsWith(".html")) continue;
+  // Avoid whitelisting a second Next.js bootstrap for the static error page.
+  // Keep unknown paths usable without hydration or any network requests.
+  if (file.name === "404.html" || file.name === "_not-found.html") {
+    await writeFile(join(file.parentPath, file.name), `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page not found · TxCanvas</title>
+<style>body{color-scheme:dark;background:#090c12;color:#f3f5fc;margin:0;display:grid;min-height:100vh;place-items:center;font:16px system-ui,sans-serif}main{padding:2rem}p{color:#a0a9bc}a{color:#8aa6ff}</style>
+</head><body><main><p>TxCanvas · 404</p><h1>Page not found</h1><a href="/">Return to TxCanvas</a></main></body></html>\n`);
+    continue;
+  }
   const html = await readFile(join(file.parentPath, file.name), "utf8");
   for (const script of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
     if (!script[1]) continue;
@@ -61,6 +71,10 @@ const rpc = [
   process.env.NEXT_PUBLIC_SETTLUS_SEPOLIA_RPC_URL || "https://settlus-septestnet.g.alchemy.com/public",
   process.env.NEXT_PUBLIC_LIGHTLINK_RPC_URL || "https://replicator.phoenix.lightlink.io/rpc/v1",
   process.env.NEXT_PUBLIC_LIGHTLINK_PEGASUS_RPC_URL || "https://replicator.pegasus.lightlink.io/rpc/v1",
+  process.env.NEXT_PUBLIC_BOBA_RPC_URL || "https://mainnet.boba.network",
+  process.env.NEXT_PUBLIC_BOBA_SEPOLIA_RPC_URL || "https://sepolia.boba.network",
+  process.env.NEXT_PUBLIC_EDGE_RPC_URL || "https://edge-mainnet.g.alchemy.com/public",
+  process.env.NEXT_PUBLIC_EDGE_TESTNET_RPC_URL || "https://edge-testnet.g.alchemy.com/public",
   process.env.NEXT_PUBLIC_CODEX_RPC_URL || "https://rpc.codex.xyz",
   process.env.NEXT_PUBLIC_CODEX_TESTNET_RPC_URL || "https://rpc.codex-stg.xyz",
   process.env.NEXT_PUBLIC_HEMI_RPC_URL || "https://rpc.hemi.network/rpc",

@@ -29,6 +29,8 @@ import { bridgeTransfer, historyRoutes, recognizeBridgeSend } from "./bridge-his
 import { cctpEvidence } from "./cctp-evidence";
 const messenger = getAddress("0x28b5a0e9c621a5badaa536219b3a228c8168cf5d");
 const transmitter = getAddress("0x81d40f21f12a8f0e3252bccb954d722d4c464b64");
+const edgeMessenger = getAddress("0x98706a006bc632df31cadfcbd43f38887ce2ca5c");
+const edgeTransmitter = getAddress("0x5b61381fc9e58e70efc13a4a97516997019198ee");
 const base = getAddress("0x833589fcd6edb6e08f4c7c32d4f71b54bda02913");
 const sender = "0x1111111111111111111111111111111111111111";
 const recipient = "0x2222222222222222222222222222222222222222";
@@ -110,7 +112,7 @@ const message = packed();
 const claim = { ...route, message, attestation };
 
 describe("CCTP V2 direct native USDC", () => {
-  it("keeps the 90 test routes isolated even when Circle domains match the mainnet", () => {
+  it("keeps the 110 test routes isolated even when Circle domains match the mainnet", () => {
     const sandbox = cctpNetwork(11155111);
     expect(cctpTestChains.map((t) => [t.chainId, t.domain, t.usdc.toLowerCase()])).toEqual([
       [11155111, 0, "0x1c7d4b196cb0c7b01d743fbc6116a902379c7238"],
@@ -123,10 +125,11 @@ describe("CCTP V2 direct native USDC", () => {
       [2910, 30, "0x7433b41c6c5e1d58d4da99483609520255ab661b"],
       [59141, 11, "0xfece4462d57bd51a6a552365a011b95f0e16d9b7"],
       [812242, 12, "0x6d7f141b6819c2c9cc2f818e6ad549e7ca090f8f"],
+      [33431, 28, "0x2d9f7cad728051aa35ecdc472a14cf8cdf5cfd6b"],
     ]);
     expect(sandbox.messenger.toLowerCase()).toBe("0x8fe6b999dc680ccfdd5bf7eb0974218be2542daa");
     expect(sandbox.transmitter.toLowerCase()).toBe("0xe737e5cebeeba77efe34d4aa090756590b1ce275");
-    expect(historyRoutes.filter((r) => r.kind === "USDC")).toHaveLength(180);
+    expect(historyRoutes.filter((r) => r.kind === "USDC")).toHaveLength(220);
     for (const from of cctpTestChains) {
       for (const to of cctpTestChains) {
         const pair = { source: from.chainId, destination: to.chainId };
@@ -179,7 +182,7 @@ describe("CCTP V2 direct native USDC", () => {
       }
     }
   });
-  it("uses the ten mainnet domains and native token contracts", () => {
+  it("uses the eleven mainnet domains and native token contracts", () => {
     expect(cctpMessenger).toBe(messenger);
     expect(cctpTransmitter).toBe(transmitter);
     expect(cctpChains.map(({ chainId, domain, usdc }) => [chainId, domain, usdc.toLowerCase()])).toEqual([
@@ -193,10 +196,11 @@ describe("CCTP V2 direct native USDC", () => {
       [2818, 30, "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b"],
       [59144, 11, "0x176211869ca2b568f2a7d4ee941e073a821ee1ff"],
       [81224, 12, "0xd996633a415985dbd7d6d12f4a4343e31f5037cf"],
+      [3343, 28, "0x98d2919b9a214e6fa5384ac81e6864ba686ad74c"],
     ]);
   });
 
-  it("uses the source token, destination domain and exact approval in all 90 mainnet directions", () => {
+  it("uses the source token, destination domain and exact approval in all 110 mainnet directions", () => {
     for (const src of cctpChains) {
       for (const dst of cctpChains) {
         const selected = { source: src.chainId, destination: dst.chainId };
@@ -204,25 +208,43 @@ describe("CCTP V2 direct native USDC", () => {
           expect(() => buildCctpBurn({ ...burn, ...selected })).toThrow();
           continue;
         }
+        const from = src.chainId === 3343 ? edgeMessenger : messenger;
+        const to = dst.chainId === 3343 ? edgeMessenger : messenger;
+        const destinationTransmitter = dst.chainId === 3343 ? edgeTransmitter : transmitter;
         const result = buildCctpBurn({ ...burn, ...selected });
+        expect(recognizeBridgeSend(src.chainId, result.tx)).toEqual({ ...selected, kind: "USDC" });
+        const otherMessenger = src.chainId === 3343 ? messenger : edgeMessenger;
+        expect(recognizeBridgeSend(src.chainId, { ...result.tx, to: otherMessenger })).toBeUndefined();
         expect(result).toMatchObject({
           amount,
           maxFee,
           recipient,
           minFinalityThreshold: 1000,
-          tx: { to: messenger, value: 0n },
+          tx: { to: from, value: 0n },
           approval: { to: src.usdc, value: 0n },
         });
         expect(decodeFunctionData({ abi: erc20Abi, data: result.approval.data })).toEqual({
           functionName: "approve",
-          args: [messenger, amount],
+          args: [from, amount],
         });
         const deposit = decodeFunctionData({ abi: burnAbi, data: result.tx.data });
         expect(deposit.args).toEqual([amount, dst.domain, word(recipient), src.usdc, zeroHash, maxFee, 1000]);
-        const bytes = packed({ source: src.domain, destination: dst.domain, token: word(src.usdc) });
+        const bytes = packed({
+          from: word(from),
+          to: word(to),
+          source: src.domain,
+          destination: dst.domain,
+          token: word(src.usdc),
+        });
         const received = buildCctpClaim({ ...selected, message: bytes, attestation });
         expect(received).toMatchObject({ ...selected, recipient, sender, amount, maxFee, nonce });
-        expect(received.tx).toMatchObject({ to: transmitter, value: 0n });
+        expect(received.tx).toMatchObject({ to: destinationTransmitter, value: 0n });
+        const proof = cctpEvidence(bytes);
+        expect(proof.sent.address).toBe(src.chainId === 3343 ? edgeTransmitter : transmitter);
+        expect(proof.mint.address).toBe(dst.usdc);
+        expect(proof.payout.address).toBe(to);
+        expect(proof.received.address).toBe(destinationTransmitter);
+        expect(proof.received.data.slice(66, 130).toLowerCase()).toBe(word(from).slice(2));
       }
     }
   });
@@ -269,6 +291,8 @@ describe("CCTP V2 direct native USDC", () => {
       { maxFee: "13" },
       { recipient: zeroAddress },
       { recipient: transmitter },
+      { recipient: edgeMessenger },
+      { recipient: edgeTransmitter },
       { recipient: base },
       { recipient: messenger },
       { recipient: "invalid" },
@@ -328,6 +352,10 @@ describe("CCTP V2 direct native USDC", () => {
       { caller: word(sender) },
       { from: word(sender) },
       { to: word(transmitter) },
+      { destination: 28 },
+      { source: 28, token: word("0x98d2919b9a214e6fa5384ac81e6864ba686ad74c") },
+      { from: word(edgeMessenger) },
+      { to: word(edgeMessenger) },
       { from: nonEvm },
       { token: nonEvm },
       { recipient: nonEvm },

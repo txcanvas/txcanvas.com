@@ -35,6 +35,7 @@ export const cctpChains = Object.freeze([
   deployment(2818, 30, "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b"),
   deployment(59144, 11, "0x176211869cA2b568f2A7D4EE941E073a821EE1ff"),
   deployment(81224, 12, "0xd996633a415985DBd7D6D12f4A4343E31f5037cf"),
+  deployment(3343, 28, "0x98d2919b9A214E6Fa5384AC81E6864bA686Ad74c"),
 ]);
 
 // Circle reuses the same domain IDs in the sandbox. Never resolve a domain
@@ -50,6 +51,7 @@ export const cctpTestChains = Object.freeze([
   deployment(2910, 30, "0x7433b41C6c5e1d58D4Da99483609520255ab661B"),
   deployment(59141, 11, "0xFEce4462D57bD51A6A552365A011b95f0E16d9B7"),
   deployment(812242, 12, "0x6d7f141b6819C2c9CC2f818e6ad549E7Ca090F8f"),
+  deployment(33431, 28, "0x2d9F7CAD728051AA35Ecdc472a14cf8cDF5CFD6B"),
 ]);
 
 const mainnet = Object.freeze({
@@ -58,6 +60,12 @@ const mainnet = Object.freeze({
   transmitter: cctpTransmitter,
   iris: "https://iris-api.circle.com",
   testnet: false,
+});
+// Edge mainnet has distinct V2 deployments. Its testnet uses Circle's shared addresses.
+const edge = Object.freeze({
+  ...mainnet,
+  messenger: getAddress("0x98706A006bc632Df31CAdFCBD43F38887ce2ca5c"),
+  transmitter: getAddress("0x5b61381Fc9e58E70EfC13a4A97516997019198ee"),
 });
 const sandbox = Object.freeze({
   chains: cctpTestChains,
@@ -69,10 +77,15 @@ const sandbox = Object.freeze({
 
 export function cctpNetwork(id: DraftChainId) {
   if (!isSupportedChainId(id)) throw new Error("Unsupported CCTP network.");
+  if (id === 3343) return edge;
   return isProductionChain(id) ? mainnet : sandbox;
 }
 
 const reserved = new Set([
+  edge.messenger,
+  edge.transmitter,
+  getAddress("0x338Dfd607855BeEc17f33e539Ac2479853cC8384"), // Edge TokenMinterV2
+  getAddress("0x88ba38dbB2117879E500c11A0772e2B84Be000B3"), // Edge MessageV2
   sandbox.messenger,
   sandbox.transmitter,
   getAddress("0xb43db544E2c27092c107639Ad201b3dEfAbcF192"), // TokenMinterV2
@@ -172,13 +185,18 @@ function parseMessage(message: Hex) {
   if (uint32(0) !== 1 || uint32(148) !== 1) throw new Error("Expected CCTP V2 message and burn versions.");
   const sourceDomain = uint32(4);
   const destinationDomain = uint32(8);
-  const { chains, messenger } = address(44) === sandbox.messenger ? sandbox : mainnet;
+  const senderContract = address(44);
+  const { chains } = senderContract === sandbox.messenger ? sandbox : mainnet;
   const source = chains.find((chain) => chain.domain === sourceDomain);
   const destination = chains.find((chain) => chain.domain === destinationDomain);
   if (!source || !destination || source === destination) throw new Error("Unsupported CCTP domain pair.");
   const nonce = word(12);
   if (nonce === zeroHash) throw new Error("Use the attested message with its assigned CCTP nonce.");
-  if (address(44) !== messenger || address(76) !== messenger || word(108) !== zeroHash)
+  if (
+    senderContract !== cctpNetwork(source.chainId).messenger ||
+    address(76) !== cctpNetwork(destination.chainId).messenger ||
+    word(108) !== zeroHash
+  )
     throw new Error(
       "Only direct TokenMessengerV2 transfers with an unrestricted destination caller are supported.",
     );

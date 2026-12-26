@@ -140,6 +140,8 @@ const families = [
   { mainnet: 43111, testnet: 743111, color: "bg-orange-400" },
   { mainnet: 1890, testnet: 1891, color: "bg-cyan-400" },
   { mainnet: 81224, testnet: 812242, color: "bg-blue-400" },
+  { mainnet: 288, testnet: 28882, color: "bg-lime-400" },
+  { mainnet: 3343, testnet: 33431, color: "bg-emerald-300" },
   { mainnet: 360, testnet: 11011, color: "bg-zinc-300" },
   { mainnet: 4663, testnet: 46630, color: "bg-green-300" },
 ] as const;

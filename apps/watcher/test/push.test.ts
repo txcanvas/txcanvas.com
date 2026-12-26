@@ -92,13 +92,19 @@ it("encrypts a private device receipt and keeps identifiers out of push headers"
   });
   await checkPublicKey(keys);
   await expect(checkPublicKey({ ...keys, p256dh: "BA" + "A".repeat(85) })).rejects.toThrow();
-  const message = { type: "delivery" as const, receipt: "d".repeat(32), device: "a".repeat(64), keys };
+  const message = {
+    link: "b".repeat(32),
+    type: "delivery" as const,
+    receipt: "d".repeat(32),
+    device: "a".repeat(64),
+    keys,
+  };
   const request = vi.fn(async (_url: string, init: RequestInit) => {
     expect(init.body).toHaveLength(4096);
     const headers = new Headers(init.headers);
     expect(headers.get("content-encoding")).toBe("aes128gcm");
     expect(headers.get("ttl")).toBe("600");
-    for (const value of [message.receipt, message.device, keys.auth, keys.p256dh]) {
+    for (const value of [message.link, message.receipt, message.device, keys.auth, keys.p256dh]) {
       expect(JSON.stringify(init.headers)).not.toContain(value);
       expect(new TextDecoder().decode(init.body as Uint8Array)).not.toContain(value);
     }

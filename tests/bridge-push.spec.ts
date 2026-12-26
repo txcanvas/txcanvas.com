@@ -383,13 +383,14 @@ test("the push worker privately reports display and opening and supports old sub
     .serviceWorkers()
     .find((w) => new URL(w.url()).pathname === "/bridge-push.js")!;
   const device = "a".repeat(64);
-  const { notices, opened, acks } = await worker.evaluate(async (device) => {
+  const { notices, opened, acks, resumed } = await worker.evaluate(async (device) => {
     const notices: { title: string; body?: string }[] = [];
     const opened: string[] = [];
     const acks: unknown[] = [];
+    const resumed: unknown[] = [];
     const scope = self as unknown as {
       registration: ServiceWorkerRegistration;
-      clients: { openWindow: (url: string) => Promise<void> };
+      clients: { openWindow: (url: string) => Promise<{ url: string }> };
     };
     let data: unknown;
     scope.registration.showNotification = async (title, options) => {
@@ -398,6 +399,7 @@ test("the push worker privately reports display and opening and supports old sub
     };
     scope.clients.openWindow = async (url) => {
       opened.push(url);
+      return { url };
     };
     self.fetch = async (input, init) => {
       const req = new Request(input, init);
@@ -427,22 +429,33 @@ test("the push worker privately reports display and opening and supports old sub
     await dispatch("notificationclick");
     for (const type of ["test", "delivery"]) {
       const receipt = (type === "test" ? "b" : "c").repeat(32);
-      await dispatch("push", { v: 1, type, device, receipt });
+      await dispatch("push", { v: 1, type, device, receipt, link: (type === "test" ? "e" : "f").repeat(32) });
       await dispatch("notificationclick");
     }
+    // A mobile browser may reuse the app without updating its location.
+    scope.clients.openWindow = async () => ({
+      url: self.location.origin + "/",
+      postMessage: (message: unknown) => resumed.push(message),
+    });
+    await dispatch("notificationclick");
     scope.registration.showNotification = async () => {
       throw new Error("Declined");
     };
     await dispatch("push", { v: 1, type: "test", device, receipt: "d".repeat(32) }).catch(() => undefined);
-    return { notices, opened, acks };
+    return { notices, opened, acks, resumed };
   }, device);
   expect(notices).toHaveLength(3);
   expect(notices[1].title).toContain("Test notification");
   expect(notices[2].title).toContain("Delivery update");
   expect(JSON.stringify(notices)).not.toMatch(/0x|ETH|Mainnet|Base|USDT0|[abc]{32}/);
-  expect(opened).toEqual(Array(3).fill("/#bridge-history"));
+  const base = new URL(page.url()).origin + "/#bridge-history";
+  expect(opened).toEqual([base, base + "/test/" + "e".repeat(32), base + "/delivery/" + "f".repeat(32)]);
+  expect(JSON.stringify(opened)).not.toMatch(/0x|[abc]{32}/);
   const expected = ["b", "c"].flatMap((c) =>
     ["shown", "opened"].map((stage) => ({ action: "ack", device, receipt: c.repeat(32), stage })),
   );
-  expect(acks).toEqual([expected[0], ...expected]);
+  expect(acks).toEqual([expected[0], ...expected, expected.at(-1)]);
+  expect(resumed).toEqual([
+    { type: "txcanvas-open-notice", fragment: "#bridge-history/delivery/" + "f".repeat(32) },
+  ]);
 });

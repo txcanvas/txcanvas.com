@@ -14,8 +14,14 @@ TxCanvas supports direct burns and mints between any two different networks in t
 | Linea | 59144 | 11 | `0x176211869cA2b568f2A7D4EE941E073a821EE1ff` |
 | Morph | 2818 | 30 | `0xCfb1186F4e93D60E60a8bDd997427D1F33bc372B` |
 | Codex | 81224 | 12 | `0xd996633a415985DBd7D6D12f4A4343E31f5037cf` |
+| Edge | 3343 | 28 | `0x98d2919b9A214E6Fa5384AC81E6864bA686Ad74c` |
 
-All ten mainnets use the same [Circle V2 deployments](https://developers.circle.com/cctp/references/contract-addresses). The source spender and burn target is TokenMessengerV2 at `0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d`. The destination claim target is MessageTransmitterV2 at `0x81D40F21F12A8F0E3252Bccb954D722d4c464B64`. Bridged representations such as USDC.e, USDbC and USDzC have different contracts and cannot fund these burns.
+Check [Circle's V2 deployments](https://developers.circle.com/cctp/references/contract-addresses) separately on each side. Use TokenMessengerV2 on the source as both approval spender and burn target. Use MessageTransmitterV2 on the destination to check the nonce and submit the claim. Bridged representations such as USDC.e, USDbC and USDzC have different contracts and cannot fund these burns.
+
+| Mainnet | TokenMessengerV2 | MessageTransmitterV2 |
+| --- | --- | --- |
+| Edge | `0x98706A006bc632Df31CAdFCBD43F38887ce2ca5c` | `0x5b61381Fc9e58E70EfC13a4A97516997019198ee` |
+| Other listed mainnets | `0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d` | `0x81D40F21F12A8F0E3252Bccb954D722d4c464B64` |
 
 ## Test networks
 
@@ -31,8 +37,9 @@ All ten mainnets use the same [Circle V2 deployments](https://developers.circle.
 | Morph Hoodi Testnet | 2910 | 30 | `0x7433b41C6c5e1d58D4Da99483609520255ab661B` |
 | Linea Sepolia | 59141 | 11 | `0xFEce4462D57bD51A6A552365A011b95f0E16d9B7` |
 | Codex Testnet | 812242 | 12 | `0x6d7f141b6819C2c9CC2f818e6ad549E7Ca090F8f` |
+| Edge Testnet | 33431 | 28 | `0x2d9F7CAD728051AA35Ecdc472a14cf8cDF5CFD6B` |
 
-Test USDC has no monetary value. These chains use the [testnet V2 contracts](https://developers.circle.com/cctp/references/contract-addresses), TokenMessengerV2 at `0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA` and MessageTransmitterV2 at `0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275`. Testnet fee checks, tracking and re-attestation use `https://iris-api-sandbox.circle.com`. Mainnet uses `https://iris-api.circle.com`. Each table offers 90 directions. The two environments reuse domain numbers, so TxCanvas checks the messenger and source token before interpreting a message and rejects routes across tables.
+Test USDC has no monetary value. These chains use the [testnet V2 contracts](https://developers.circle.com/cctp/references/contract-addresses), TokenMessengerV2 at `0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA` and MessageTransmitterV2 at `0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275`. Testnet fee checks, tracking and re-attestation use `https://iris-api-sandbox.circle.com`. Mainnet uses `https://iris-api.circle.com`. Each table offers 110 directions. The two environments reuse domain numbers, so TxCanvas checks the messenger and source token before interpreting a message and rejects routes across tables.
 
 ## Review a transfer
 

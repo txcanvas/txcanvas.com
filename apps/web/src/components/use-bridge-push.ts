@@ -23,16 +23,18 @@ type Change =
 
 const empty: PushStatus = { watches: [] };
 
-export function useBridgePush(open: boolean) {
+export function useBridgePush(historyOpen: boolean, link?: string) {
+  const open = historyOpen || !!link;
   const { chainId, offline, signal } = useNetwork();
   const [status, setStatus] = useState(empty);
+  const [loadedFor, setLoadedFor] = useState<string>();
   const [enrolled, setEnrolled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState("");
   const active = useRef(new Set<string>());
   const secret = useRef<string | null>(null);
   const writing = useRef(false);
-  const reading = useRef(false);
+  const reading = useRef(0);
   const generation = useRef(0);
 
   function device() {
@@ -53,13 +55,14 @@ export function useBridgePush(open: boolean) {
   function update(next: PushStatus) {
     active.current = new Set(next.watches.map((w) => transferKey(w.transfer)));
     setStatus(next);
+    setLoadedFor(link);
     setWarning("");
   }
 
-  async function refresh() {
-    if (writing.current || reading.current) return;
-    reading.current = true;
+  async function refresh(replace = false) {
+    if (writing.current || (reading.current && !replace)) return;
     const id = ++generation.current;
+    reading.current = id;
     try {
       const token = device();
       const next = token ? await sendCommand({ action: "list" }, token) : empty;
@@ -72,20 +75,24 @@ export function useBridgePush(open: boolean) {
             : "Could not refresh push status. Saved watches may still be running.",
         );
     } finally {
-      reading.current = false;
+      if (reading.current === id) reading.current = 0;
     }
   }
 
   const reload = useEffectEvent(refresh);
+  const waitingForChange = link && busy;
   useEffect(() => {
     if (!open) return;
     const message = (e: MessageEvent) => {
       if (e.data === "txcanvas-bridge-update") void reload();
     };
     const storage = (e: StorageEvent) => {
-      if (!e.key || e.key === deviceKey) void reload();
+      if (!e.key || e.key === deviceKey) {
+        setLoadedFor(undefined);
+        void reload(true);
+      }
     };
-    const initial = window.setTimeout(() => void reload(), 0);
+    const initial = window.setTimeout(() => void reload(true), 0);
     navigator.serviceWorker?.addEventListener("message", message);
     window.addEventListener("storage", storage);
     return () => {
@@ -93,9 +100,13 @@ export function useBridgePush(open: boolean) {
       navigator.serviceWorker?.removeEventListener("message", message);
       window.removeEventListener("storage", storage);
     };
-  }, [open]);
+  }, [open, link, waitingForChange]);
 
-  const awaitingTest = !warning && (status.test?.push === "pending" || status.test?.push === "accepted");
+  const awaitingTest =
+    !warning &&
+    (status.test?.push === "pending" ||
+      status.test?.push === "accepted" ||
+      (!!link && status.test?.push === "shown"));
   useEffect(() => {
     if (!open || !enrolled) return;
     const visible = () => {
@@ -217,6 +228,7 @@ export function useBridgePush(open: boolean) {
     }
   }
   return {
+    loaded: loadedFor === link,
     rows: status.watches,
     test: status.test,
     busy,

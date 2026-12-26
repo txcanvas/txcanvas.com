@@ -22,16 +22,16 @@ const track = { ...route, hash, destinationUrl, signal: new AbortController().si
 const word = (value: bigint) => toHex(value, { size: 32 });
 const uint32 = (value: number) => toHex(value, { size: 4 });
 
-function complete(destination: DraftChainId = 8453, expiry = 100n) {
+function complete(destination: DraftChainId = 8453, expiry = 100n, sourceDomain = 0) {
   const { chains, messenger } = cctpNetwork(destination);
-  const source = chains.find((c) => c.domain === 0)!;
+  const source = chains.find((c) => c.domain === sourceDomain)!;
   const target = chains.find((c) => c.chainId === destination)!;
   const message = concatHex([
     uint32(1),
     uint32(source.domain),
     uint32(target.domain),
     nonce,
-    padHex(messenger),
+    padHex(cctpNetwork(source.chainId).messenger),
     padHex(messenger),
     word(0n),
     uint32(1000),
@@ -105,10 +105,11 @@ describe("CCTP receipt evidence and destination-only retries", () => {
   const destinationHash = word(320n);
   const sourceUrl = "https://source.invalid";
   const request = { ...track, destinationHash, sourceUrl };
-  function fixture() {
-    const irisData = complete();
+  function fixture(sourceId: DraftChainId = 1, destinationId: DraftChainId = 8453) {
+    const sourceDomain = cctpNetwork(sourceId).chains.find((c) => c.chainId === sourceId)!.domain;
+    const irisData = complete(destinationId, 100n, sourceDomain);
     const evidence = cctpEvidence(irisData.message);
-    const claim = buildCctpClaim({ ...route, ...irisData });
+    const claim = buildCctpClaim({ source: sourceId, destination: destinationId, ...irisData });
     function receipt(source: boolean) {
       const fields = {
         blockHash: word(source ? 31n : 32n),
@@ -129,7 +130,7 @@ describe("CCTP receipt evidence and destination-only retries", () => {
         ...fields,
         status: "0x1",
         from: claim.sender,
-        to: source ? cctpMessenger : cctpTransmitter,
+        to: source ? cctpNetwork(sourceId).messenger : cctpNetwork(destinationId).transmitter,
         logs,
       };
     }
@@ -154,15 +155,14 @@ describe("CCTP receipt evidence and destination-only retries", () => {
       mintBlock = header(mint);
     function serve(used = 1n, height = "0x63", simulate = 1n) {
       const send = vi.fn(async (url: string, init: RequestInit) => {
-        if (url === iris + "/messages/0?transactionHash=" + hash) return irisMessage(irisData);
+        if (url === iris + "/messages/" + sourceDomain + "?transactionHash=" + hash)
+          return irisMessage(irisData);
         const { id, method, params } = JSON.parse(String(init.body));
         const src = url === sourceUrl;
         if (!src && url !== destinationUrl) throw Error("Unexpected URL");
         const result =
           method === "eth_chainId"
-            ? src
-              ? "0x1"
-              : chain
+            ? toHex(src ? sourceId : destinationId)
             : method === "eth_blockNumber"
               ? height
               : method === "eth_getTransactionReceipt"
@@ -185,6 +185,23 @@ describe("CCTP receipt evidence and destination-only retries", () => {
     }
     return { serve, burn, mint, burnBlock, mintBlock, claim, failed };
   }
+  it.each([
+    [3343, 8453],
+    [8453, 3343],
+  ] as const)(
+    "checks both deployments for %i to %i and rejects the wrong event contract",
+    async (source, destination) => {
+      const pair = { ...request, source, destination };
+      const f = fixture(source, destination);
+      const send = f.serve();
+      await expect(trackCctp(pair)).resolves.toMatchObject({ status: "paid", paid: 999950n });
+      const params = JSON.parse(String(send.mock.calls.at(-1)![1].body)).params;
+      expect(params[0].to.toLowerCase()).toBe(cctpNetwork(destination).transmitter.toLowerCase());
+      const log = source === 3343 ? f.burn.logs[0] : f.mint.logs[2];
+      log.address = cctpTransmitter;
+      await expect(trackCctp(pair)).rejects.toThrow(/matching transfer/);
+    },
+  );
   const discovery = { ...track, sourceUrl, discover: true };
   function serveDiscovery(
     f: ReturnType<typeof fixture>,

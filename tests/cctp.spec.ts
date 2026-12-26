@@ -120,7 +120,7 @@ test("previews a Sepolia to Codex Testnet burn and a separate sandbox allowance"
   const mint = page.getByLabel("Mint network");
   expect(
     await mint.locator("option").evaluateAll((options) => options.map((o) => o.getAttribute("value"))),
-  ).toEqual(["11155420", "84532", "421614", "4801", "1301", "763373", "2910", "59141", "812242"]);
+  ).toEqual(["11155420", "84532", "421614", "4801", "1301", "763373", "2910", "59141", "812242", "33431"]);
   await mint.selectOption("812242");
   await page.getByLabel("Destination recipient").fill(recipient);
   await page.getByLabel("Burn amount (USDC)").fill("12.345678");
@@ -136,6 +136,32 @@ test("previews a Sepolia to Codex Testnet burn and a separate sandbox allowance"
   expect((await page.getByLabel("Calldata", { exact: true }).inputValue()).toLowerCase()).toBe(
     "0x095ea7b3" + word("8fe6b999dc680ccfdd5bf7eb0974218be2542daa") + num(12345678),
   );
+  expect(external).toEqual([]);
+});
+
+test("targets the Edge-specific Circle messenger during offline burn review", async ({ page, baseURL }) => {
+  const external: string[] = [];
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    if (req.method() === "GET" && new URL(req.url()).origin === new URL(baseURL!).origin)
+      return route.continue();
+    external.push(req.url());
+    return route.abort();
+  });
+  await page.goto("/");
+  await switchTo(page, "Sepolia", "Edge");
+  await button(page, "Bridge").click();
+  await button(page, "Direct USDC").click();
+  await page.getByLabel("Mint network").selectOption("8453");
+  await page.getByLabel("Destination recipient").fill(recipient);
+  await page.getByLabel("Burn amount (USDC)").fill("1.23");
+  await button(page, "Preview USDC burn").click();
+  await button(page, "Open burn in builder").click();
+  expect((await page.getByLabel("Destination address").inputValue()).toLowerCase()).toBe(
+    "0x98706a006bc632df31cadfcbd43f38887ce2ca5c",
+  );
+  await button(page, "Review transaction").click();
+  await expect(page.getByRole("dialog")).toContainText("Edge → Base");
   expect(external).toEqual([]);
 });
 
@@ -156,7 +182,7 @@ test("builds a direct Base to OP burn and destination mint offline without leaki
   await switchTo(page, "Sepolia", "Base");
   await button(page, "Bridge").click();
   await button(page, "Direct USDC").click();
-  await expect(page.getByLabel("Mint network").locator("option")).toHaveCount(9);
+  await expect(page.getByLabel("Mint network").locator("option")).toHaveCount(10);
   await page.getByLabel("Mint network").selectOption("10");
   await page.getByLabel("Destination recipient").fill(recipient);
   await page.getByLabel("Burn amount (USDC)").fill("12.345678");

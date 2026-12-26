@@ -5,6 +5,7 @@ export const deviceKey = "txcanvas.bridge-push.v1";
 const stages = ["pending", "accepted", "shown", "opened", "unavailable", "unconfirmed"] as const;
 const failures = ["transient", "subscription", "rejected", "timeout"] as const;
 export type PushProgress = {
+  link?: string;
   push: (typeof stages)[number];
   attempts?: number;
   nextPush?: number;
@@ -68,6 +69,7 @@ function validDate(n: unknown) {
 }
 
 function progress({
+  link,
   push,
   attempts,
   nextPush,
@@ -78,13 +80,14 @@ function progress({
 }: PushProgress): PushProgress {
   if (
     !stages.includes(push) ||
+    (link !== undefined && (typeof link !== "string" || !/^[a-f0-9]{32}$/.test(link))) ||
     (attempts !== undefined && (!Number.isSafeInteger(attempts) || attempts < 0)) ||
     [nextPush, shownAt, openedAt].some((n) => n !== undefined && !validDate(n)) ||
     (pushError !== undefined && !failures.includes(pushError)) ||
     (canRetry !== undefined && typeof canRetry !== "boolean")
   )
     throw new Error();
-  return { push, attempts, nextPush, shownAt, openedAt, pushError, canRetry };
+  return { link, push, attempts, nextPush, shownAt, openedAt, pushError, canRetry };
 }
 
 export function canRetry(watch: Watch) {
@@ -124,6 +127,9 @@ export async function sendCommand(command: Command, device: string): Promise<Pus
     };
   });
   if (test !== undefined && !validDate(test.expires)) throw new Error();
+  const links = rows.map((w) => w.notification?.link).filter(Boolean);
+  if (test?.link) links.push(test.link);
+  if (new Set(links).size !== links.length) throw new Error();
   if (command.action === "clear" && (rows.length || test)) throw new Error();
   if (command.action === "dismiss-test" && test) throw new Error();
   if (command.action === "test" && !test) throw new Error();

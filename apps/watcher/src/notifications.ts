@@ -7,6 +7,8 @@ export type Notice = Partial<Subscription> & {
   expires: number;
   next: number;
   receipt?: string;
+  // A separate opaque navigation reference has no acknowledgement or read authority.
+  link?: string;
   push?: "pending" | "accepted" | "shown" | "opened" | "unavailable" | "unconfirmed";
   pushError?: "transient" | "subscription" | "rejected" | "timeout";
   shownAt?: number;
@@ -34,7 +36,10 @@ export function begin(n: Notice, now: number) {
   n.reminders = 0;
   delete n.pushError;
   delete n.retryAt;
-  if (n.keys && n.device) n.receipt = uid();
+  if (n.keys && n.device) {
+    n.receipt = uid();
+    n.link ??= uid();
+  }
 }
 
 export function canRetry(n: Notice, now: number) {
@@ -51,6 +56,7 @@ export function progress(n: Notice) {
   const { push, attempts, shownAt, openedAt, pushError } = n;
   return {
     push,
+    link: n.link,
     attempts,
     shownAt,
     openedAt,
@@ -94,6 +100,7 @@ export async function dispatch(n: Notice, test: boolean, secret: string, signal:
           type: test ? ("test" as const) : ("delivery" as const),
           device: n.device,
           receipt: n.receipt,
+          link: n.link,
           keys: n.keys,
         }
       : undefined;
