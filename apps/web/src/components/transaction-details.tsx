@@ -1,5 +1,12 @@
-import { decodeAssetCall, decodeCall, type FeeInput } from "@txcanvas/core";
-import { formatEther, maxUint256, type Hex } from "viem";
+import {
+  decodeAssetCall,
+  decodeCall,
+  decodeIssuance,
+  protocolParameters,
+  type Transaction,
+  type FeeInput,
+} from "@txcanvas/core";
+import { formatEther, maxUint256, zeroAddress, type Hex } from "viem";
 import { Row } from "./common";
 
 export function FeeSummary({
@@ -43,8 +50,28 @@ const labels: Record<string, string[]> = {
   "burn(uint256)": ["Units or ID"],
 };
 
-export function CalldataSummary({ data }: { data: Hex }) {
+export function CalldataSummary({ data, tx }: { data: Hex; tx?: Transaction }) {
   if (data === "0x") return null;
+  const token = tx && decodeIssuance(tx);
+  if (token)
+    return (
+      <div className="grid gap-3 rounded-lg border border-line bg-inset p-4 text-[13px]">
+        <h3 className="text-accent">Fixed-supply ERC-20 deployment</h3>
+        <dl className="grid gap-2">
+          <Row label="Token">
+            {token.name} ({token.symbol})
+          </Row>
+          <Row label="Supply">{token.supply}</Row>
+          <Row label="Decimals">{token.decimals}</Row>
+          <Row label="Recipient">{token.recipient}</Row>
+          <Row label="Predicted address">{token.predicted}</Row>
+          <Row label="Salt">{token.salt}</Row>
+        </dl>
+        <p className="text-amber-200">
+          The local template matches. Verify the factory code and destination on the selected chain.
+        </p>
+      </div>
+    );
   let call;
   try {
     call = decodeCall(data);
@@ -63,29 +90,42 @@ export function CalldataSummary({ data }: { data: Hex }) {
     }
   }
   const approval = call.signature === "approve(address,uint256)";
+  const protocol = protocolParameters[call.signature];
   const args = Array.isArray(call.args) ? call.args : [];
   return (
     <div className="grid gap-3 rounded-lg border border-line bg-inset p-4 text-[13px]">
       <div>
-        <p className="mb-1 text-muted-foreground">Possible token call</p>
+        <p className="mb-1 text-muted-foreground">
+          {protocol ? "Possible protocol call" : "Possible token call"}
+        </p>
         <code className="break-all text-accent">{call.signature}</code>
       </div>
       {args.length > 0 && (
         <dl className="grid gap-2">
           {args.map((arg, i) => (
-            <Row key={i} label={labels[call.signature]?.[i] || "Argument " + (i + 1)}>
-              <span className="font-mono text-xs">{String(arg)}</span>
+            <Row key={i} label={protocol?.[i] || labels[call.signature]?.[i] || "Argument " + (i + 1)}>
+              <span className="font-mono text-xs">
+                {Array.isArray(arg) ? JSON.stringify(arg) : String(arg)}
+              </span>
             </Row>
           ))}
         </dl>
       )}
       {approval && (
         <p className="leading-relaxed text-amber-200">
-          {args[1] === maxUint256.toString()
-            ? "Maximum uint256 approval. This can grant an unlimited ERC-20 allowance."
-            : args[1] === "0"
-              ? "On ERC-20 this clears the allowance. On ERC-721 a nonzero spender can receive control of token ID 0."
-              : "This can grant an ERC-20 allowance or approve control of an ERC-721 token with this ID."}
+          {args[0] === zeroAddress
+            ? "On ERC-721 this clears the individual approval for the token ID shown. Operator permissions remain unchanged."
+            : args[1] === maxUint256.toString()
+              ? "Maximum uint256 approval. This can grant an unlimited ERC-20 allowance."
+              : args[1] === "0"
+                ? "On ERC-20 this clears the allowance. On ERC-721 a nonzero spender can receive control of token ID 0."
+                : "This can grant an ERC-20 allowance or approve control of an ERC-721 token with this ID."}
+        </p>
+      )}
+      {call.signature.startsWith("execTransaction(") && (
+        <p className="text-amber-200">
+          {Number(args[3]) !== 0 && "Non-CALL operation. Check delegatecall permissions. "}
+          These bytes include Safe approvals. An RPC that receives them may be able to execute the call.
         </p>
       )}
       {call.signature === "setApprovalForAll(address,bool)" && args[1] === true && (

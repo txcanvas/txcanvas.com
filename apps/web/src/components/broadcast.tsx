@@ -81,7 +81,7 @@ function SignedDetails({ review }: { review: SignedReview }) {
         <Row label="Native value">{formatEther(tx.value)} ETH</Row>
         <Row label="Access list">Empty</Row>
       </dl>
-      <CalldataSummary data={tx.data} />
+      <CalldataSummary data={tx.data} tx={tx} />
       <FeeSummary fees={fees} value={tx.value} maxGasCost={maxGasCost} />
       <div className="grid min-w-0 gap-2">
         <h3>Calldata</h3>

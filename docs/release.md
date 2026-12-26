@@ -21,6 +21,8 @@ Use Node.js 24 and pnpm 9.15.9. Set public variables in the build environment **
 
 ```sh
 pnpm install --frozen-lockfile
+npm --prefix contracts/token ci --ignore-scripts --no-audit --no-fund
+npm --prefix contracts/token run check
 pnpm exec playwright install chromium
 pnpm lint
 pnpm typecheck

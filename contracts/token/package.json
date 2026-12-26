@@ -1,0 +1,15 @@
+{
+  "name": "@txcanvas/token-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node compile.mjs --write",
+    "check": "node compile.mjs"
+  },
+  "devDependencies": {
+    "@ethereumjs/evm": "10.1.2",
+    "@ethereumjs/util": "10.1.2",
+    "@openzeppelin/contracts": "5.6.1",
+    "solc": "0.8.35"
+  }
+}

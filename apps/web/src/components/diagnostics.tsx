@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { formatEther } from "viem";
+import { formatEther, toHex } from "viem";
 import type { Transaction } from "@txcanvas/core";
 import { Button } from "@txcanvas/ui/button";
 import { shorten } from "@/lib/ethereum";
@@ -77,15 +77,24 @@ function Inspection({ tx, sender }: Props) {
               )}
             </>
           )}
-          {report.changes.map(({ kind, address, spender, before, after, delta }) => {
-            const display = (amount: bigint | null) =>
-              amount === null ? "Unavailable" : kind === "ETH" ? formatEther(amount) : amount.toString();
+          {report.changes.map(({ kind, address, spender, before, after, delta, tokenId }) => {
+            const display = (amount: bigint | null) => {
+              if (amount === null) return "Unavailable";
+              if (kind === "Operator") return amount === 1n ? "Approved" : "Not approved";
+              if (kind === "NFT owner") return toHex(amount, { size: 20 });
+              return kind === "ETH" ? formatEther(amount) : amount.toString();
+            };
+            const stateChange = kind === "NFT owner" || kind === "Operator";
             return (
               <details className="min-w-0 border-t border-line/75 pt-2" key={kind + address}>
                 <summary className="break-all">
-                  {kind} {shorten(address)}{spender && " → " + shorten(spender)}
+                  {kind} {shorten(address)}
+                  {spender && " → " + shorten(spender)}
+                  {tokenId && " #" + tokenId}
                   <span className="ml-2 font-mono text-blue-200">
-                    {delta !== null && delta > 0n ? "+" : ""}{display(delta)}
+                    {stateChange
+                      ? shorten(display(before)) + " → " + shorten(display(after))
+                      : (delta !== null && delta > 0n ? "+" : "") + display(delta)}
                   </span>
                 </summary>
                 <div className="mt-2 grid gap-1 break-all font-mono text-xs text-muted-foreground">
@@ -97,8 +106,30 @@ function Inspection({ tx, sender }: Props) {
               </details>
             );
           })}
+          {report.events.length > 0 && (
+            <div className="grid gap-2">
+              <h4 className="mt-2 font-medium">Simulated events</h4>
+              {report.events.map((log, i) => (
+                <details key={i} className="min-w-0 rounded-lg border border-line p-3">
+                  <summary>
+                    {log.type} · {shorten(log.contract)}
+                  </summary>
+                  <div className="mt-2 grid gap-1 break-all font-mono text-xs">
+                    <span>Contract {log.contract}</span>
+                    {Object.entries(log.values).map(([key, value]) => (
+                      <span key={key}>
+                        {key} {value}
+                      </span>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </div>
+          )}
+          {report.skipped > 0 && <p>{report.skipped} unrecognized or excess logs omitted.</p>}
           <p className="leading-relaxed text-muted-foreground">
-            These are simulated readings. Contracts may report misleading values or have other effects.
+            Simulated events are unverified contract claims. Balances may be misleading and other effects may
+            be missed.
           </p>
         </div>
       )}

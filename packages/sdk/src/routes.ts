@@ -1,0 +1,75 @@
+import {
+  buildApprovalQuery,
+  buildSwapQuery,
+  buildSwapQuote,
+  checkSwapTime,
+  SWAP_ROUTERS,
+  type DraftChainId,
+  type SwapInput,
+  type SwapQuote,
+} from "@txcanvas/core";
+import { maxUint256 } from "viem";
+import { mainnet } from "viem/chains";
+import type { createReadClient } from "./index";
+
+type Session = {
+  chainId: DraftChainId;
+  offline: boolean;
+  signal: AbortSignal;
+  rpc: Pick<ReturnType<typeof createReadClient>, "readContract">;
+};
+
+function ensureOnline(session: Session) {
+  if (session.chainId !== mainnet.id || session.offline || session.signal.aborted) {
+    throw new Error("Reading swap routes requires an active online Mainnet session.");
+  }
+}
+
+const now = () => Math.floor(Date.now() / 1000);
+
+export async function compareSwapQuotes(session: Session, input: SwapInput) {
+  ensureOnline(session);
+  const snapshot = { ...input };
+  const query = buildSwapQuery(snapshot);
+  const startedAt = now();
+  const results = await Promise.allSettled(
+    SWAP_ROUTERS.map(async (router) => {
+      const amounts = await session.rpc.readContract(router.address, query.data, query.signature);
+      if (
+        !Array.isArray(amounts) ||
+        amounts.length !== 2 ||
+        amounts[0] !== query.amountIn ||
+        typeof amounts[1] !== "bigint"
+      ) {
+        throw new Error("Unexpected quote response.");
+      }
+      return buildSwapQuote(snapshot, router.name, amounts[1], startedAt);
+    }),
+  );
+  ensureOnline(session);
+  const quotes = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+  if (!quotes.length) {
+    throw new Error("No valid quotes. Check the Mainnet RPC, network and direct pool liquidity.");
+  }
+  checkSwapTime(quotes[0], now());
+  return quotes.sort((a, b) => (a.amountOut > b.amountOut ? -1 : a.amountOut < b.amountOut ? 1 : 0));
+}
+
+export async function readSwapAllowance(session: Session, quote: SwapQuote, owner: string) {
+  ensureOnline(session);
+  checkSwapTime(quote, now());
+  if (!quote.approval) throw new Error("Native ETH needs no approval.");
+  const query = buildApprovalQuery({
+    kind: "allowance",
+    contract: quote.pay.pathToken,
+    owner,
+    spender: quote.router.address,
+  });
+  const value = await session.rpc.readContract(query.to, query.data, query.signature);
+  ensureOnline(session);
+  checkSwapTime(quote, now());
+  if (typeof value !== "bigint" || value < 0n || value > maxUint256) {
+    throw new Error("Unexpected allowance response.");
+  }
+  return value;
+}

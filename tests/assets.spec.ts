@@ -23,6 +23,7 @@ async function intercept(page: Page, baseURL: string, chain = "0xaa36a7") {
       const pair = word(owner) + word(spender);
       if (params[0].data === "0xdd62ed3e" + pair) result = "0x" + "ff".repeat(32);
       else if (params[0].data === "0xe985e9c5" + pair) result = "0x" + "1".padStart(64, "0");
+      else if (params[0].data === "0x081812fc" + "2a".padStart(64, "0")) result = "0x" + word(spender);
       else return route.abort();
     } else return route.abort();
     await route.fulfill({
@@ -149,4 +150,20 @@ test("requires mainnet opt-in before approval reads and resets assets on mode ch
   await button(page, "Return to offline mode").click();
   await expect(page.getByText(/maximum allowance/i)).toHaveCount(0);
   await expect(page.getByLabel("Token contract")).toHaveValue("");
+});
+test("checks a single ERC-721 approval and prepares a zero-address revocation", async ({ page, baseURL }) => {
+  const calls = await intercept(page, baseURL!);
+  await button(page, "Assets").click();
+  await button(page, "Approvals").click();
+  await action(page).selectOption("revokeToken");
+  await button(page, "Use example").click();
+  await button(page, "Check token approval").click();
+  await expect(page.getByText("Approved address " + spender)).toBeVisible();
+  await button(page, "Preview draft").click();
+  await expect(page.getByRole("region", { name: "Asset draft" })).toContainText(
+    "0x095ea7b3" + "0".repeat(64) + "2a".padStart(64, "0"),
+  );
+  await page.getByLabel("Token ID").fill("43");
+  await expect(page.getByText("Approved address " + spender)).toHaveCount(0);
+  expect(calls).toEqual(["eth_chainId", "eth_call"]);
 });

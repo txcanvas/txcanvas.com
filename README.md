@@ -29,6 +29,13 @@ Open [localhost:3000](http://localhost:3000). The local tools work without a wal
 | Builder | Combine a destination, native value and raw calldata | Local |
 | Prepare signing file | Review a type 2 request and download unsigned JSON or HEX | Local on either chain |
 | Inspect | Review an unsigned file or compare two files across JSON and HEX | Local |
+| [Swap](docs/routes.md) | Compare ETH and USDC direct routes, output floors and deadlines on Ethereum Mainnet | Manual quote offline, optional RPC quotes |
+| [Bridge](docs/routes.md) | Build an ETH deposit from Ethereum to OP or Base and their Sepolia counterparts | Local |
+| [Issue token](docs/issuance.md) | Create a fixed-supply ERC-20 deployment draft and predict its contract address | Local, optional code and nonce check |
+| [Multisig](docs/multisig.md) | Review a Safe proposal, verify owner signatures and assemble an execution draft | Local, optional RPC checks and owner signing |
+| [Governance](docs/governance.md) | Build Governor votes and proposals with one or more calls | Local |
+| [Automation](docs/automation.md) | Watch a time, block or gas threshold, or build a TimelockController call | Local UTC timer, optional RPC polling |
+| Fee analysis | Compare fee caps against a sample base fee and view recent priority fees | Local arithmetic, optional block fee history |
 | Messages | Review EIP-191 text or EIP-712 typed data, verify an existing signature or request a new one | Local review and verification, optional online wallet signing |
 | Contract | Read a `view` or `pure` function or prepare a payable or nonpayable call | Online reads, local write drafts |
 | Encoder / Decoder | Encode or decode calldata using a signature or an imported JSON ABI | Local |
@@ -58,7 +65,7 @@ Both files are unsigned. The HEX file contains the full payload before hashing. 
 
 Use **Batch → Distribute** with one `recipient,amount` per row and a starting nonce. **Collect** takes `source,amount,nonce` per row and one destination. Each source must authorize its own transfer. Keep the row order for matching files to accounts. Each export omits the sender. **All JSON** is a JSON array and **All HEX** is one unsigned transaction per line. Review and export individual rows for single-transaction tools.
 
-**Safe multisig** exports the call or distribution in [Safe Transaction Builder format](https://docs.safe.global/advanced/cli-reference/unattended-commands). Verify the Safe account, chain and imported calls in Safe. The Safe supplies its own nonce and gas settings.
+**Build multisig proposal** carries a reviewed draft into the [Safe workflow](docs/multisig.md). You can also export a call or distribution in [Safe Transaction Builder format](https://docs.safe.global/advanced/cli-reference/unattended-commands). Verify the account, chain and imported calls in Safe.
 
 ### Inspect and compare files
 

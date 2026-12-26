@@ -233,7 +233,7 @@ function Report({ files, chainId }: { files: InspectedFile[]; chainId: DraftChai
           </Row>
         )}
       </dl>
-      <CalldataSummary data={tx.data} />
+      <CalldataSummary data={tx.data} tx={tx} />
       <div className="border-t border-line pt-4">
         <FeeSummary fees={fees} value={tx.value} maxGasCost={maxGasCost} />
       </div>

@@ -1,4 +1,5 @@
-import type { Transaction } from "@txcanvas/core";
+import { decodeAssetCall, encodeCall, type Transaction } from "@txcanvas/core";
+import { eventHints } from "./events";
 import {
   type Address,
   decodeErrorResult,
@@ -50,8 +51,12 @@ function tokenOperation(data: Hex, sender: Address) {
   if (data.length !== 138 && data.length !== 202) return;
   try {
     const call = decodeFunctionData({ abi: erc20Abi, data });
-    if (call.functionName !== "transfer" && call.functionName !== "approve" &&
-        call.functionName !== "transferFrom") return;
+    if (
+      call.functionName !== "transfer" &&
+      call.functionName !== "approve" &&
+      call.functionName !== "transferFrom"
+    )
+      return;
     if (encodeFunctionData({ abi: erc20Abi, ...call }) !== data.toLowerCase()) return;
     if (call.functionName === "transferFrom") {
       return { method: call.functionName, owner: call.args[0], recipient: call.args[1], spender: sender };
@@ -69,12 +74,14 @@ function tokenOperation(data: Hex, sender: Address) {
 }
 
 type Reading = {
-  kind: "ETH" | "Token" | "Allowance";
+  kind: "ETH" | "Token" | "Allowance" | "ERC-1155" | "NFT owner" | "Operator";
   address: Address;
   spender?: Address;
+  tokenId?: string;
 };
 
 type CallResult = {
+  logs?: unknown;
   status: Hex;
   returnData: Hex;
   gasUsed: Hex;
@@ -82,8 +89,13 @@ type CallResult = {
 };
 
 function readWord(call: CallResult) {
-  if (call?.status !== "0x1" || call.error || typeof call.returnData !== "string" ||
-      !/^0x[0-9a-f]{64}$/i.test(call.returnData)) return null;
+  if (
+    call?.status !== "0x1" ||
+    call.error ||
+    typeof call.returnData !== "string" ||
+    !/^0x[0-9a-f]{64}$/i.test(call.returnData)
+  )
+    return null;
   return BigInt(call.returnData);
 }
 
@@ -117,7 +129,41 @@ export function simulationPlan(tx: Transaction, sender: Address, multicall: Addr
       });
     }
   }
-  const execution = { from: sender, to: tx.to, data: tx.data, value: toHex(tx.value), gasPrice: "0x0" as const };
+  if (!operation) {
+    const parsed = (() => {
+      try {
+        return decodeAssetCall(tx.data);
+      } catch {
+        return;
+      }
+    })();
+    if (parsed && Array.isArray(parsed.args)) {
+      const [from, recipient, id] = parsed.args;
+      const probe = (reading: Reading, signature: string, args: string[]) => {
+        readings.push(reading);
+        probes.push({ to: tx.to, data: encodeCall(signature, JSON.stringify(args)) });
+      };
+      if (parsed.signature === "safeTransferFrom(address,address,uint256,uint256,bytes)") {
+        for (const address of new Set<Address>([from, recipient])) {
+          probe({ kind: "ERC-1155", address, tokenId: id }, "balanceOf(address,uint256)", [address, id]);
+        }
+      } else if (parsed.signature.startsWith("safeTransferFrom(")) {
+        probe({ kind: "NFT owner", address: tx.to, tokenId: id }, "ownerOf(uint256)", [id]);
+      } else if (parsed.signature === "setApprovalForAll(address,bool)") {
+        probe({ kind: "Operator", address: sender, spender: from }, "isApprovedForAll(address,address)", [
+          sender,
+          from,
+        ]);
+      }
+    }
+  }
+  const execution = {
+    from: sender,
+    to: tx.to,
+    data: tx.data,
+    value: toHex(tx.value),
+    gasPrice: "0x0" as const,
+  };
   const calls = [...probes, execution, ...probes];
   return {
     calls,
@@ -126,20 +172,39 @@ export function simulationPlan(tx: Transaction, sender: Address, multicall: Addr
       const main: CallResult = results[probes.length];
       const data = main.error?.data ?? main.returnData;
       const gasUsed = rpcQuantity(main.gasUsed);
-      if (gasUsed <= 0n || !isHex(data, { strict: true }) || data.length % 2 !== 0 ||
-          (main.status !== "0x0" && main.status !== "0x1") || (main.status === "0x1" && main.error)) {
+      if (
+        gasUsed <= 0n ||
+        !isHex(data, { strict: true }) ||
+        data.length % 2 !== 0 ||
+        (main.status !== "0x0" && main.status !== "0x1") ||
+        (main.status === "0x1" && main.error)
+      ) {
         throw new Error("Invalid execution result.");
       }
       const changes = readings.map((reading, i) => {
-        const before = readWord(results[i]);
-        const after = readWord(results[probes.length + 1 + i]);
-        const delta = before === null || after === null ? null : after - before;
+        function measure(result: CallResult) {
+          const value = readWord(result);
+          if (
+            value === null ||
+            (reading.kind === "Operator" && value > 1n) ||
+            (reading.kind === "NFT owner" && (value === 0n || value >= 1n << 160n))
+          )
+            return null;
+          return value;
+        }
+        const before = measure(results[i]);
+        const after = measure(results[probes.length + 1 + i]);
+        const delta =
+          before === null || after === null || reading.kind === "NFT owner" || reading.kind === "Operator"
+            ? null
+            : after - before;
         return { ...reading, before, after, delta };
       });
       const word = readWord(main);
       const failed = main.status === "0x0";
       return {
         failed,
+        ...eventHints(failed ? undefined : main.logs),
         reason: failed ? explainFailure(data) : undefined,
         method: operation?.method,
         tokenResult: operation && (word === 0n || word === 1n) ? word === 1n : undefined,

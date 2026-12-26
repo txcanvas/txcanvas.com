@@ -130,7 +130,7 @@ test("simulates the preview and removes the estimate when the draft changes", as
   await expect(page.getByText("0.000021 ETH")).toBeHidden();
 });
 
-test("phone layout fits all ten tools, including long calldata", async ({ page }) => {
+test("phone layout fits every tool, including long calldata", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await load(page);
   for (const name of [
@@ -142,6 +142,12 @@ test("phone layout fits all ten tools, including long calldata", async ({ page }
     "Encoder",
     "Decoder",
     "Inspect",
+    "Swap",
+    "Bridge",
+    "Issue token",
+    "Governance",
+    "Automation",
+    "Multisig",
     "Messages",
     "Broadcast",
   ]) {

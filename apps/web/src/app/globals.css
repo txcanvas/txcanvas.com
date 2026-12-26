@@ -89,9 +89,9 @@
   .panel-body {
     @apply p-7;
   }
-  @media (min-width: 1101px) and (max-width: 1220px) {
+  @media (min-width: 1081px) and (max-width: 1150px) {
     .tool {
-      @apply h-16 flex-col gap-1 text-[13px];
+      @apply gap-1.5 text-[13px];
     }
   }
   @media (max-width: 960px) {
@@ -133,7 +133,7 @@
       @apply inline-flex size-8 items-center justify-center;
     }
     .tool {
-      @apply h-11 gap-1.5 rounded-lg text-[13px];
+      @apply h-[54px] flex-col gap-1 rounded-lg text-[13px];
     }
     .tool svg {
       width: 17px;
@@ -173,7 +173,7 @@
       width: calc(100% - 24px);
     }
     .tool {
-      font-size: 12px;
+      font-size: clamp(10px, 3.15vw, 12px);
     }
     .intro::before {
       background-position: right -90px center;

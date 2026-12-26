@@ -28,6 +28,11 @@ jobs:
         with:
           cache: true
       - run: pnpm install --frozen-lockfile
+      - name: Reproduce token bytecode and test deployment in memory
+        working-directory: contracts/token
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

@@ -305,6 +305,21 @@ function Guide() {
             <strong> Assets</strong> supports NFT transfers, approvals, minting and burning.
           </p>
           <p>
+            <strong>Swap</strong> compares direct ETH and USDC routes on Ethereum Mainnet. Verify minimum
+            output and expiry. <strong>Bridge</strong> builds an ETH deposit to OP or Base. Check the
+            destination chain and recipient before reviewing.
+          </p>
+          <p>
+            <strong>Issue token</strong> builds a fixed-supply ERC-20 deployment. Verify the factory, supply
+            and initial holder. <strong>Multisig</strong> collects Safe owner approvals for a single call.
+            Treat approved execution data as sensitive.
+          </p>
+          <p>
+            <strong>Governance</strong> prepares Governor votes and proposals.
+            <strong> Automation</strong> watches a condition while the tool stays open, or builds a
+            TimelockController call. Execution requires a separate transaction.
+          </p>
+          <p>
             <strong>Simulate</strong> sends the draft to the selected RPC to estimate gas and inspect the raw
             result. Diagnostics can compare balances and allowances. Results may change with network state.
           </p>

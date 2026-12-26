@@ -34,6 +34,19 @@ Local tools work without a wallet. Online reads use the selected network's RPC e
 
 ### Prepare and review
 
+The six additional workbench tools prepare calls for the same Builder. These workflows keep the network, signer, fee review and broadcast controls in one place.
+
+| Tool | Supported scope | Limits |
+| --- | --- | --- |
+| [Swap](routes.md) | ETH and USDC on Ethereum Mainnet, direct Uniswap V2 and SushiSwap V2 quotes | Compares output before fees. Approval and swap are separate drafts. |
+| [Bridge](routes.md) | ETH deposits to OP and Base from the corresponding Ethereum network | No reverse withdrawal or destination finality tracker. |
+| [Issue token](issuance.md) | Fixed-supply ERC-20, explicit supply recipient and CREATE2 address prediction | No admin role, future minting or upgrade support. |
+| [Multisig](multisig.md) | Single-call Safe proposals, local owner approvals and execution drafts | EOA owners and EIP-712 signatures only. No hosted coordination. |
+| [Governance](governance.md) | Governor votes and multi-action proposals | Verify contract-specific voting rules separately. |
+| [Automation](automation.md) | Time, block or gas alerts, JSON portability and TimelockController schedule or execute calls | Watchers need an open tab. The user authorizes every transaction. |
+
+**Assets** can also read and clear one ERC-721 token approval. Collection operators have separate permissions. **Analyze gas fees** under **Prepare signing file** compares a user-supplied base fee with the entered caps. Online fee history samples the latest five blocks on request.
+
 - **Batch** accepts up to 200 transfers of one asset. Distribute uses a starting nonce and one recipient per row. Collect uses one source and nonce per row and one shared destination. Every row is a separate transaction. Review source labels before downloading because the unsigned bytes do not identify a signer.
 - **Assets** prepares ERC-721 and ERC-1155 safe transfers. Token IDs may be zero. ERC-1155 quantities must be positive. For allowances, check the intended owner and spender, then prepare an ERC-20 approval or a zero-value revocation. NFT operator revocation covers the collection. Review individual token permissions separately. Mint and burn are call templates for compatible contracts. Verify the ABI and the signer's permissions.
 - **Contract** accepts a typed declaration or a selection from an ABI array or contract artifact. Select a full signature for overloaded functions. Read queries the RPC. Write prepares calldata locally and passes the full draft to Builder. Only payable functions accept a nonzero ETH value.
@@ -72,4 +85,4 @@ The amount represents 1.25 tokens. The encoded call starts with `0xa9059cbb`. De
 
 ## Scope and verification
 
-TxCanvas leaves private keys, recovery phrases and signing permissions in the user's wallet. The workbench does not custody assets, deploy token contracts, coordinate multisig approvals or run scheduled transactions. Wallet and RPC regression tests use synthetic data and mocks. They do not establish real-wallet compatibility or live execution on either chain. Review the [security design](security.md) before any release.
+TxCanvas leaves private keys, recovery phrases and signing permissions in the user's wallet. It runs no custodial service, automated signing service or unattended relayer. Ethereum Mainnet and Sepolia are the supported source networks. WalletConnect, direct hardware transports and additional source chains remain outside this release. Wallet and RPC tests use synthetic data and mocks. Review the [security design](security.md) before any release.

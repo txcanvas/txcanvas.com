@@ -183,12 +183,14 @@ export function TransactionTool({
   chainId,
   builder,
   initialData,
+  openMultisig,
   openBroadcast,
   record,
 }: {
   chainId: DraftChainId;
   builder: boolean;
   initialData: string | Transaction;
+  openMultisig: (draft: Transaction) => void;
   openBroadcast: (raw: string) => void;
   record: RecordResult;
 }) {
@@ -453,6 +455,7 @@ export function TransactionTool({
             chainId={chainId}
             sender={sender}
             openBroadcast={openBroadcast}
+            openMultisig={openMultisig}
             token={
               erc20
                 ? {

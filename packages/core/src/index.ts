@@ -1,6 +1,11 @@
-export { decodeCall, encodeCall, parseFunction } from "./calldata";
+export { decodeCall, encodeCall, parseFunction, protocolParameters } from "./calldata";
 export * from "./assets";
 export * from "./messages";
+export * from "./multisig";
+export * from "./issuance";
+export * from "./governance";
+export * from "./automation";
+export * from "./routes";
 export { prepareBatch, MAX_BATCH_ROWS, type BatchInput, type BatchPlan } from "./batch";
 export { prepareSafeBatch } from "./safe";
 export { inspectSignedTransaction, type SignedReview } from "./signed";

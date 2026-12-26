@@ -1,0 +1,198 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const recipient = "0x1111111111111111111111111111111111111111";
+const owner = "0x2222222222222222222222222222222222222222";
+const uni = "0x7a250d5630b4cf539739df2c5dacb4c659f2488d";
+const sushi = "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f";
+const usdc = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
+const word = (n: bigint) => n.toString(16).padStart(64, "0");
+const address = (a: string) => a.slice(2).padStart(64, "0");
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+async function setup(page: Page, baseURL: string) {
+  const requests: { method: string; to?: string; data?: string }[] = [];
+  const responses = { chainId: "0x1", wait: Promise.resolve() };
+  await page.addInitScript(() => {
+    const calls: string[] = [];
+    Object.assign(window, {
+      walletCalls: calls,
+      ethereum: {
+        on() {},
+        removeListener() {},
+        request: async ({ method }: { method: string }) => {
+          calls.push(method);
+          throw new Error("Unexpected wallet request.");
+        },
+      },
+    });
+  });
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() === "GET" && new URL(request.url()).origin === new URL(baseURL).origin) {
+      return route.continue();
+    }
+    if (request.method() !== "POST") return route.abort();
+    const { method, id, params } = request.postDataJSON();
+    const to = params?.[0]?.to?.toLowerCase();
+    const data = params?.[0]?.data;
+    requests.push({ method, to, data });
+    let result: string;
+    if (method === "eth_chainId") result = responses.chainId;
+    else if (method === "eth_call" && (to === uni || to === sushi) && data.startsWith("0xd06ca61f")) {
+      await responses.wait;
+      const input = BigInt("0x" + data.slice(10, 74));
+      const output = input === 10000000n ? 5_000_000_000_000_000n : 200000000n;
+      result = "0x" + word(32n) + word(2n) + word(input) + word(to === uni ? output : output + output / 20n);
+    } else if (method === "eth_call" && to === usdc && data === "0xdd62ed3e" + address(owner) + address(sushi)) {
+      result = "0x" + word(0n);
+    } else return route.abort();
+    await route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { id, jsonrpc: "2.0", result },
+    });
+  });
+  await page.goto("/");
+  return { requests, responses };
+}
+
+async function mainnet(page: Page, online = false) {
+  const banner = page.getByRole("banner");
+  const dialog = page.getByRole("dialog", { name: "Network" });
+  await banner.getByRole("button", { name: "Sepolia" }).click();
+  await dialog.getByRole("button", { name: /Ethereum Mainnet/ }).click();
+  if (online) {
+    await banner.getByRole("button", { name: "Mainnet" }).click();
+    await dialog.getByRole("checkbox", { name: /Enable online tools/ }).check();
+    await dialog.getByRole("button", { name: "Go online on mainnet" }).click();
+  }
+}
+
+test.afterEach(async ({ page }) => {
+  expect(await page.evaluate(() => Reflect.get(window, "walletCalls"))).toEqual([]);
+});
+
+test("offline swap uses a manual quote with an expiry and transfers the exact draft to Builder", async ({
+  page, baseURL,
+}) => {
+  await page.clock.install();
+  const { requests } = await setup(page, baseURL!);
+  await button(page, "Swap").click();
+  await expect(page.getByText(/Sepolia pools are unsupported/)).toBeVisible();
+  await mainnet(page);
+  await button(page, "Swap").click();
+  await expect(button(page, "Compare quotes")).toBeHidden();
+  await page.getByLabel("Pay ETH").fill("0.125");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("External quote (USDC)").fill("200");
+  await button(page, "Preview swap").click();
+  await expect(page.getByText("199 USDC", { exact: true })).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText(/Quote expired/)).toBeVisible();
+  await expect(button(page, "Open swap in builder")).toBeHidden();
+  await button(page, "Preview swap").click();
+  const data = await page.getByRole("region", { name: "Swap routes" }).locator("pre").innerText();
+  expect(data.startsWith("0x7ff36ab5" + word(199000000n))).toBe(true);
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(new RegExp(uni, "i"));
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0.125");
+  await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue(data);
+  expect(requests).toEqual([]);
+});
+
+test("compares two direct pools only after validation and lets the user choose the other route", async ({
+  page, baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await mainnet(page, true);
+  await button(page, "Swap").click();
+  await page.getByLabel("Pay ETH").fill("0.125");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  await page.getByLabel("Slippage (bps)").fill("501");
+  await button(page, "Compare quotes").click();
+  await expect(page.locator("form").getByRole("alert")).toContainText("Slippage");
+  expect(requests).toEqual([]);
+  await page.getByLabel("Slippage (bps)").fill("50");
+  await button(page, "Compare quotes").click();
+  await expect(page.getByText("208.95 USDC", { exact: true })).toBeVisible();
+  expect(requests.filter((r) => r.method === "eth_call").map((r) => r.to).sort()).toEqual([uni, sushi]);
+  expect(JSON.stringify(requests)).not.toContain(recipient.slice(2));
+  await page.getByRole("button", { name: /Uniswap V2/ }).click();
+  await expect(page.getByText("199 USDC", { exact: true })).toBeVisible();
+  await button(page, "Open swap in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(new RegExp(uni, "i"));
+  await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue(/^0x7ff36ab5/);
+  expect(requests.map((r) => r.method).sort()).toEqual(["eth_call", "eth_call", "eth_chainId", "eth_chainId"]);
+});
+
+test("USDC allowance lookup and a limited approval are separate explicit actions", async ({
+  page, baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await mainnet(page, true);
+  await button(page, "Swap").click();
+  await button(page, "Pay USDC").click();
+  await page.getByLabel("Pay USDC").fill("10");
+  await page.getByLabel("Recipient of ETH").fill(recipient);
+  await button(page, "Compare quotes").click();
+  await page.getByLabel("Owner for allowance lookup").fill(owner);
+  expect(requests).toHaveLength(4);
+  await button(page, "Check allowance").click();
+  await expect(page.getByText(/0 USDC allowed/)).toBeVisible();
+  await button(page, "Open exact approval in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(new RegExp(usdc, "i"));
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0");
+  await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue(
+    "0x095ea7b3" + address(sushi) + word(10_000_000n),
+  );
+  expect(requests).toHaveLength(6);
+  expect(requests.every((r) => ["eth_chainId", "eth_call"].includes(r.method))).toBe(true);
+});
+
+test("wrong network blocks calls and edited input discards delayed quotes", async ({ page, baseURL }) => {
+  const { requests, responses } = await setup(page, baseURL!);
+  await mainnet(page, true);
+  await button(page, "Swap").click();
+  await page.getByLabel("Pay ETH").fill("0.125");
+  await page.getByLabel("Recipient of USDC").fill(recipient);
+  responses.chainId = "0xaa36a7";
+  await button(page, "Compare quotes").click();
+  await expect(page.getByText(/No valid quotes/)).toBeVisible();
+  expect(requests.map((r) => r.method)).toEqual(["eth_chainId", "eth_chainId"]);
+  responses.chainId = "0x1";
+  let release!: () => void;
+  responses.wait = new Promise<void>((resolve) => { release = resolve; });
+  await button(page, "Compare quotes").click();
+  await expect.poll(() => requests.length).toBe(6);
+  await page.getByLabel("Pay ETH").fill("0.25");
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(button(page, "Open swap in builder")).toBeHidden();
+});
+
+test("bridge selects the matching L1 deployment and builds a local deposit for the L2 address", async ({
+  page, baseURL,
+}) => {
+  const { requests } = await setup(page, baseURL!);
+  await button(page, "Bridge").click();
+  await expect(page.getByText(/0xfbb0621e0b23b5478b630bd55a5f21f67730b0f1/i)).toBeVisible();
+  await page.getByLabel("L2 recipient").fill(recipient);
+  await page.getByLabel("Deposit amount (ETH)").fill("0.01");
+  await button(page, "Preview deposit").click();
+  await expect(button(page, "Open deposit in builder")).toBeVisible();
+  await page.getByLabel("Destination network").selectOption("base");
+  await expect(page.getByLabel("L2 recipient")).toHaveValue("");
+  await expect(button(page, "Open deposit in builder")).toBeHidden();
+  await mainnet(page);
+  await button(page, "Bridge").click();
+  await page.getByLabel("Destination network").selectOption("base");
+  await page.getByLabel("L2 recipient").fill(recipient);
+  await page.getByLabel("Deposit amount (ETH)").fill("0.01");
+  await button(page, "Preview deposit").click();
+  const data = await page.getByRole("region", { name: "Deposit route" }).locator("pre").innerText();
+  expect(data.slice(10)).toBe(address(recipient) + word(200000n) + word(96n) + word(0n));
+  await button(page, "Open deposit in builder").click();
+  await expect(page.getByLabel("Destination address")).toHaveValue(/0x3154cf16ccdb4c6d922629664174b904d80f2c35/i);
+  await expect(page.getByLabel("Value", { exact: true })).toHaveValue("0.01");
+  await expect(page.getByLabel("Calldata", { exact: true })).toHaveValue(data);
+  expect(requests).toEqual([]);
+});

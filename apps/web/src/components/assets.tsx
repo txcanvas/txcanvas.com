@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, FileCode2, Search, WandSparkles } from "lucide-react";
-import { maxUint256 } from "viem";
+import { isAddress, maxUint256, zeroAddress } from "viem";
 import {
   buildApprovalQuery,
   buildAssetCall,
@@ -16,7 +16,7 @@ import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
 type Action = AssetRequest["action"];
 const groups: { label: string; actions: Action[] }[] = [
   { label: "NFT transfer", actions: ["erc721", "erc1155"] },
-  { label: "Approvals", actions: ["revoke", "approve", "revokeOperator"] },
+  { label: "Approvals", actions: ["revoke", "approve", "revokeOperator", "revokeToken"] },
   { label: "Mint & burn", actions: ["mint", "burn"] },
 ];
 const transferHint =
@@ -46,6 +46,11 @@ const actions = {
     label: "Revoke NFT operator",
     fields: ["Operator", "Approved for all"],
     hint: "This revokes the operator across the signing account’s ERC-721 or ERC-1155 collection. Check individual ERC-721 token approvals separately.",
+  },
+  revokeToken: {
+    label: "Revoke ERC-721 token approval",
+    fields: ["Clear to", "Token ID"],
+    hint: "Clear the approved address for one ERC-721 token. Collection-wide operators keep their permissions.",
   },
   mint: {
     label: "Mint tokens",
@@ -87,13 +92,14 @@ export function AssetsTool({
   const { label, fields, hint } = actions[action];
   const nft = action === "erc721" || action === "erc1155";
   const operator = action === "revokeOperator";
-  const approval = operator || action === "approve" || action === "revoke";
+  const individual = action === "revokeToken";
+  const approval = individual || operator || action === "approve" || action === "revoke";
 
   function edit(patch: Partial<typeof empty>) {
     setInput((prev) => ({ ...prev, ...patch }));
     setDraft(undefined);
     setError("");
-    if ("contract" in patch || "owner" in patch || "spender" in patch) query.reset();
+    if ("contract" in patch || "owner" in patch || "spender" in patch || "tokenId" in patch) query.reset();
   }
 
   function choose(next: Action) {
@@ -107,8 +113,12 @@ export function AssetsTool({
   function checkApproval() {
     if (offline || !approval) return;
     void query.run(async () => {
-      const read = buildApprovalQuery({ ...input, kind: operator ? "operator" : "allowance" });
+      const read = individual
+        ? buildApprovalQuery({ ...input, kind: "token" })
+        : buildApprovalQuery({ ...input, kind: operator ? "operator" : "allowance" });
       const result = await rpc.readContract(read.to, read.data, read.signature);
+      if (individual && typeof result === "string" && isAddress(result))
+        return result === zeroAddress ? "No individual approval" : "Approved address " + result;
       if (operator && typeof result === "boolean")
         return result ? "Approved for all" : "Not approved for all";
       if (!operator && typeof result === "bigint") {
@@ -223,7 +233,16 @@ export function AssetsTool({
               />
             </>
           )}
-          {approval && (
+          {individual && (
+            <Field
+              label="Token ID"
+              numeric
+              value={input.tokenId}
+              onChange={(tokenId) => edit({ tokenId })}
+              placeholder="0"
+            />
+          )}
+          {approval && !individual && (
             <Field
               label={operator ? "Operator address" : "Spender address"}
               value={input.spender}
@@ -245,17 +264,27 @@ export function AssetsTool({
               <p className="text-[13px] text-muted-foreground">Approval checks are unavailable offline.</p>
             ) : (
               <div className="grid min-w-0 gap-3 rounded-xl border border-line p-4">
-                <Field
-                  label="Owner for lookup"
-                  value={input.owner}
-                  onChange={(owner) => edit({ owner })}
-                  placeholder="Required only for the check"
-                />
+                {!individual && (
+                  <Field
+                    label="Owner for lookup"
+                    value={input.owner}
+                    onChange={(owner) => edit({ owner })}
+                    placeholder="Required only for the check"
+                  />
+                )}
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Checking sends these addresses to the {name} RPC. The draft applies to its signer.
+                  Checking sends {individual ? "the collection and token ID" : "these addresses"} to the{" "}
+                  {name} RPC. The draft applies to its signer.
                 </p>
                 <Button type="button" variant="outline" disabled={query.pending} onClick={checkApproval}>
-                  <Search /> {query.pending ? "Checking…" : operator ? "Check operator" : "Check allowance"}
+                  <Search />{" "}
+                  {query.pending
+                    ? "Checking…"
+                    : individual
+                      ? "Check token approval"
+                      : operator
+                        ? "Check operator"
+                        : "Check allowance"}
                 </Button>
                 <ErrorNote>{query.error}</ErrorNote>
                 {query.result && (

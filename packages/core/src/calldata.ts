@@ -12,6 +12,56 @@ import {
 } from "viem";
 import { parseHex } from "./hex";
 
+// A recognized selector is only a candidate interpretation. Keep the raw bytes
+// and require an exact round trip in decodeCall before exposing any arguments.
+export const protocolParameters: Readonly<Record<string, readonly string[]>> = {
+  "execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)": [
+    "Target",
+    "Value (wei)",
+    "Payload",
+    "Operation",
+    "Safe gas",
+    "Base gas",
+    "Gas price",
+    "Gas token",
+    "Refund receiver",
+    "Signatures",
+  ],
+  "bridgeETHTo(address,uint32,bytes)": ["Recipient", "L2 gas limit", "Extra data"],
+  "swapExactETHForTokens(uint256,address[],address,uint256)": [
+    "Min. output",
+    "Path",
+    "Recipient",
+    "Deadline",
+  ],
+  "swapExactTokensForETH(uint256,uint256,address[],address,uint256)": [
+    "Input",
+    "Min. output",
+    "Path",
+    "Recipient",
+    "Deadline",
+  ],
+  "castVote(uint256,uint8)": ["Proposal ID", "Support"],
+  "castVoteWithReason(uint256,uint8,string)": ["Proposal ID", "Support", "Reason"],
+  "propose(address[],uint256[],bytes[],string)": ["Targets", "Values (wei)", "Calldatas", "Description"],
+  "schedule(address,uint256,bytes,bytes32,bytes32,uint256)": [
+    "Target",
+    "Value (wei)",
+    "Payload",
+    "Predecessor",
+    "Salt",
+    "Delay (s)",
+  ],
+  "execute(address,uint256,bytes,bytes32,bytes32)": [
+    "Target",
+    "Value (wei)",
+    "Payload",
+    "Predecessor",
+    "Salt",
+  ],
+};
+const protocols = new Map(Object.keys(protocolParameters).map((s) => [toFunctionSelector(s), s]));
+
 export function parseFunction(signature: string): AbiFunction {
   const source = signature.trim().replace(/;$/, "").replace(/\s+/g, " ");
   try {
@@ -89,8 +139,9 @@ export function encodeCall(signature: string, argsJson: string): Hex {
 export function decodeCall(data: string, signature?: string): { signature: string; args: unknown } {
   const hex = parseHex(data).toLowerCase() as Hex;
   if (hex.length < 10) throw new Error("Calldata must include a four-byte selector.");
-  const functions = signature?.trim()
-    ? [parseFunction(signature)]
+  const candidate = signature?.trim() || protocols.get(hex.slice(0, 10) as Hex);
+  const functions = candidate
+    ? [parseFunction(candidate)]
     : erc20Abi.filter((item) => item.type === "function");
   const item = functions.find((fn) => toFunctionSelector(fn) === hex.slice(0, 10));
   if (!item) {

@@ -16,6 +16,12 @@ import {
   Shapes,
   Radio,
   FileSignature,
+  ArrowLeftRight,
+  Waypoints,
+  Coins,
+  Users,
+  Vote,
+  Timer,
 } from "lucide-react";
 import { cn } from "@txcanvas/ui";
 import { Header, type Entry } from "@/components/header";
@@ -26,6 +32,11 @@ import { AssetsTool } from "@/components/assets";
 import { BatchTool } from "@/components/batch";
 import { BroadcastTool } from "@/components/broadcast";
 import { MessagesTool } from "@/components/messages";
+import { MultisigTool } from "@/components/multisig";
+import { IssuanceTool } from "@/components/issuance";
+import { GovernanceTool } from "@/components/governance";
+import { AutomationTool } from "@/components/automation";
+import { RoutesTool } from "@/components/routes";
 import { createSession, NetworkContext } from "@/lib/network";
 import { networks } from "@/lib/ethereum";
 
@@ -38,6 +49,12 @@ const tools = [
   { id: "encoder", label: "Encoder", icon: Braces, color: "text-[#f9b76d]" },
   { id: "decoder", label: "Decoder", icon: ScanLine, color: "text-[#ec90c9]" },
   { id: "inspect", label: "Inspect", icon: FileSearch, color: "text-[#6bd6ff]" },
+  { id: "swap", label: "Swap", icon: ArrowLeftRight, color: "text-[#6bd6ff]" },
+  { id: "bridge", label: "Bridge", icon: Waypoints, color: "text-[#baa1ff]" },
+  { id: "issuance", label: "Issue token", icon: Coins, color: "text-[#f9b76d]" },
+  { id: "governance", label: "Governance", icon: Vote, color: "text-[#8fe1bd]" },
+  { id: "automation", label: "Automation", icon: Timer, color: "text-[#80a3ff]" },
+  { id: "multisig", label: "Multisig", icon: Users, color: "text-[#ec90c9]" },
   { id: "messages", label: "Messages", icon: FileSignature, color: "text-[#baa1ff]" },
   { id: "broadcast", label: "Broadcast", icon: Radio, color: "text-[#8fe1bd]" },
 ] as const;
@@ -65,6 +82,8 @@ export default function Home() {
   }
 
   function record(title: string, output: string) {
+    // Safe execution calldata carries transferable approvals.
+    if (/6a761202/i.test(output)) return;
     const time = new Date().toLocaleTimeString("en-GB");
     setEntries((prev) =>
       [{ title: networks[chainId].short + " · " + title, output, time }, ...prev].slice(0, 10),
@@ -93,14 +112,14 @@ export default function Home() {
             </p>
           </div>
           <nav
-            className="grid grid-cols-10 gap-2 max-[1100px]:grid-cols-5 max-sm:grid-cols-6 max-sm:gap-1.5"
+            className="grid grid-cols-8 gap-2 max-[1080px]:grid-cols-4 max-sm:gap-1.5"
             aria-label="Transaction tools"
           >
             {tools.map(({ id, label, icon: Icon, color }) => (
               <button
                 key={id}
                 type="button"
-                className="tool max-sm:col-span-2 max-sm:[&:nth-child(n+7)]:col-span-3"
+                className="tool"
                 aria-pressed={active === id}
                 onClick={() => {
                   setData("");
@@ -119,6 +138,10 @@ export default function Home() {
               chainId={chainId}
               builder={active === "builder"}
               initialData={data}
+              openMultisig={(draft) => {
+                setData(draft);
+                setActive("multisig");
+              }}
               openBroadcast={(raw) => {
                 setSigned(raw);
                 setData("");
@@ -130,6 +153,16 @@ export default function Home() {
             <AssetsTool chainId={chainId} openBuilder={openBuilder} />
           ) : active === "batch" ? (
             <BatchTool chainId={chainId} />
+          ) : active === "multisig" ? (
+            <MultisigTool initial={typeof data === "string" ? undefined : data} openBuilder={openBuilder} />
+          ) : active === "issuance" ? (
+            <IssuanceTool chainId={chainId} openBuilder={openBuilder} />
+          ) : active === "governance" ? (
+            <GovernanceTool chainId={chainId} openBuilder={openBuilder} />
+          ) : active === "automation" ? (
+            <AutomationTool chainId={chainId} openBuilder={openBuilder} />
+          ) : active === "swap" || active === "bridge" ? (
+            <RoutesTool key={active} mode={active} chainId={chainId} openBuilder={openBuilder} />
           ) : active === "messages" ? (
             <MessagesTool />
           ) : active === "broadcast" ? (

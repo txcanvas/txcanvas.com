@@ -1,4 +1,4 @@
-import { maxUint256, toFunctionSelector } from "viem";
+import { maxUint256, toFunctionSelector, zeroAddress } from "viem";
 import { decodeCall, encodeCall } from "./calldata";
 import { parseHex } from "./hex";
 import { parseAddress } from "./transaction";
@@ -19,6 +19,7 @@ export type AssetRequest = { contract: string } & (
   | ({ action: "erc1155"; amount: string } & NftTransfer)
   | { action: "approve"; spender: string; amount: string }
   | { action: "revoke" | "revokeOperator"; spender: string }
+  | { action: "revokeToken"; tokenId: string }
   | { action: "mint"; recipient: string; amount: string }
   | { action: "burn"; amount: string }
 );
@@ -59,6 +60,8 @@ export function buildAssetCall(input: AssetRequest) {
       return call(methods.approve, parseAddress(input.spender), "0");
     case "revokeOperator":
       return call(methods.operator, parseAddress(input.spender), false);
+    case "revokeToken":
+      return call(methods.approve, zeroAddress, units(input.tokenId, "Token ID", true));
     case "mint":
       return call(methods.mint, parseAddress(input.recipient), units(input.amount));
     case "burn":
@@ -68,13 +71,25 @@ export function buildAssetCall(input: AssetRequest) {
   }
 }
 
-export function buildApprovalQuery(input: {
-  kind: "allowance" | "operator";
-  contract: string;
-  owner: string;
-  spender: string;
-}) {
+export function buildApprovalQuery(
+  input:
+    | {
+        kind: "allowance" | "operator";
+        contract: string;
+        owner: string;
+        spender: string;
+      }
+    | { kind: "token"; contract: string; tokenId: string },
+) {
   const to = parseAddress(input.contract);
+  if (input.kind === "token") {
+    const signature = "getApproved(uint256) view returns (address)";
+    return {
+      to,
+      signature,
+      data: encodeCall(signature, JSON.stringify([units(input.tokenId, "Token ID", true)])),
+    };
+  }
   const args = [parseAddress(input.owner), parseAddress(input.spender)];
   const signature =
     input.kind === "operator"

@@ -16,6 +16,7 @@ import { CodeOutput, ErrorNote, Field, Row, useRequest } from "./common";
 import { useNetwork } from "@/lib/network";
 import { downloadText } from "@/lib/download";
 import { SafeExport } from "./safe-export";
+import { FeeAnalysis } from "./fee-analysis";
 import { WalletSign } from "./wallet-sign";
 import { CalldataSummary, FeeSummary } from "./transaction-details";
 
@@ -57,12 +58,14 @@ export function Review({
   tx,
   chainId,
   sender,
+  openMultisig,
   openBroadcast,
   token,
 }: {
   tx: Transaction;
   chainId: DraftChainId;
   sender?: string;
+  openMultisig: (draft: Transaction) => void;
   openBroadcast: (raw: string) => void;
   token?: { recipient: string; amount: string; decimals: string };
 }) {
@@ -124,7 +127,7 @@ export function Review({
           </dl>
           {!token && tx.data !== "0x" && step !== "fees" && (
             <div className="mb-4">
-              <CalldataSummary data={tx.data} />
+              <CalldataSummary data={tx.data} tx={tx} />
             </div>
           )}
           {step === "draft" && (
@@ -134,6 +137,9 @@ export function Review({
                 <FileCode2 /> Prepare signing file <ArrowRight />
               </Button>
               <SafeExport chainId={chainId} transactions={[tx]} />
+              <Button type="button" className="mt-3 w-full" variant="outline" onClick={() => openMultisig(tx)}>
+                Build multisig proposal
+              </Button>
             </>
           )}
           {step === "fees" && (
@@ -192,6 +198,7 @@ export function Review({
                   />
                 ))}
               </div>
+              <FeeAnalysis fees={fees} />
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 {offline && "No live account or fee checks. "}A contract call may require more gas than the
                 minimum for its calldata.

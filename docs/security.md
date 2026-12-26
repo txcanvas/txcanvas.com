@@ -15,6 +15,9 @@ TxCanvas aims to preserve the transaction the user reviewed from draft through s
 | --- | --- |
 | Prepare a draft, import an ABI, inspect a file or export a batch | Local browser only. Downloads, clipboard contents and site assets have separate privacy risks. |
 | Check balances, allowances, token metadata or contract state | The selected RPC receives addresses and encoded read arguments. |
+| Compare swap routes, verify issuance or check a Safe proposal | The RPC sees the quote amount and path, the factory and predicted addresses, or the Safe and proposed call. Checking allowance also reveals owner and spender. |
+| Load fee history or start a block or gas watch | The RPC sees network status or fee requests. A local UTC watch needs no RPC. |
+| Approve a Safe proposal | The owner wallet receives the typed SafeTx. Execution bytes carry the collected signatures, including when passed to an RPC for simulation. |
 | Simulate, run diagnostics or request fee suggestions | The RPC receives draft fields and sender context. Diagnostic probes include account and token addresses. |
 | Connect a browser wallet | The selected provider receives an account access request and can see the site origin. |
 | Sign with a wallet | The chosen provider sees the account and the transaction or message being signed. It may perform its own network calls. |
@@ -75,6 +78,10 @@ Local verification checks a signature against an expected externally owned accou
 | Unintended submission | Require independent confirmation, chain and payload checks. Prevent duplicate submissions and automatic retries. | Mock a wrong RPC chain, cancellation, double click, timeout and incorrect returned hash. Check the request count. |
 
 ## What a simulation proves
+
+Treat simulated event logs as contract claims. The UI limits event decoding to the first 64 logs and identifies omitted entries. A token can emit a transfer event without changing a balance. An ERC-721 approval and an ERC-20 allowance can use the same selector. Verify the collection and token ID independently.
+
+Keep [Safe execution calldata](multisig.md) private. Do not submit it to an untrusted simulator. Compare every [swap and bridge](routes.md) destination, unit, deadline and minimum output. Refresh time-sensitive drafts before signing. A source-chain bridge receipt does not confirm delivery. Verify the [issuance proxy](issuance.md) and predicted address on the selected chain and examine the supply recipient.
 
 [Ethereum JSON-RPC](https://ethereum.org/developers/docs/apis/json-rpc/#eth-call) lets a node execute a call against its view of state. A successful response means the call returned. It does not establish the intended business outcome. An [ERC-20](https://eips.ethereum.org/EIPS/eip-20#token) transfer can return `false` without reverting, and a call to an address without contract code can return empty bytes. Token metadata methods are optional.
 

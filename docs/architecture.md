@@ -44,7 +44,7 @@ The initial draft omits nonce, fees and gas limit. A sender used to simulate the
 | NFT operator revocation | `setApprovalForAll(address,bool)` with `false`. |
 | Token supply | `mint(address,uint256)` and `burn(uint256)` templates for matching contracts. Verify their implementations independently. |
 
-`buildApprovalQuery` encodes `allowance` or `isApprovedForAll` using an explicit owner and spender or operator. Only the lookup button calls the RPC. The lookup owner never selects the signing account.
+`buildApprovalQuery` encodes ERC-20 `allowance`, collection-wide `isApprovedForAll`, or ERC-721 `getApproved` by token ID. Individual revocation uses `approve(address(0), tokenId)`. The lookup owner never selects the signing account.
 
 ### Batch and Safe exports
 
@@ -52,7 +52,7 @@ The initial draft omits nonce, fees and gas limit. A sender used to simulate the
 
 Every row runs through `buildTransfer` and `prepareSigningFile`. Batch JSON is an ordered array of unsigned objects. Batch HEX has one complete unsigned transaction per line. Source addresses appear only in the collection review. Preserve the row-to-account mapping separately. Inspect accepts an individual row in either format.
 
-`prepareSafeBatch` exports a Safe Transaction Builder v1 JSON file for a single call or distribution. Each entry has `to`, a decimal wei string in `value` and raw `data`. The file also records the chain ID and creation time. The Safe supplies its own nonce and gas policy. TxCanvas neither proposes to a Safe service nor collects owner signatures.
+`prepareSafeBatch` exports a Safe Transaction Builder v1 JSON file for a single call or distribution. The separate [Multisig tool](multisig.md) builds single-call typed proposals, checks recovered EOA signatures locally and returns a Safe execution draft. No proposals or approvals are posted to an external coordination service.
 
 ## Unsigned EIP-1559 files
 
@@ -124,6 +124,9 @@ Use a browser-accessible endpoint that allows requests from the site origin. The
 | `readContract(address, data, signature)` | `eth_call` with a declared view or pure function | Result decoded using the declared returns |
 | `simulate(tx, from?)` | `eth_call`, `eth_estimateGas`, `eth_gasPrice` | Raw result bytes, gas units, gas price and estimated fee in wei |
 | `diagnose(tx, from)` | `eth_simulateV1` against the latest block | Execution status, gas used, selected balance and allowance readings, recognized errors |
+| `readSafe(safe, tx)` | Block height, then four contract reads at that height | Owners, threshold, nonce and cross-checked proposal digest |
+| `checkDeployment(predicted)` | Block height, factory code, destination code and destination nonce | Factory runtime match and account vacancy at one block |
+| `feeHistory()` | `eth_feeHistory` over five recent blocks | Next base fee and median per-block tip percentiles |
 | `suggestFees(tx, from)` | Pending transaction count, gas estimate, suggested priority fee and latest block base fee | Editable nonce, gas limit and fee caps |
 
 The fee estimate multiplies gas units by the quoted gas price. These [JSON-RPC requests](https://ethereum.org/developers/docs/apis/json-rpc/#eth-call) can observe different blocks. There is no guarantee of a consistent snapshot, inclusion or final cost.
@@ -131,6 +134,10 @@ The fee estimate multiplies gas units by the quoted gas price. These [JSON-RPC r
 Fee suggestions use the pending nonce and a maximum fee per gas of twice the base fee plus the suggested priority fee. For a zero-ETH Sepolia call only, an RPC estimate of at least 15,000 gas but below the export minimum is raised to that minimum. All other estimates pass unchanged to `prepareSigningFile`, which rejects out-of-range values. Basic simulation displays the original estimate. See the [read-only Sepolia check](sepolia-check.md).
 
 Diagnostics execute a sequence of probes, the draft and the same probes again in a single simulated block. Multicall3 supplies native balance readings for the sender and destination. Canonical ERC-20 `transfer`, `approve` and `transferFrom` calldata enable token balance probes and, where applicable, allowance probes. The simulated draft uses zero gas price and validation is disabled. Deltas exclude transaction fees. Failed or malformed probes yield unavailable readings. A provider that lacks this method can still support basic simulation.
+
+Recognized NFT calls add probes for ERC-721 ownership, ERC-1155 token balances or operator approval state. Decoded Transfer, Approval, TransferSingle and ApprovalForAll logs appear separately from measured changes. Only the first 64 logs from the simulated user call are considered. A reverted call contributes no logs.
+
+The fee panel uses integer wei throughout. At a given base fee the effective tip is the smaller of the requested tip and the remaining fee cap. A base above the cap prevents inclusion. Each fee history column shows the median of the block-level gas-weighted P10, P50 or P90 priority fees, excluding any unavailable samples by rejecting incomplete responses. Historical values never edit the fee inputs.
 
 ## Wallet connections and messages
 

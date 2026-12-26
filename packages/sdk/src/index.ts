@@ -6,6 +6,11 @@ import {
   parseAddress,
   parseFunction,
   prepareSigningFile,
+  safeAbi,
+  safeOwners,
+  safeProposal,
+  issuanceFactory,
+  issuanceFactoryCodeHash,
   type Transaction,
 } from "@txcanvas/core";
 import {
@@ -17,12 +22,15 @@ import {
   type Hex,
   http,
   isHex,
+  keccak256,
   maxUint256,
   toHex,
 } from "viem";
 import { mainnet, sepolia } from "viem/chains";
 import { rpcQuantity, simulationPlan } from "./diagnostics";
+import { analyzeFees } from "./fees";
 export * from "./submission";
+export * from "./routes";
 
 export const SEPOLIA_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
 export const MAINNET_RPC_URL = "https://ethereum-rpc.publicnode.com";
@@ -89,6 +97,63 @@ export function createReadClient(chainId: DraftChainId, rpcUrl?: string, signal?
   }
 
   return {
+    async checkDeployment(predicted: string) {
+      const address = parseAddress(predicted);
+      return onChain(
+        "Could not verify the deployment proxy and predicted address on " + name + ".",
+        async () => {
+          const blockNumber = await client.getBlockNumber();
+          const block = toHex(blockNumber);
+          const [runtime, code, nonce] = await Promise.all([
+            client.request({ method: "eth_getCode", params: [issuanceFactory, block] }),
+            client.request({ method: "eth_getCode", params: [address, block] }),
+            client.request({ method: "eth_getTransactionCount", params: [address, block] }),
+          ]);
+          if (!isHex(runtime, { strict: true, even: true }) || !isHex(code, { strict: true, even: true }))
+            throw new Error("Invalid bytecode.");
+          return {
+            blockNumber,
+            factoryMatches: keccak256(runtime) === issuanceFactoryCodeHash,
+            vacant: code === "0x" && rpcQuantity(nonce) === 0n,
+          };
+        },
+      );
+    },
+
+    async readSafe(safe: string, tx: Transaction) {
+      const address = parseAddress(safe);
+      const draft = validatedCall(tx);
+      return onChain(
+        "Unable to verify the Safe configuration and transaction hash on " + name + ".",
+        async () => {
+          const blockNumber = await client.getBlockNumber();
+          const config = { address, abi: safeAbi, blockNumber };
+          const [owners, threshold, nonce] = await Promise.all([
+            client.readContract({ ...config, functionName: "getOwners" }),
+            client.readContract({ ...config, functionName: "getThreshold" }),
+            client.readContract({ ...config, functionName: "nonce" }),
+          ]);
+          const setup = safeOwners(address, owners, threshold.toString());
+          const proposal = safeProposal({ safe: address, tx: draft, nonce: nonce.toString(), chainId });
+          const digest = await client.readContract({
+            ...config,
+            functionName: "getTransactionHash",
+            args: [...proposal.args, nonce],
+          });
+          if (digest.toLowerCase() !== proposal.review.digest) throw new Error("Unexpected Safe digest.");
+          return { ...setup, nonce: nonce.toString(), blockNumber, digest: proposal.review.digest };
+        },
+      );
+    },
+
+    async feeHistory() {
+      return onChain("Recent block fees are unavailable. Enter the fee caps manually.", async () =>
+        analyzeFees(
+          await client.request({ method: "eth_feeHistory", params: ["0x5", "latest", [10, 50, 90]] }),
+        ),
+      );
+    },
+
     async getStatus() {
       return onChain(`Could not read the ${name} network status.`, async () => {
         const [blockNumber, gasPrice] = await Promise.all([client.getBlockNumber(), client.getGasPrice()]);
@@ -133,7 +198,9 @@ export function createReadClient(chainId: DraftChainId, rpcUrl?: string, signal?
       });
     },
 
-    async readContract(address: string, data: Hex, signature: string) {
+    // A user-supplied ABI may return a scalar, tuple or array. Consumers must
+    // narrow the decoded value before interpreting it as a quote or permission.
+    async readContract(address: string, data: Hex, signature: string): Promise<unknown> {
       const to = parseAddress(address);
       const fn = parseFunction(signature);
       if (!["view", "pure"].includes(fn.stateMutability) || !fn.outputs.length) {
