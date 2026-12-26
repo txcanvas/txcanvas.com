@@ -33,7 +33,7 @@ test("carries a reviewed one-wei transfer into an offline Safe proposal and inva
   await page.getByLabel("Threshold").fill("2");
   await page.getByLabel("Owner addresses").fill(owner);
   await button(page, "Review proposal").click();
-  await expect(page.getByRole("alert")).toContainText("Threshold must");
+  await expect(page.locator("form").getByRole("alert")).toContainText("Threshold must");
   await page.getByLabel("Owner addresses").fill(owner + "\n" + target);
   await button(page, "Review proposal").click();
   const review = page.getByRole("region", { name: "Safe proposal" });
